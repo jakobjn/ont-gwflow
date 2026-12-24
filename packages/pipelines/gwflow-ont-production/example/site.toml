@@ -1,0 +1,28 @@
+# The settings of one cluster. `workflow` goes to gwflow's Workflow, which also accepts work_root, results_root,
+# results_staging_root, and preparation_defaults. All times and sizes are estimates for one flow cell.
+[workflow.defaults]
+walltime = "01:00:00"
+
+# Copies the results from the work directory. The alignment is as large as the delivered reads.
+[workflow.completion_defaults]
+walltime = "06:00:00"
+
+# The bundle that `validate` checked the delivery against.
+[reference]
+bundle = "/shared/reference/results/bundles/GRCh38_GIABv3/bundle.json"
+
+[resources.intake]
+cores = 4
+memory = "2g"
+walltime = "06:00:00"
+
+# For each run of a sample
+[resources.align]
+cores = 16
+memory = "40g"
+walltime = "24:00:00"
+
+# Development builds have no published images. Name local ones by stage.
+# [images]
+# intake = "/shared/images/gwflow-ont-read-intake.sif"
+# align = "/shared/images/gwflow-ont-minimap2.sif"

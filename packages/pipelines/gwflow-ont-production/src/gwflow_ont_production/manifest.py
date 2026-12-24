@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-from gwflow_ont_reference_fetch import load_bundle
 from gwflow_ont_samples import ManifestError, RunManifest
 
 
@@ -16,5 +15,5 @@ def load_run(path):
 
 
 def accepted_models(bundle):
-    """Check a reference bundle in full, and return the pairs of a basecall and a modified-base model that it accepts."""
-    return {(model.basecall, model.modified) for model in load_bundle(bundle).basecall_models}
+    """The pairs of a basecall and a modified-base model that a reference bundle accepts."""
+    return {(model.basecall, model.modified) for model in bundle.basecall_models}
