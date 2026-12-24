@@ -28,18 +28,20 @@ they cannot match its index.
 ## The alignment
 
 - **Header.** It lists the contigs of the reference in the order of its FASTA file, without vg's prefix `GRCh38#0#`.
-- **Read groups.** They are the ones in the uBAM files, with `SM` changed to the sample key.
+- **Read groups.** Each run has one, which is the first read group in its file with `SM` changed to the sample key. Only its ID appears on a
+  command line. The other fields, such as the sample ID in `LB`, stay in a file, because other users of a compute node can read command lines.
 - **Tags.** Every record has all the tags of the delivered read, such as `MM`, `ML`, and `MN`. vg copies them, except `RG`, which it drops.
   `RG` therefore passes through vg under the name `rg`. vg writes floating-point tags with 6 digits, so `qs:f:14.123456` becomes `14.1235`.
 - **Unaligned reads** stay in the file.
 - **Runs without reads** are accepted, and a sample without any gives an alignment with only a header. vg cannot sample from an empty
   count file, so such a sample gets the counts of one made-up sequence.
-- **Split reads.** The `r10` preset of vg 1.79.0 gives one record for each read. In our tests, reads across a translocation or a 20 kb
-  deletion were soft-clipped, with no supplementary record and no `SA` tag. Smaller variants, up to a deletion and a duplication
-  of 3 kb, were in the CIGAR string. **A caller that needs split reads finds none here.**
+- **One record for each read.** Secondary and supplementary alignments are left out. vg can report supplementary ones, but cuts their bases
+  (hard clipping), so `MM` and `ML` would be invalid. In our tests, reads across a translocation or a 20 kb deletion were soft-clipped, without
+  an `SA` tag, and vg's option for supplementary alignments added none. Smaller variants, up to a deletion and a duplication of 3 kb,
+  were in the CIGAR string. **A caller that needs split reads finds none here.**
 
-`giraffe_surject` maps with the preset `r10` and no other mapping options. It maps and surjects in one step, which gave the same records as a
-separate `vg surject` of the same reads.
+`giraffe_surject` maps with the preset `r10`. The two other mapping options only state what vg does by default: one record for each read.
+Mapping and surjection are one step, which gave the same records as a separate `vg surject` of the same reads.
 
 KMC counts from FASTA, although it can read BAM. KMC 3.2.4 hung on a uBAM file with a read of 1 Mb, and failed on one of 4 Mb.
 
@@ -53,7 +55,7 @@ Sorting takes at most 8 GB of the memory of `giraffe_surject`.
 
 **The default resources are guesses for a human genome.** Neither vg nor KMC documents figures that we could use.
 
-**Tested** with the real tools on a synthetic graph of 36,000 bases and six haplotypes, and on synthetic reads. No Task has been run on a
+**Tested** with the real tools on a synthetic graph of 39,500 bases and six haplotypes, and on synthetic reads. No Task has been run on a
 human graph or on real reads, and the contig names of the HPRC graph have not been checked.
 
 ## Install for a workflow

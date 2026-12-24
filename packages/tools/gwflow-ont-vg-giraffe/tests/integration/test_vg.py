@@ -3,6 +3,7 @@
 import random
 import re
 import subprocess
+import uuid
 from pathlib import Path
 from typing import NamedTuple
 
@@ -36,23 +37,31 @@ class Aligned(NamedTuple):
 @pytest.fixture
 def example(run_directory, runtime_image):
     image = runtime_image("gwflow-ont-vg-giraffe")
-    return lambda **files: run_directory(EXAMPLE, files=files, env={"WORKFLOW_SIF": image})
+    return lambda env={}, **files: run_directory(EXAMPLE, files=files, env={"WORKFLOW_SIF": image} | env)
 
 
 @pytest.fixture
-def align(example, runtime_image):
-    """Align the uBAM files of the runs R1 and R2, and return the header lines and the records."""
-    def align(first, second):
-        run = example(**{"reads_1.bam": first, "reads_2.bam": second})
-        run.run()
-        run.wait()
-        assert (run.results / "map/alignment.bam.bai").read_bytes()[:4] == b"BAI\1"
+def alignment(runtime_image):
+    """Read the header lines and the records of the alignment that a run directory retains."""
+    def read(run):
         samtools = ["apptainer", "--quiet", "exec", "--containall", "--bind", f"{run.results / 'map'}:/data",
                     runtime_image("gwflow-ont-vg-giraffe"), "micromamba", "run", "-p", "/opt/conda/envs/runtime", "samtools"]
         view = subprocess.run([*samtools, "view", "--with-header", "--no-PG", "/data/alignment.bam"], text=True, check=True,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.splitlines()
         header = [line for line in view if line.startswith("@")]
         return header, [Aligned.parse(line) for line in view[len(header):]]
+    return read
+
+
+@pytest.fixture
+def align(example, alignment):
+    """Align the uBAM files of the runs R1 and R2, and return the header lines and the records."""
+    def align(first, second):
+        run = example(**{"reads_1.bam": first, "reads_2.bam": second})
+        run.run()
+        run.wait()
+        assert (run.results / "map/alignment.bam.bai").read_bytes()[:4] == b"BAI\1"
+        return alignment(run)
     return align
 
 
@@ -61,6 +70,11 @@ def filtered(number, *sequences, **fields):
     group = synthetic.read_group(synthetic.run_id(number), **fields)
     reads = synthetic.make_reads(number, len(sequences), group, sequences=sequences)
     return group, reads, synthetic.ubam(reads, group)
+
+
+def fields(read_group):
+    """The fields of an @RG line by name."""
+    return dict(field.split(":", 1) for field in read_group.split("\t")[1:])
 
 
 def as_text(tags):
@@ -125,3 +139,40 @@ def test_one_run_may_be_empty_and_few_reads_are_enough(align):
     header, (record,) = align(filtered(1)[2], file)
     assert (record.name, record.contig, record.position, record.cigar) == (reads[0]["name"], "chr2", 1000, "3000M")
     assert len([line for line in header if line.startswith("@RG")]) == 2
+
+
+def test_a_read_that_fits_in_two_places_has_one_record(align):
+    """No arm writes secondary alignments."""
+    start, _ = graph.REPEAT
+    _, records = align(filtered(1, graph.GENOME["chr1"][start + 200:start + 3200])[2], filtered(2)[2])
+    assert [(record.flag, record.cigar) for record in records] == [(0, "3000M")]
+
+
+def test_each_run_has_one_read_group_that_names_the_sample(align):
+    """Oxford Nanopore gives the sample ID as LB, and puts the barcode in SM or leaves SM out."""
+    bases = graph.GENOME["chr2"][1000:4000]
+    first, _, first_file = filtered(1, bases, SM="barcode01")
+    run = synthetic.run_id(2)
+    second, later = synthetic.read_group(run), synthetic.read_group(run, ID=f"{run}_later")
+    reads = [*synthetic.make_reads("second", 1, second, sequences=[bases]), *synthetic.make_reads("later", 1, later, sequences=[bases])]
+    header, records = align(first_file, synthetic.ubam(reads, second, later))
+    expected = [fields(group) | {"SM": "S1"} for group in (first, second)]
+    assert [fields(line) for line in header if line.startswith("@RG")] == expected
+    assert sorted(record.tags["RG"] for record in records) == sorted(f"Z:{expected[number]['ID']}" for number in (0, 1, 1))
+
+
+def test_no_command_line_shows_more_of_a_read_group_than_its_id(example, alignment):
+    """Every user of a compute node can read the arguments of its processes, and LB holds the sample ID. Bash writes each command
+    of the jobs to their logs, with its arguments as the process gets them."""
+    marker = uuid.uuid4().hex
+    hidden = {name: f"{name}-{marker}" for name in ("LB", "SM", "PU", "PM", "DS")}
+    run = example({"APPTAINERENV_SHELLOPTS": "xtrace"}, **{
+        "reads_1.bam": filtered(1, graph.GENOME["chr2"][1000:4000], **hidden)[2], "reads_2.bam": filtered(2)[2]})
+    run.run()
+    run.wait()
+    group, _ = (fields(line) for line in alignment(run)[0] if line.startswith("@RG"))
+    assert {name: group[name] for name in hidden} == hidden | {"SM": "S1"}
+    log = "".join(run.gwflow("logs", "--stderr", "--no-pager", job).stdout for job in run.submissions())
+    for command in ("kmc -k29 ", "vg haplotypes ", "vg giraffe ", "samtools fastq ", "awk -v id=", "samtools sort "):
+        assert f"+ {command}" in log
+    assert [line for line in log.splitlines() if marker in line] == []

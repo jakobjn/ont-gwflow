@@ -33,6 +33,9 @@ def _variants(contig, length):
 
 # The graph lacks the second contig, as the graph of the human genome lacks the decoys.
 GENOME = {"chr1": _bases(24000), "chrEBV": _bases(2000), "chr2": _bases(12000)}
+# Bases of chr1 that chr2 repeats at its end, as (start, stop) on chr1.
+REPEAT = (2000, 5500)
+GENOME["chr2"] += GENOME["chr1"][slice(*REPEAT)]
 VARIANTS = {contig: list(_variants(contig, len(GENOME[contig]))) for contig in ("chr1", "chr2")}
 
 
