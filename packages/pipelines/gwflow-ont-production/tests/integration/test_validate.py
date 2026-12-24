@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -13,10 +14,11 @@ import synthetic_reads as synthetic
 from gwflow_ont_read_intake import samtools_command
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
+REFERENCE = Path(__file__).resolve().parents[5] / "fixtures/reference"
+BUNDLE = REFERENCE / "bundles/tiny_1/bundle.json"
 RUN = synthetic.run_id(1)
 GROUP = synthetic.read_group(RUN)
 READS = synthetic.make_reads(1, 6, GROUP)
-BUNDLE = {"basecall_models": [{"basecall": synthetic.MODEL, "modified": synthetic.MODIFIED, "caller_models": {}}]}
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -38,13 +40,13 @@ def deliver(run_directory):
     """Write files and their manifest into a new run directory, and return a function that validates them."""
     def deliver(files, *samples, families=(), **options):
         manifest = {"schema_version": 1, "samples": list(samples) or [sample(files, **options)], "families": list(families)}
-        run = run_directory(EXAMPLE, files={"bundle.json": BUNDLE, "delivery.json": manifest, **files})
+        run = run_directory(EXAMPLE, files={"delivery.json": manifest, **files})
         return run
     return deliver
 
 
 def validate(run, *options):
-    return run.command("gwflow-ont-production", "validate", "delivery.json", "--bundle", "bundle.json", *options, check=False)
+    return run.command("gwflow-ont-production", "validate", "delivery.json", "--bundle", BUNDLE, *options, check=False)
 
 
 def accepted(run, *options):
@@ -259,6 +261,19 @@ def test_a_refusal_leaves_an_earlier_manifest_unchanged(deliver):
     assert json.loads((run.path / "run.json").read_text()) == before
 
 
+@pytest.mark.parametrize("umask, mode", [("002", 0o660), ("022", 0o640), ("077", 0o600)])
+def test_the_manifest_is_never_readable_by_every_user(deliver, umask, mode):
+    run = deliver({"reads.bam": GOOD})
+    command = f"umask {umask} && gwflow-ont-production validate delivery.json --bundle {BUNDLE}"
+    manifest = run.path / "run.json"
+    run.command("bash", "-c", command)
+    assert oct(manifest.stat().st_mode & 0o777) == oct(mode)
+    manifest.chmod(0o666)
+    run.command("bash", "-c", command)
+    assert oct(manifest.stat().st_mode & 0o777) == oct(mode)
+    assert not list(run.path.glob(".run.json*"))
+
+
 def test_closed_samples_are_not_read(deliver):
     second = sample({"gone.bam": b""}, key="S2", run=OTHER_RUN, sample_id="LAB-2", closed=True)
     run = deliver({"reads.bam": GOOD}, ENTRY, second)
@@ -269,9 +284,21 @@ def test_closed_samples_are_not_read(deliver):
 def test_wrong_use_is_not_reported_as_a_refusal(deliver):
     run = deliver({"reads.bam": GOOD})
     assert run.command("gwflow-ont-production", "validate", "delivery.json", check=False).returncode == 2
+    result = validate(run, "--output", "missing/run.json")
+    assert result.returncode == 2 and "missing is not a directory" in result.stderr
     run.write("bundle.json", {})
-    result = validate(run)
-    assert result.returncode == 2 and "does not list the accepted basecall models" in result.stderr
+    result = validate(run, "--bundle", "bundle.json")
+    assert result.returncode == 2 and "schema_version is missing" in result.stderr
+
+
+def test_a_changed_reference_bundle_is_not_used(deliver):
+    run = deliver({"reads.bam": GOOD})
+    shutil.copytree(REFERENCE, run.path / "reference")
+    index = run.path / "reference/indexes/tiny_1/genome.fa.fai"
+    run.write(index, index.read_bytes().replace(b"chr", b"CHR"))
+    result = validate(run, "--bundle", "reference/bundles/tiny_1/bundle.json")
+    assert result.returncode == 2 and "genome.fa.fai has the SHA-256" in result.stderr
+    assert not (run.path / "run.json").exists()
 
 
 def test_only_the_open_samples_of_an_accepted_delivery_are_planned(deliver):

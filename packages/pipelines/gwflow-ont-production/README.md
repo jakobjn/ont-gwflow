@@ -10,16 +10,17 @@ Write a [run manifest](../../types/gwflow-ont-samples/README.md#run-manifest) fo
 gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --image /path/to/read-intake.sif --jobs 8
 ```
 
-- `--bundle` names the manifest of the reference bundle. Only its accepted basecall models are read here.
+- `--bundle` names the manifest of the reference bundle, which lists the accepted basecall models. The checksum of every file in the
+  bundle is checked first, which takes minutes for a full-size bundle.
 - `--image` is the image of [gwflow-ont-read-intake](../../tools/gwflow-ont-read-intake). Only uCRAM files need it.
 - `--jobs` is the number of files to read at the same time. Every file is read once from start to end, so submit this as a Slurm
   job for full-size samples. One process needs an estimated 15 to 45 minutes for 100 gigabases. Read names go to `TMPDIR`.
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The delivery is accepted. `run.json` holds the normalised manifest. |
+| 0 | The delivery is accepted. `run.json` holds the normalised manifest. It has referral data, so other users cannot read it. The umask decides whether the group can. |
 | 1 | The delivery is refused. Every problem is one line on the error output, as soon as it is found. No manifest is written, and an earlier `run.json` stays as it was. |
-| 2 | The command was used wrongly, for example with uCRAM files but no image. |
+| 2 | The delivery was not read, for example because the bundle is damaged, or because there are uCRAM files but no image. |
 
 | Refused | Reason |
 | --- | --- |

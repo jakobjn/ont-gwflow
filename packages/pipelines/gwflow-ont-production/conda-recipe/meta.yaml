@@ -22,6 +22,8 @@ requirements:
     - python >=3.12,<3.13
     - gwflow >=1.2.0,<2
     - gwflow-ont-read-intake ==0.1.0 py_0
+    - gwflow-ont-reference-bundle ==0.1.0 py_0
+    - gwflow-ont-reference-fetch ==0.1.0 py_0
     - gwflow-ont-samples ==0.1.0 py_0
 
 test:

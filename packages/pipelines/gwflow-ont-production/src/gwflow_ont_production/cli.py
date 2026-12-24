@@ -4,10 +4,11 @@ import argparse
 import json
 import os
 import sys
-import tempfile
+import uuid
 from pathlib import Path
 
 from gwflow_ont_read_intake import samtools_command
+from gwflow_ont_reference_bundle import BundleError
 
 from .manifest import accepted_models
 from .validate import deliveries, validate
@@ -41,10 +42,12 @@ def run_validate(args, parser):
 
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
+    if not args.output.parent.is_dir():
+        parser.error(f"{args.output.parent} is not a directory")
     try:
         accepted = accepted_models(args.bundle)
-    except (OSError, ValueError, LookupError, TypeError) as error:
-        parser.error(f"{args.bundle} does not list the accepted basecall models: {error!r}")
+    except BundleError as error:
+        parser.error(str(error))
     try:
         document = json.loads(args.manifest.read_text())
     except OSError as error:
@@ -79,8 +82,19 @@ def decoder(image, files, parser):
 
 
 def write(path, document):
-    """Replace the file in one step, so that an interrupted command leaves no partial manifest."""
-    with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=f".{path.name}.", delete=False) as stream:
-        stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
-    os.chmod(stream.name, 0o644)
-    os.replace(stream.name, path)
+    """Replace the file in one step, so that an interrupted command leaves no partial manifest.
+
+    It holds referral data, so other users must never be able to read it.
+    """
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}")
+    try:
+        with open(temporary, "x", opener=closed_to_others) as stream:
+            stream.write(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def closed_to_others(name, flags):
+    """Create a file for its owner, and for the group if the umask allows it."""
+    return os.open(name, flags, 0o660)
