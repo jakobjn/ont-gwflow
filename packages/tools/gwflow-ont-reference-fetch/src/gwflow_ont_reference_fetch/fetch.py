@@ -47,12 +47,25 @@ def receive(url, path, start):
     return length is None or path.stat().st_size == int(length) + (start if continued else 0)
 
 
+def digest(path, algorithm):
+    """Compute a checksum in one of the forms that publishers state."""
+    with path.open("rb") as stream:
+        if algorithm == "git-blob":
+            # GitHub lists this one for every file of a repository.
+            header = b"blob %d\0" % path.stat().st_size
+            return hashlib.file_digest(stream, lambda: hashlib.sha1(header)).hexdigest()
+        if algorithm.startswith("s3-etag-"):
+            # Amazon S3 keeps the MD5 of the MD5s of all parts of an upload, followed by the number of parts.
+            size = int(algorithm.removeprefix("s3-etag-").removesuffix("mib")) << 20
+            parts = [hashlib.md5(part).digest() for part in iter(lambda: stream.read(size), b"")]
+            return f"{hashlib.md5(b''.join(parts)).hexdigest()}-{len(parts)}"
+        return hashlib.file_digest(stream, algorithm).hexdigest()
+
+
 def check(path, checksum):
     """Raise unless the file has a checksum such as `md5:...` or `sha256:...`."""
     algorithm, expected = checksum.split(":")
-    with path.open("rb") as stream:
-        found = hashlib.file_digest(stream, algorithm).hexdigest()
-    if found != expected:
+    if (found := digest(path, algorithm)) != expected:
         raise ValueError(f"{path.name} has the {algorithm} checksum {found}, not the published {expected}")
 
 

@@ -15,6 +15,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 EXAMPLE = PACKAGE / "example"
 FIXTURE = PACKAGE.parents[2] / "fixtures/reference"
 BUNDLE = "bundles/tiny_1/bundle.json"
+PANEL = "a" * (1 << 20) + "b"
 CONSUMER = """
 from pathlib import Path
 
@@ -130,6 +131,24 @@ def test_a_replaced_file_of_the_same_size_is_refused(bundle, name):
     assert status == 1 and f"{name}: " in output and hashlib.sha256(path.read_bytes()).hexdigest() in output
 
 
+def test_a_file_without_a_clear_right_to_clinical_use_is_listed(bundle):
+    document = json.loads((bundle.path / BUNDLE).read_text())
+    document["files"]["fasta"]["source"] |= {"clinical_use": "forbidden", "note": "The license is for research"}
+    bundle.write(BUNDLE, document)
+    assert verify(bundle) == (0, "tiny_1: 4 files match the manifest\n"
+                                 "fasta: clinical use is forbidden. The license is for research\n")
+
+
+def test_a_doubt_about_clinical_use_needs_an_explanation(example):
+    run = example()
+    fasta = run.definition["sources"]["fasta"] | {"clinical_use": "unclear", "url": "https://example.org/tiny.fa.gz"}
+    del fasta["note"]
+    for clinical_use, problem in (("unclear", "sources.fasta: clinical_use needs a note that says why"),
+                                  ("yes", "sources.fasta.clinical_use")):
+        run.write("reference.json", run.definition | {"sources": {"fasta": fasta | {"clinical_use": clinical_use}}})
+        assert problem in run.gwflow("status", check=False).stderr
+
+
 def test_a_workflow_does_not_load_with_a_truncated_or_missing_file(bundle):
     index, fai = file_in(bundle, "minimap2_index"), file_in(bundle, "fai")
     index.write_bytes(index.read_bytes()[:-1])
@@ -172,6 +191,22 @@ def test_download_prepares_a_run_without_internet_access(example, tmp_path):
     assert "changed.bed" in result.stderr and hashlib.md5(b"changed\n").hexdigest() in result.stderr
     assert "panel.txt" in result.stderr and "From the laboratory" in result.stderr
     assert "tiny.fa.gz" not in result.stderr
+
+
+@pytest.mark.parametrize("algorithm, digest", [
+    ("git-blob", "9926e6c9caa57a85ef90c39dc0ef6e29d53161b0"),
+    ("s3-etag-1mib", "57e31b7c64f9aaf0bc6be54ab1722dbd-2"),
+], ids=["git", "s3"])
+def test_the_checksums_of_github_and_amazon_s3_are_understood(example, algorithm, digest):
+    """Some publishers state no other. The expected values are from `git hash-object`, and from `split` and `md5sum`."""
+    run = example()
+    source = {"file": "panel.txt", "version": "1", "license": "CC0", "note": "Made up", "checksum": f"{algorithm}:{digest}"}
+    run.write("reference.json", run.definition | {"sources": run.definition["sources"] | {"panel": source}})
+    run.write("downloads/panel.txt", PANEL)
+    assert "panel.txt is ready" in run.command("ont-reference", "download").stdout
+    run.write("downloads/panel.txt", PANEL[1:])
+    result = run.command("ont-reference", "download", check=False)
+    assert result.returncode == 1 and f"not the published {digest}" in result.stderr
 
 
 def test_the_definition_for_the_human_genome_is_valid(example):

@@ -43,9 +43,10 @@ Each entry of `sources` gets a name in the manifest. `fasta` is required and mus
 | Field | Meaning |
 | --- | --- |
 | `file` | File name in `downloads/`. The retained name is the same, without `.gz` if `decompress` is true. |
-| `checksum` | `md5:` or `sha256:` and the checksum of the file as published. Take it from the publisher, not from your own download. |
+| `checksum` | The checksum of the file as published, for example `md5:` and the digits. [These forms](../../tools/gwflow-ont-reference-fetch#checksums) are possible. Take it from the publisher, not from your own download. |
 | `url`, `note` | Where the file comes from. At least one is required. |
 | `version`, `license` | Recorded in the manifest. For a database, this is the database version. |
+| `clinical_use` | `unclear` or `forbidden`, if the license does not plainly allow clinical use. The `note` must then say why. `ont-reference verify` lists these files, and a person decides about them. |
 
 `basecall_models` lists the accepted pairs of basecall and modified-base models, each with the model that every caller uses for
 such reads. Production refuses reads from any other model.

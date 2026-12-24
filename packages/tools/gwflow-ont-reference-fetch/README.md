@@ -2,7 +2,7 @@
 
 Two Tasks and one check for the files of a reference bundle. They use Python 3.12 and no other tool.
 
-- `reference_fetch` gets one published file, checks its MD5 or SHA-256, and optionally decompresses it.
+- `reference_fetch` gets one published file, checks its [published checksum](#checksums), and optionally decompresses it.
   It retains `outputs["file"]`.
 - `reference_manifest` computes the size and SHA-256 of every file of a release and retains the manifest as
   `outputs["bundle"]`. The [schema](../../types/gwflow-ont-reference-bundle) describes it.
@@ -10,6 +10,16 @@ Two Tasks and one check for the files of a reference bundle. They use Python 3.1
   It reads every file, which takes minutes for a full-size bundle. A workflow entry file is loaded by every gwflow
   command, so it can pass `checksums=False` to compare only sizes. That misses a replaced file of the same size,
   so check with checksums first, for example in the command that validates a run.
+
+## Checksums
+
+| Form | Where publishers state it |
+| --- | --- |
+| `md5:`, `sha256:` | In a checksum file, or on the page of the download |
+| `git-blob:` | The `sha` that the GitHub API lists for a file of a repository at a tag |
+| `s3-etag-8mib:` | The ETag of a file on Amazon S3 that was uploaded in parts of 8 MiB. Other part sizes work too. The ETag ends in the number of parts, which together with the size of the file shows the part size. An ETag without that number is an MD5. |
+
+The ETag was compared with a public file of 12 MB from Amazon S3.
 
 ## Nodes without internet access
 

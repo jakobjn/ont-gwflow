@@ -61,6 +61,8 @@ class Source:
     def problem(self):
         if not self.record.keys() & {"url", "note"}:
             return "needs a url, or a note that says where the file comes from"
+        if "clinical_use" in self.record and "note" not in self.record:
+            return "clinical_use needs a note that says why"
         if self.decompress and PurePath(self.file).suffix not in (".gz", ".bgz"):
             return f"cannot decompress {self.file}, because it does not end in .gz or .bgz"
         return None

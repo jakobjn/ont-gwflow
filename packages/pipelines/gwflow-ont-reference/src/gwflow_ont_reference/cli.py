@@ -44,9 +44,12 @@ def fetch_copy(source, path):
 
 
 def verify(args):
-    """Check that every file of a bundle matches its manifest."""
+    """Check that every file of a bundle matches its manifest, and list the files with a doubt about clinical use."""
     bundle = load_bundle(args.bundle)
     print(f"{bundle.release}: {len(bundle.files)} files match the manifest")
+    for name, file in bundle.files.items():
+        if "clinical_use" in file.source:
+            print(f"{name}: clinical use is {file.source['clinical_use']}. {file.source.get('note', '')}".rstrip())
 
 
 def main():

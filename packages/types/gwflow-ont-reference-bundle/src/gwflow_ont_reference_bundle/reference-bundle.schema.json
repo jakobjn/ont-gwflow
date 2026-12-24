@@ -47,14 +47,19 @@
               "version": {"type": "string"},
               "license": {"type": "string"},
               "checksum": {
-                "description": "md5: or sha256: followed by the checksum in lowercase hexadecimal digits",
+                "description": "md5:, sha256:, git-blob:, or s3-etag-Nmib: followed by the checksum in lowercase hexadecimal digits",
                 "type": "string",
-                "pattern": "^(md5:[0-9a-f]{32}|sha256:[0-9a-f]{64})$"
+                "pattern": "^(md5:[0-9a-f]{32}|sha256:[0-9a-f]{64}|git-blob:[0-9a-f]{40}|s3-etag-[1-9][0-9]?mib:[0-9a-f]{32}-[0-9]+)$"
               },
               "url": {
                 "description": "an http or https URL",
                 "type": "string",
                 "pattern": "^https?://"
+              },
+              "clinical_use": {
+                "description": "unclear or forbidden, if the license does not plainly allow clinical use. The note says why.",
+                "type": "string",
+                "pattern": "^(unclear|forbidden)$"
               },
               "note": {"type": "string"}
             }

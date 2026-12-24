@@ -6,7 +6,7 @@ models the release accepts. The document follows
 
 | Part | Content |
 | --- | --- |
-| `files` | Every file by name, with its path, size, and SHA-256. A fetched file has a `source` with version, license, and published checksum. A built file has `built_by` with the tool and its version. |
+| `files` | Every file by name, with its path, size, and SHA-256. A fetched file has a `source` with version, license, and published checksum. `clinical_use` is in it only if the license leaves that use `unclear` or makes it `forbidden`, and the `note` then says why. A built file has `built_by` with the tool and its version. |
 | `basecall_models` | The accepted pairs of `basecall` and `modified` model, each with `caller_models`: the model that every caller uses for such reads. |
 
 Paths start at the directory of the manifest, so a results tree can be moved as a whole. The names in use are `fasta`,
