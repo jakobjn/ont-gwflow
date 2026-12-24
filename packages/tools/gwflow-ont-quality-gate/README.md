@@ -56,7 +56,17 @@ tried to measure it, or in `not_assessed` if no Task could be planned. Otherwise
 occurs twice, or that is not a finite number. The gate passes only a verdict that it can read and that agrees with its own checks. These
 technical failures never contain the words `QUALITY STOP`.
 
-See the [format of the verdict](../../types/gwflow-ont-samples/README.md#verdict). gwflow creates it so that only its owner can read it.
+See the [format of the verdict](../../types/gwflow-ont-samples/README.md#verdict).
+
+## Privacy
+
+A verdict can hold findings, such as a karyotype, and what the referral states.
+
+- **Files.** Other users can never read the verdict. The umask of the operator decides whether the group can.
+- **Job logs.** They follow the umask too, so other users can often read them. A message names each check with its outcome and its action, and shows
+  the value and the limits of numbers only. For texts and for every reason, it points to the verdict. So the action of a rule must not
+  hold anything about the sample. If a number would reveal a finding, such as the copies of chrY, do not write a rule for it.
+- **Command lines.** They show the rules, but not the values in `StatedValues`.
 
 ## Install for a workflow
 

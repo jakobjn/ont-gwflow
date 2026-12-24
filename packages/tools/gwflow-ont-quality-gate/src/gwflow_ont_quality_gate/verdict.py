@@ -1,11 +1,11 @@
 """Judge the metrics of a sample. The verdict Task carries this text in its command, so it uses only the standard library.
 
 Usage: verdict.py REQUEST, where REQUEST is a JSON object. The metrics are in metrics_0.json and so on in the work directory.
+Other users can often read job logs, so no message shows a value.
 """
 
 import json
 import math
-import os
 import sys
 from pathlib import Path
 
@@ -31,9 +31,7 @@ def main():
         "information": [{"metric": metric, "value": value, "reason": reason}
                         for metric, (value, reason) in measured.items() if metric not in rules],
     }
-    # The verdict can hold what the referral states, so it is closed to other users.
-    with open("verdict.json", "x", opener=lambda name, flags: os.open(name, flags, 0o660)) as stream:
-        stream.write(json.dumps(verdict, indent=2, allow_nan=False) + "\n")
+    Path("verdict.json").write_text(json.dumps(verdict, indent=2, allow_nan=False) + "\n")
 
 
 def measurements(documents, not_assessed):
@@ -64,11 +62,11 @@ def judge(metric, rule, value, reason, stated, earlier):
         outcome = "not_assessed"
     elif "expected" in threshold:
         if type(value) is not str:
-            sys.exit(f"The metric {metric} is {value!r}, but its rule needs a text")
+            sys.exit(f"The metric {metric} is not a text, as its rule needs")
         outcome = "pass" if value in threshold["expected"] else rule["otherwise"]
     else:
         if type(value) not in (int, float) or not math.isfinite(value):
-            sys.exit(f"The metric {metric} is {value!r}, but its rule needs a number")
+            sys.exit(f"The metric {metric} is not a finite number, as its rule needs")
         outcome = next((name for name in ("stop", "flag") if beyond(threshold, name, value)), "pass")
     needed = rule["stop_unless_passed"]
     if outcome == "flag" and needed and earlier[needed]["outcome"] != "pass":

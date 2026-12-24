@@ -29,9 +29,12 @@ def _image(path):
 
 
 def _command(program, *arguments):
-    """Run a program of this package, and then record the version of Python. The text of the program is part of the command."""
+    """Run a program of this package, and then record the version of Python. The text of the program is part of the command.
+
+    A verdict can hold findings and what the referral states, so the first line keeps other users out of all new files.
+    """
     text = files(__package__).joinpath(program).read_text()
-    return f"{shlex.join([*PYTHON, '-Ic', text, *arguments])}\n{VERSIONS} > versions.json"
+    return f"umask o=\n{shlex.join([*PYTHON, '-Ic', text, *arguments])}\n{VERSIONS} > versions.json"
 
 
 def _check_rules(rules, stated, not_assessed):

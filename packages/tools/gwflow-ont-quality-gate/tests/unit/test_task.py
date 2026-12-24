@@ -27,11 +27,11 @@ def verdict_task(rules, documents=1, sex=None, **options):
         "rules": rules, "stated": stated, "image": IMAGE} | options)
 
 
-def run(target, work):
+def run(target, work, **options):
     """Run the command of a target with the Python of this test."""
     assert target.spec.count(LAUNCH) > 1, target.spec
     return subprocess.run(["bash", "-ec", target.spec.replace(LAUNCH, f"{shlex.quote(sys.executable)} ")], cwd=work,
-                          text=True, capture_output=True)
+                          text=True, capture_output=True, **options)
 
 
 def judge(rules, *documents, sex=None, **options):
@@ -95,8 +95,9 @@ class VerdictTests(unittest.TestCase):
         # The first line says that this is not a crash. The others say why, and what to do.
         first, *rest = gate.stderr.splitlines()
         self.assertRegex(first, "^QUALITY STOP: Sample S1 did not pass the alignment gate")
-        self.assertIn("- depth is 0 (stop below 30, provisional). Sequence the sample again.", rest)
+        self.assertIn("- depth: stop at 0 (stop below 30, provisional). Sequence the sample again.", rest)
         self.assertNotIn("contamination", gate.stderr)
+        self.assertIn("verdict.json", gate.stderr)
         self.assertIn("closed", gate.stderr)
 
     def test_a_check_that_could_not_run_never_passes(self):
@@ -111,7 +112,7 @@ class VerdictTests(unittest.TestCase):
                 check = verdict["checks"][1]
                 self.assertEqual((check["value"], check["reason"]), (None, "Too few markers."))
                 self.assertTrue(check["action"])
-                self.assertIn("contamination was not assessed. Too few markers.", gate.stdout)
+                self.assertIn("- contamination: not assessed. ", gate.stdout)
 
     def test_a_difference_from_the_referral_is_a_flag_only_if_the_identity_passed(self):
         rules = {"sex": SEX, "identity": IDENTITY}
@@ -128,12 +129,51 @@ class VerdictTests(unittest.TestCase):
                 self.assertEqual(verdict["checks"][0]["threshold"], {
                     "expected": [] if sex == "unknown" else [sex], "otherwise": "flag", "stop_unless_passed": "identity"})
 
+    def test_no_job_log_shows_a_finding_or_what_the_referral_states(self):
+        """Other users can often read job logs. So a check of a text names no value, limit, or reason."""
+        reason = "chrX has 1.6 copies."
+        rules = {"karyotype": KARYOTYPE, "sex": SEX, "identity": IDENTITY}
+        for karyotype, why, sex, stated, identity, outcomes in (
+            ("47,XXY", None, "male", "female", 0.99, ("flag", "flag")),
+            ("47,XXY", None, "male", "female", 0.5, ("flag", "stop")),
+            (None, reason, None, "female", 0.99, ("not_assessed", "not_assessed")),
+            (None, reason, None, "male", 0.5, ("not_assessed", "not_assessed")),
+            ("46,XY", None, "male", "unknown", 0.99, ("pass", "not_assessed")),
+        ):
+            with self.subTest(karyotype=karyotype, stated=stated, identity=identity):
+                written, verdict, gate = judge(rules, [metric("karyotype", karyotype, why), metric("sex", sex, None if sex else reason),
+                                                       metric("identity", identity)], sex=stated)
+                self.assertEqual(tuple(check["outcome"] for check in verdict["checks"][:2]), outcomes)
+                log = written.stdout + written.stderr + gate.stdout + gate.stderr
+                for private in ("XX", "XY", "male", "copies", "unknown", "did not pass."):
+                    self.assertNotIn(private, log)
+                shown = [name for name, outcome in zip(rules, outcomes) if outcome == "stop" or gate.returncode == 0 and outcome != "pass"]
+                for name in shown:
+                    self.assertRegex(log, f"(?m)^- {name}: (flag|stop|not assessed). [A-Z]")
+                self.assertIn("verdict.json", log)
+
+    def test_other_users_can_never_read_the_verdict(self):
+        target = verdict_task({"depth": DEPTH}).targets["verdict"]
+        for umask, mode in ((0o002, 0o660), (0o022, 0o640), (0o077, 0o600)):
+            with self.subTest(umask=oct(umask)), tempfile.TemporaryDirectory() as work:
+                Path(work, "metrics_0.json").write_text(json.dumps({"schema_version": 1, "metrics": [metric("depth", 30)]}))
+                self.assertEqual(run(target, work, umask=umask).returncode, 0)
+                self.assertEqual(oct(Path(work, "verdict.json").stat().st_mode & 0o777), oct(mode))
+
+    def test_a_failure_to_judge_shows_no_value(self):
+        for rule, value in ((DEPTH, "47,XXY"), (KARYOTYPE, 47), (KARYOTYPE, ["47,XXY"])):
+            with self.subTest(value=value):
+                written, _, _ = judge({"karyotype": rule}, [metric("karyotype", value)])
+                self.assertNotEqual(written.returncode, 0)
+                self.assertRegex(written.stderr, "The metric karyotype is not a (text|finite number)")
+                self.assertNotIn("47", written.stderr)
+
     def test_broken_metrics_are_a_technical_failure_and_not_a_verdict(self):
         good = metric("depth", 40)
         for documents, message in (
             ([[]], "no metric depth"), ([[good], [good]], "depth twice"), ([[metric("depth", None)]], "neither a value nor a reason"),
-            ([[metric("depth", float("nan"))]], "depth is nan"), ([[metric("depth", "40")]], "depth is '40'"),
-            ([[metric("depth", True)]], "depth is True"),
+            ([[metric("depth", float("nan"))]], "depth is not a finite number"), ([[metric("depth", "40")]], "depth is not a finite number"),
+            ([[metric("depth", True)]], "depth is not a finite number"),
         ):
             with self.subTest(message=message):
                 written, _, _ = judge({"depth": DEPTH}, *documents)
