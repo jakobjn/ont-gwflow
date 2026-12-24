@@ -1,0 +1,18 @@
+# These are longcallD's own defaults, and the common limit of 50 bases for a structural variant.
+[call]
+min_mapping_quality = 30
+min_base_quality = 10
+min_depth = 5
+min_alt_reads = 2
+min_alt_fraction = 0.2
+caller_min_sv_length = 30
+min_mosaic_reads = 2
+min_mosaic_mei_reads = 1
+max_mosaic_in_window = 5
+mosaic_window = 1000
+min_sv_length = 50
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
