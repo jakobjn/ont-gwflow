@@ -20,8 +20,11 @@ MAX_BAM_THREADS = 4
 VERSIONS = """minimap2=$(minimap2 --version)
 samtools=$(samtools --version-only)
 printf '{"minimap2": "%s", "samtools": "%s"}\\n' "$minimap2" "${samtools%%+*}" > versions.json"""
-# Print the first read group of a header with the sample key in SM, and with \t between its fields, as minimap2 expects.
-READ_GROUP = r"""$1 == "@RG" && !found++ { gsub(/\tSM:[^\t]*/, ""); gsub(/\t/, "\\t"); print $0 "\\tSM:" sample }"""
+# Print the first read group of a header, with the sample key in SM.
+READ_GROUP = r"""$1 == "@RG" && !found++ { gsub(/\tSM:[^\t]*/, ""); print $0 "\tSM:" sample }
+END { if (!found) { print "reads.bam has no read group" > "/dev/stderr"; exit 1 } }"""
+# Replace the @RG line of minimap2's header, which ends with the @PG line. Only the header goes through sed.
+COMPLETE_HEADER = "{ sed -u -e '/^@RG/{r read_group.sam' -e 'd}' -e '/^@PG/q'; cat; }"
 
 
 def _image(path):
@@ -79,11 +82,16 @@ def _align(run, sample, parameters, cores):
 
     Every record of a read gets all its tags. MM and ML describe the read as it was sequenced, and are valid only beside
     all its bases. So supplementary records are not cut (-Y), and secondary records, which have no bases, are left out.
+
+    Every user of a compute node can read the arguments of its processes. So minimap2 is told only the ID of the read group,
+    and the rest, which includes the sample ID, comes from a file.
     """
-    return f"""read_group=$(samtools view --header-only reads.bam | awk -F '\\t' -v sample={shlex.quote(sample)} '{READ_GROUP}')
+    return f"""samtools view --header-only reads.bam | awk -F '\\t' -v sample={shlex.quote(sample)} '{READ_GROUP}' > read_group.sam
+read_group_id=$(sed -E 's/.*\\tID:([^\\t]*).*/\\1/' read_group.sam)
 samtools view --uncompressed --remove-tag RG reads.bam |
 samtools fastq -T '*' - |
-minimap2 -a -x {parameters.preset} -t {cores} -R "$read_group" -y -Y --secondary=no genome.mmi - |
+minimap2 -a -x {parameters.preset} -t {cores} -R "@RG\\tID:$read_group_id" -y -Y --secondary=no genome.mmi - |
+{COMPLETE_HEADER} |
 samtools sort -@ {min(cores, MAX_BAM_THREADS)} -m 2G -l 1 -o {run}.bam -"""
 
 

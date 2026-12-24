@@ -53,6 +53,10 @@ has compared the arms. gwflow does not allow a Task's results directory to chang
 
 To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
 
+**The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
+file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)
+contain the sample ID. Deliver to folders without it if other users must not see it. No other command line of the pipeline holds the sample ID.
+
 ## Site profile
 
 [site.toml](example/site.toml) holds what differs between clusters. It cannot change a parameter of the science profile.

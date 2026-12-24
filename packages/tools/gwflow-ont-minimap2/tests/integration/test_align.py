@@ -124,6 +124,22 @@ def test_each_run_has_one_read_group_that_names_the_sample(align):
     assert sorted(record.tags["RG"] for record in records) == sorted(f"Z:{expected[number]['ID']}" for number in (0, 1, 1))
 
 
+def test_no_command_line_shows_more_of_a_read_group_than_its_id(align):
+    """Every user of a compute node can read the arguments of its processes. LB holds the sample ID."""
+    group, _, file = delivered(1, GENOME["chr1"][100:600], SM="barcode01")
+    header, _ = align(file)
+    commands = [line.partition("\tCL:")[2] for line in header if line.startswith("@PG")]
+    assert any(command.startswith("minimap2 ") for command in commands)
+    hidden = [value for name, value in fields(group).items() if name != "ID"]
+    assert [value for value in hidden for command in commands if value in command] == []
+
+
+def test_a_file_without_a_read_group_is_not_aligned(align):
+    reads = [synthetic.without_tags(read, "RG") for read in delivered(1, GENOME["chr1"][100:600])[1]]
+    with pytest.raises(AssertionError, match="reads.bam has no read group"):
+        align(synthetic.ubam(reads))
+
+
 def test_a_run_without_reads_keeps_its_read_group(align):
     """The quality filter can remove every read of a run."""
     for sequences, count in ([GENOME["chr1"][100:600]], 1), ([], 0):

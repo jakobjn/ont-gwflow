@@ -40,7 +40,8 @@ run. It aligns and sorts every run in a job of its own, and then merges the runs
 - **Header.** It names the minimap2 command of every run. The `@PG` line of the basecaller is lost on the way through FASTQ, but the
   read group still names its models.
 
-The read group is an argument of minimap2, so on a shared compute node, other users may see the sample ID (`LB`) in the list of processes.
+**Privacy.** Every user of a compute node can read the arguments of its processes. minimap2 therefore gets only the ID of the read group,
+and the other fields, such as the sample ID in `LB`, reach the header from a file. The header of `alignment.bam` still holds the sample ID.
 
 **Resources.** `AlignResources` applies to each run's job. Sorting takes at most 8 GB of the memory: 2 GB for each of up to 4 threads. The
 defaults of 16 cores, 40 GB, and 24 hours are estimates for a human genome. Oxford Nanopore's
