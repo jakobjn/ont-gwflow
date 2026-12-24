@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.env/
+.gwf/
+.gwflow/
+.gwfconf.json
+results/
+work/
+*.sif
+*.conda
+.pytest_cache/
+.import_linter_cache/
