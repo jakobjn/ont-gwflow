@@ -1,6 +1,7 @@
 # gwflow-ont-production
 
-The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, and aligns each sample once.
+The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, and stops
+a sample whose alignment cannot be used.
 
 ## Check a delivery
 
@@ -31,6 +32,7 @@ gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --ima
 | Different barcodes or different models within one sample | They point to mixed samples, or to a configuration that was not validated. |
 | Reads without a read group, or without `MM` and `ML` although the read group names a modified-base model | The file was changed after basecalling. |
 | Reads without the mean Q-score `qs:f` | The quality filter needs it. See [its definition](../../tools/gwflow-ont-read-intake/README.md#quality-of-a-read). |
+| An independent genotype that is missing, or different from its checksum | It decides whether a sample was swapped. The `identity` Task reads its content later. |
 | A read ID that occurs twice anywhere in the manifest | The same data was delivered twice, or under two samples. |
 | Everything that the manifest's schema forbids, such as long Instance keys | See the [schema](../../types/gwflow-ont-samples/src/gwflow_ont_samples/run-manifest.schema.json). |
 
@@ -46,16 +48,32 @@ right size. The intake Task compares the reads with the digest again.
 | Task | Key | Results | Content |
 | --- | --- | --- | --- |
 | `intake` | `S1.R1` | `S1/intake/R1/` | The [filtered reads](../../tools/gwflow-ont-read-intake/README.md#what-the-task-does) of one run, and their metrics |
-| `align` | `S1.A3` | `S1/A3/align/` | One [alignment](../../tools/gwflow-ont-minimap2/README.md#align-a-sample) of all runs of the sample |
+| `align` | `S1.A3` | `S1/A3/` | One alignment of all runs of the sample, and the [gate](../../composites/gwflow-ont-gated-alignment) that judges it. It has a Task and a folder for the alignment, for each check, for the `verdict`, and for the `gate`. |
 
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
 has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
 
 To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
 
+## When a sample stops
+
+If the alignment of a sample cannot be used, the job `gate` of `align__S1.A3` fails with a message that starts with `QUALITY STOP`. Nothing after it runs for that sample, and the other
+samples continue. Any other failure is a technical one.
+
+1. Read `S1/A3/verdict/verdict.json`. It lists every metric with its value, limits, outcome, and what to do. The job log shows only a part, because other users can often read it.
+2. If more reads can save the sample, add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
+3. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way.
+
+A **flag** does not stop a sample. Someone has to look at it before the report. An abnormal karyotype is a flag. So is a check that could not run, for example because the
+sample has no independent genotype, or because the reference bundle lacks its files. The names in the bundle are `identity_sites`, `contamination_ud`, `contamination_mu`,
+`contamination_bed`, and `depth_regions`. See the [checks of the gate](../../composites/gwflow-ont-gated-alignment/README.md#checks), and why another sex than the referral
+states can be a stop.
+
+Do not change `run.json` while a `verdict` job runs. gwflow then refuses the job, because the manifest has the stated sex, and it has to be run again.
+
 **The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
 file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)
-contain the sample ID. Deliver to folders without it if other users must not see it. No other command line of the pipeline holds the sample ID.
+contain the sample ID. Deliver to folders without it if other users must not see it. The same holds for the folder of an independent genotype. No other command line of the pipeline holds the sample ID.
 
 ## Site profile
 
@@ -65,8 +83,8 @@ contain the sample ID. Deliver to folders without it if other users must not see
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
 | `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. |
-| `resources` | Cores, memory, and walltime of every stage. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, for development builds without published images |
 
 ## Science profile
 
@@ -74,7 +92,8 @@ contain the sample ID. Deliver to folders without it if other users must not see
 read-quality cut-off. It is part of the package, so it changes only with a release, and a run directory cannot override it.
 
 - Each stage has one table, whose names are those of the parameter record in the tool package. `science_parameters("intake")` returns it.
-- A value in the `provisional` table of its stage has not been validated by the benchmark. Move it up when it has.
+- A value in the `provisional` table of its stage has not been validated by the benchmark. Move it up when it has. The verdict of a sample marks the checks that use
+  such a value. So far, all limits of the gate are provisional. Their sources are in comments.
 - Raise `version` with every change of a value. No Task depends on the version, so only the Tasks that use a changed value run again.
 
 ## Test a checkout

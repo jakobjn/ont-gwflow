@@ -72,7 +72,7 @@ def test_only_the_unusable_samples_stop(register):
 
 def assert_nothing_private_is_readable(run):
     """No file that every user can read holds reads, a finding, or an ID of the laboratory, whatever directory it is in."""
-    private = [b"47,XY,+21", b"Intended Sample", b"relatedness\t", b"LAB-", b"GENOTYPE-"]
+    private = [b"47,XY,+21", b'"sex": "male"', b"Intended Sample", b"relatedness\t", b"LAB-", b"GENOTYPE-"]
     written = [path for path in run.path.rglob("*") if path.is_file() and not path.is_symlink() and path.parent != run.path]
     readable = [path for path in written if path.stat().st_mode & 0o004]
     assert any(b"QUALITY STOP" in path.read_bytes() for path in readable), "The job logs are closed, so this test shows nothing"

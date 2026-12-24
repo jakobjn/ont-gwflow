@@ -13,6 +13,7 @@ gwf = Workflow(**site["workflow"])
 register_production(
     gwf,
     load_run(here / "run.json"),
+    manifest_file=here / "run.json",
     bundle=load_bundle(here / site["reference"]["bundle"], checksums=False),
     resources=site["resources"],
     images=site.get("images"),

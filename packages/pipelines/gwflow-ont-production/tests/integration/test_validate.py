@@ -1,16 +1,20 @@
 """What an operator sees when `validate` checks a delivery in a run directory, and what gwflow then plans."""
 
 import copy
+import dataclasses
 import gzip
 import hashlib
 import json
 import re
 import shutil
 import subprocess
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
 import synthetic_reads as synthetic
+from gwflow_ont_gated_alignment import GateParameters
+from gwflow_ont_production.science import provisional_parameters, science_parameters
 from gwflow_ont_read_intake import samtools_command
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
@@ -19,6 +23,9 @@ BUNDLE = REFERENCE / "bundles/tiny_1/bundle.json"
 RUN = synthetic.run_id(1)
 GROUP = synthetic.read_group(RUN)
 READS = synthetic.make_reads(1, 6, GROUP)
+# The Tasks of the stage `align`. The bundle of these tests lacks the files of the last three.
+CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "identity", "contamination", "depth"
+WITHOUT_FILES = CHILDREN[:5]
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -52,7 +59,8 @@ def write_site(run, bundle=BUNDLE):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
-    run.write("site.toml", f'{named}\n[images]\nintake = "{image}"\nalign = "{image}"\n')
+    by_child = "".join(f'{child} = "{image}"\n' for child in CHILDREN)
+    run.write("site.toml", f'{named}\n[images]\nintake = "{image}"\n[images.align]\n{by_child}')
 
 
 def validate(run, *options):
@@ -225,6 +233,11 @@ def changed(entry, **fields):
 ENTRY = sample({"reads.bam": GOOD})
 RUN_ENTRY = ENTRY["runs"][0]
 FILE_ENTRY = RUN_ENTRY["files"][0]
+GENOTYPE = b"##fileformat=VCFv4.2\n"
+
+
+def with_genotype(path="other/genotype.vcf", content=GENOTYPE, **fields):
+    return changed(ENTRY, genotype={"path": path, "sha256": hashlib.sha256(content).hexdigest()}, **fields)
 
 
 @pytest.mark.parametrize("manifest, reason", [
@@ -238,6 +251,8 @@ FILE_ENTRY = RUN_ENTRY["files"][0]
     ([changed(ENTRY, runs=[changed(RUN_ENTRY, key="R12345678")])], "samples[0].runs[0].key has 9 characters, more than the 8"),
     ([changed(ENTRY, closed="yes")], 'samples[0].closed must be of type boolean, not "yes"'),
     ([changed(ENTRY, note="x")], "samples[0] has the unknown field note"),
+    ([changed(ENTRY, genotype={"path": "a.vcf"})], "samples[0].genotype lacks sha256"),
+    ([with_genotype(), with_genotype(key="S2", sample_id="LAB-2")], "The genotype file other/genotype.vcf is used 2 times"),
     ([changed(ENTRY, referral=changed(ENTRY["referral"], hpo_terms=["HP:1"]))], 'samples[0].referral.hpo_terms[0] has the invalid'),
     ([changed(ENTRY, runs=[changed(RUN_ENTRY, files=[changed(FILE_ENTRY, format="POD5")])])],
      "samples[0].runs[0].files[0].format must be one of uBAM, uCRAM"),
@@ -253,7 +268,7 @@ FILE_ENTRY = RUN_ENTRY["files"][0]
      "Family F1 needs a proband and at least one parent"),
     ("{", "delivery.json is not valid JSON"),
 ], ids=["no version", "other version", "not an object", "no samples", "long key", "key with a dot", "key with a line break", "long run key",
-        "closed", "unknown field", "HPO term", "format", "sample key twice", "sample ID twice", "run twice", "file twice",
+        "closed", "unknown field", "genotype without checksum", "genotype twice", "HPO term", "format", "sample key twice", "sample ID twice", "run twice", "file twice",
         "mixed models", "unknown family member", "family without parents", "not JSON"])
 def test_a_wrong_manifest_is_refused_with_its_reason(deliver, manifest, reason):
     run = deliver({"reads.bam": GOOD})
@@ -284,6 +299,26 @@ def test_the_manifest_is_never_readable_by_every_user(deliver, umask, mode):
     run.command("bash", "-c", command)
     assert oct(manifest.stat().st_mode & 0o777) == oct(mode)
     assert not list(run.path.glob(".run.json*"))
+
+
+def test_an_independent_genotype_is_checked_and_gets_an_absolute_path(deliver):
+    run = deliver({"reads.bam": GOOD, "other/genotype.vcf": GENOTYPE}, with_genotype())
+    genotype = accepted(run)["samples"][0]["genotype"]
+    assert genotype == {"path": str(run.path / "other/genotype.vcf"), "sha256": hashlib.sha256(GENOTYPE).hexdigest()}
+
+
+def test_a_wrong_genotype_file_is_refused(deliver):
+    run = deliver({"reads.bam": GOOD, "other/genotype.vcf": b"changed"}, with_genotype())
+    assert refused(run) == [f"S1 other/genotype.vcf has the SHA-256 checksum {hashlib.sha256(b'changed').hexdigest()}, "
+                            f"but the manifest says {hashlib.sha256(GENOTYPE).hexdigest()}"]
+    (run.path / "other/genotype.vcf").unlink()
+    assert refused(run) == ["S1 other/genotype.vcf cannot be read: No such file or directory"]
+
+
+def test_a_closed_sample_does_not_need_its_genotype(deliver):
+    second = with_genotype(key="S2", runs=[changed(RUN_ENTRY, run_id=OTHER_RUN, files=[changed(FILE_ENTRY, path="gone.bam")])],
+                           sample_id="LAB-2", closed=True)
+    assert accepted(deliver({"reads.bam": GOOD}, ENTRY, second))["samples"][1]["genotype"]["path"].endswith("/other/genotype.vcf")
 
 
 def test_closed_samples_are_not_read(deliver):
@@ -317,7 +352,60 @@ def test_only_the_open_samples_of_an_accepted_delivery_are_planned(deliver):
     second = sample({"gone.bam": b""}, key="S2", run=OTHER_RUN, sample_id="LAB-2", closed=True)
     run = deliver({"reads.bam": GOOD}, ENTRY, second)
     accepted(run)
-    assert run.plan() == {"intake__S1.R1": "run", "align__S1.A3": "run"}
+    assert run.plan() == dict.fromkeys(["intake__S1.R1", *aligned("S1")], "run")
+
+
+def aligned(key, children=WITHOUT_FILES):
+    """The names of the Composite Task `align` of a sample and of its children."""
+    name = f"align__{key}.A3"
+    return [name, *(f"{name}/{child}" for child in children)]
+
+
+def with_panels(run):
+    """Give the run a bundle that has files for every check. Nothing reads their content here."""
+    shutil.copytree(REFERENCE, run.path / "reference")
+    path = run.path / "reference/bundles/tiny_1/bundle.json"
+    bundle = json.loads(path.read_text())
+    for name in ("identity_sites", "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions"):
+        run.write(path.with_name(name), "x")
+        bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
+                                 "source": bundle["files"]["fasta"]["source"]}
+    run.write(path, bundle)
+    write_site(run, path)
+
+
+def test_a_check_is_planned_only_if_the_bundle_has_its_files(deliver):
+    run = deliver({"reads.bam": GOOD, "other/genotype.vcf": GENOTYPE}, with_genotype())
+    accepted(run)
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1")}
+    with_panels(run)
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN)}
+
+
+def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    with_panels(run)
+    dependencies = run.dependencies()
+    gated, *children = aligned("S1", CHILDREN)
+    assert dependencies[gated] >= set(children)
+    # No Task comes after the gate yet. This check is for the callers that later releases add.
+    for name in dependencies.keys() - {"intake__S1.R1", gated, *children}:
+        assert gated in upstream(dependencies, name), f"{name} can run although the sample was stopped"
+
+
+def upstream(dependencies, name):
+    """Everything that a Task needs, directly or through other Tasks."""
+    return dependencies[name].union(*(upstream(dependencies, needed) for needed in dependencies[name]))
+
+
+def test_the_limits_of_the_gate_are_provisional_and_have_a_source():
+    profile = files("gwflow_ont_production").joinpath("science-profile.toml").read_text()
+    limits = science_parameters("alignment_gate")
+    assert set(provisional_parameters("alignment_gate")) == limits.keys() == {
+        field.name for field in dataclasses.fields(GateParameters)} - {"provisional"}
+    table = profile.split("[alignment_gate.provisional]\n")[1]
+    assert re.fullmatch(r"((#.*\n)+(\w+ = \S+\n)+)+", table), "A value has no comment above it"
 
 
 def test_each_sample_is_aligned_once_whatever_its_number_of_runs(deliver):
@@ -331,7 +419,7 @@ def test_each_sample_is_aligned_once_whatever_its_number_of_runs(deliver):
     run = deliver(files, changed(ENTRY, runs=runs[:2]), changed(ENTRY, key="S2", sample_id="LAB-2", runs=runs[2:]))
     accepted(run)
     assert run.plan() == dict.fromkeys(
-        ["intake__S1.R1", "intake__S1.R2", "align__S1.A3", "intake__S2.R3", "align__S2.A3"], "run")
+        ["intake__S1.R1", "intake__S1.R2", *aligned("S1"), "intake__S2.R3", *aligned("S2")], "run")
 
 
 @pytest.mark.parametrize("before, after, reason", [
@@ -350,10 +438,12 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
 
 
 @pytest.mark.parametrize("before, after, reason", [
-    ("[resources.align]", "[resources.alignment]", "Provide resources for exactly intake, align"),
-    ("align = ", "alignment = ", "There is no stage named alignment"),
+    ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align"),
+    ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
+    ("intake = ", "reads = ", "There is no stage named reads"),
+    ("identity = ", "somalier = ", "There are images for somalier, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
-], ids=["resources of an unknown stage", "image of an unknown stage", "a queue"])
+], ids=["resources of an unknown stage", "resources of an unknown check", "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
     run = deliver({"reads.bam": GOOD})
     accepted(run)

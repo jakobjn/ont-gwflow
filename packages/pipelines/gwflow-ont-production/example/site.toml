@@ -16,13 +16,52 @@ cores = 4
 memory = "2g"
 walltime = "06:00:00"
 
-# For each run of a sample
-[resources.align]
+# The stage `align` has one Task for the alignment, and one for each check. This is for each run of a sample.
+[resources.align.align]
 cores = 16
 memory = "40g"
 walltime = "24:00:00"
 
-# Development builds have no published images. Name local ones by stage.
+[resources.align.read_qc]
+cores = 4
+memory = "1g"
+walltime = "02:00:00"
+
+[resources.align.identity]
+memory = "4g"
+walltime = "02:00:00"
+
+[resources.align.contamination]
+cores = 4
+memory = "4g"
+walltime = "04:00:00"
+
+[resources.align.depth]
+cores = 4
+memory = "4g"
+walltime = "02:00:00"
+
+[resources.align.karyotype]
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.align.verdict]
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.align.gate]
+memory = "1g"
+walltime = "00:10:00"
+
+# Development builds have no published images. Name local ones by stage, and by Task within the stage `align`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
+# [images.align]
 # align = "/shared/images/gwflow-ont-minimap2.sif"
+# read_qc = "/shared/images/gwflow-ont-read-qc.sif"
+# identity = "/shared/images/gwflow-ont-somalier.sif"
+# contamination = "/shared/images/gwflow-ont-verifybamid2.sif"
+# depth = "/shared/images/gwflow-ont-mosdepth.sif"
+# karyotype = "/shared/images/gwflow-ont-karyotype.sif"
+# verdict = "/shared/images/gwflow-ont-quality-gate.sif"
+# gate = "/shared/images/gwflow-ont-quality-gate.sif"
