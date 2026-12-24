@@ -38,7 +38,7 @@ for sample in settings["samples"]:
 LIMITS = {"cores": 2, "memory": "2g", "walltime": "00:10:00"}
 SETTINGS = {
     "samples": ["S1", "S2"],
-    "resources": {"count": LIMITS | {"kmc_memory": 1}, "sample": LIMITS, "map": LIMITS},
+    "resources": {"count": LIMITS | {"kmc_memory": 2}, "sample": LIMITS, "map": LIMITS},
     "images": ["count", "sample", "map"],
 }
 

@@ -50,7 +50,8 @@ KMC counts from FASTA, although it can read BAM. KMC 3.2.4 hung on a uBAM file w
 `SamplingParameters.num_haplotypes` has no default, because it belongs to the science profile of a pipeline. vg advises at least 20x
 [coverage](https://github.com/vgteam/vg/wiki/Haplotype-Sampling) for sampling.
 
-`CountResources.kmc_memory` is what KMC itself may use, in GB. It is part of the command, so changing it starts a new attempt. `memory` must be larger.
+`CountResources.kmc_memory` is what KMC itself may use, in GB. It is part of the command, so changing it starts a new attempt. `memory` must be
+clearly larger, because KMC says that it can exceed its limit outside its strict mode, which this Task does not use.
 Sorting takes at most 8 GB of the memory of `giraffe_surject`.
 
 **The default resources are guesses for a human genome.** Neither vg nor KMC documents figures that we could use.

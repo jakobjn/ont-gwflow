@@ -6,7 +6,7 @@ from gwflow_ont_samples import SampleReads
 
 def limits():
     options = {"cores": 2, "memory": "2g", "walltime": "01:00:00"}
-    return {child: record(**options, **({"kmc_memory": 1} if child == "count" else {})) for child, record in RESOURCES.items()}
+    return {child: record(**options, **({"kmc_memory": 2} if child == "count" else {})) for child, record in RESOURCES.items()}
 
 
 def build(**options):

@@ -22,5 +22,6 @@ class CountResources(Resources):
 
     def __post_init__(self):
         super().__post_init__()
-        if type(self.kmc_memory) is not int or not 1 <= self.kmc_memory <= 1024:
-            raise ValueError("kmc_memory must be an integer from 1 to 1024")
+        # KMC 3.2.4 refuses 1, although its help gives that as the lowest value.
+        if type(self.kmc_memory) is not int or not 2 <= self.kmc_memory <= 1024:
+            raise ValueError("kmc_memory must be an integer from 2 to 1024")

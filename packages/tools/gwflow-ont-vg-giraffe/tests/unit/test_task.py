@@ -27,7 +27,7 @@ class VgTests(unittest.TestCase):
         for build_invalid in (
             lambda: GraphReference("", "genome.fa.fai"), lambda: GraphReference("graph.gbz", None),
             lambda: SamplingInputs("graph.gbz", "graph.hapl", ""), lambda: SamplingParameters(0), lambda: SamplingParameters("16"),
-            lambda: Resources(0, "1g", "01:00:00"), lambda: CountResources(2, "3g", "01:00:00", kmc_memory=0),
+            lambda: Resources(0, "1g", "01:00:00"), lambda: CountResources(2, "3g", "01:00:00", kmc_memory=1),
             lambda: build(vg_index, image="relative.sif"),
         ):
             with self.subTest(), self.assertRaises(ValueError):
@@ -65,4 +65,4 @@ class VgTests(unittest.TestCase):
                 self.assertNotEqual(command, commands(factory))
         self.assertNotEqual(commands(vg_haplotypes), commands(vg_haplotypes, parameters=SamplingParameters(4)))
         self.assertNotEqual(commands(kmc_count, resources=SMALL_COUNT),
-                            commands(kmc_count, resources=CountResources(2, "3g", "01:00:00", kmc_memory=1)))
+                            commands(kmc_count, resources=CountResources(2, "3g", "01:00:00", kmc_memory=3)))
