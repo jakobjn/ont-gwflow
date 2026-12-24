@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gwflow_ont_read_intake import samtools_command
 from gwflow_ont_reference_bundle import BundleError
+from gwflow_ont_reference_fetch import load_bundle
 
 from .manifest import accepted_models
 from .validate import deliveries, validate
@@ -45,7 +46,7 @@ def run_validate(args, parser):
     if not args.output.parent.is_dir():
         parser.error(f"{args.output.parent} is not a directory")
     try:
-        accepted = accepted_models(args.bundle)
+        accepted = accepted_models(load_bundle(args.bundle))
     except BundleError as error:
         parser.error(str(error))
     try:

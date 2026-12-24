@@ -1,10 +1,19 @@
-"""The entry file of a production run directory. Copy it there, beside the run.json that `validate` wrote."""
+"""The entry file of a production run directory. Copy it there with site.toml, beside the run.json that `validate` wrote."""
 
-import os
+import tomllib
 from pathlib import Path
 
 from gwflow import Workflow
 from gwflow_ont_production import load_run, register_production
+from gwflow_ont_reference_fetch import load_bundle
 
-gwf = Workflow(defaults={"cores": 1, "memory": "1g", "walltime": "00:10:00"})
-register_production(gwf, load_run(Path(__file__).with_name("run.json")), image=os.environ.get("WORKFLOW_SIF"))
+here = Path(__file__).resolve().parent
+site = tomllib.loads((here / "site.toml").read_text())
+gwf = Workflow(**site["workflow"])
+register_production(
+    gwf,
+    load_run(here / "run.json"),
+    bundle=load_bundle(here / site["reference"]["bundle"], checksums=False),
+    resources=site["resources"],
+    images=site.get("images"),
+)

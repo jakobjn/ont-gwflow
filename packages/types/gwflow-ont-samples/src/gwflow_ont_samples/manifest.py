@@ -54,6 +54,11 @@ class Run:
         })
 
     @property
+    def models(self):
+        """The basecall and the modified-base model."""
+        return self.basecall_model, self.modified_base_model
+
+    @property
     def identity(self):
         """The identity of the run's Logical input. It stays the same when the run is delivered in another format."""
         if self.records is None:
