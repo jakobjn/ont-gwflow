@@ -4,7 +4,7 @@ Reads delivered uBAM and uCRAM files, for the `validate` command and for the int
 
 | Name | What it does |
 | --- | --- |
-| `read_intake(run=, resources=, image=)` | The Task. It declares the run as one Logical input, reads its files again, and fails unless their records match the identity that `validate` stored. It retains `records.json` and `versions.txt`. |
+| `read_intake(run=, resources=, image=)` | The Task. It declares the run as one Logical input, reads its files again, and fails unless their records match the identity that `validate` stored. It retains `records.json` and `versions.json`. |
 | `inspect(path, ...)` | Checks one file in a single pass: format, end-of-file marker, SHA-256 checksum, alignment, read groups, and methylation tags |
 | `name_writer`, `repeated_names` | Find read IDs that occur twice, in one file or in several |
 | `samtools_command(image)` | Runs samtools from the image outside a Task |

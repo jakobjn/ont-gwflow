@@ -40,7 +40,7 @@ def read_intake(*, run: Run, resources: Resources = Resources(), image: str | Pa
     target = task.target(
         "verify",
         inputs=[delivered],
-        outputs=["records.json", "versions.txt"],
+        outputs=["records.json", "versions.json"],
         cores=2,
         memory=resources.memory,
         walltime=resources.walltime,
@@ -49,10 +49,11 @@ def read_intake(*, run: Run, resources: Resources = Resources(), image: str | Pa
     # The same code reads the files here and in `validate`. As part of the tracked command, a change starts a new attempt.
     program = files(__package__).joinpath("records.py").read_text()
     target << "\n".join([
-        f"{shlex.join([*RUNTIME, 'samtools', '--version'])} > versions.txt",
-        f"{shlex.join([*RUNTIME, 'python', '--version'])} >> versions.txt",
+        f"samtools=$({shlex.join([*RUNTIME, 'samtools', '--version-only'])})",
+        f"python=$({shlex.join([*RUNTIME, 'python', '-c', 'import platform; print(platform.python_version())'])})",
+        """printf '{"python": "%s", "samtools": "%s"}\\n' "$python" "${samtools%%+*}" > versions.json""",
         f"{shlex.join([*RUNTIME, 'python', '-Ic', program, 'run.json'])} > records.json",
     ])
     task.retain("records", source=target.output("records.json"), path="records.json")
-    task.retain("versions", source=target.output("versions.txt"), path="versions.txt")
+    task.retain("versions", source=target.output("versions.json"), path="versions.json")
     return task

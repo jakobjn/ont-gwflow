@@ -15,7 +15,7 @@ class PackageContract(unittest.TestCase):
         module = name.replace("-", "_")
         for path in (
             "README.md", "LICENSE", "conda-recipe/meta.yaml",
-            *(f"src/{module}/{part}" for part in ("__init__.py", "inputs.py", "run-manifest.schema.json")),
+            *(f"src/{module}/{part}" for part in ("__init__.py", "files.py", "manifest.py", "run-manifest.schema.json")),
         ):
             with self.subTest(path=path):
                 self.assertTrue((ROOT / path).read_bytes().strip())

@@ -35,7 +35,8 @@ def exercise(work):
         gwflow("run", TASK)
         gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
         assert json.loads((work / "results/intake/records.json").read_text())["count"] == expected
-        assert "samtools 1." in (work / "results/intake/versions.txt").read_text()
+        versions = json.loads((work / "results/intake/versions.json").read_text())
+        assert versions["samtools"] == "1.25" and versions["python"].startswith("3.12."), versions
         row = status()
         assert row["next_action"] == "reuse" and row["attempt_id"], row
         return row["attempt_id"]
