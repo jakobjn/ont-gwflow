@@ -57,8 +57,8 @@ such reads. Production refuses reads from any other model.
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 57 sources of 70 GB in all: the genome, the graphs of the HPRC, the panels of
-the modules, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 60 sources of 70 GB in all: the genome, the graphs of the HPRC, the panels of
+the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
 The files themselves have not been fetched, and no human graph has been indexed yet.
 
 [unconfirmed.json](definitions/unconfirmed.json) lists the sources that are still missing, each with the reason in `unconfirmed`. The pipeline does

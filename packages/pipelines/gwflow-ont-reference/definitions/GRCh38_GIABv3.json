@@ -229,6 +229,30 @@
       "version": "SvAnna data 2605",
       "license": "CC BY 4.0"
     },
+    "contamination_ud": {
+      "file": "1000g.phase3.10k.b38.vcf.gz.dat.UD",
+      "url": "https://raw.githubusercontent.com/Griffan/VerifyBamID/v2.1.0/resource/1000g.phase3.10k.b38.vcf.gz.dat.UD",
+      "checksum": "git-blob:f31bac0a075410f7cf4bd3b2dbc93ec1313fe016",
+      "version": "VerifyBamID2 v2.1.0, 1000 Genomes phase 3, 10,000 markers",
+      "license": "MIT",
+      "note": "The checksum is the one that the GitHub API lists for this file. The license is in the README of the repository."
+    },
+    "contamination_mu": {
+      "file": "1000g.phase3.10k.b38.vcf.gz.dat.mu",
+      "url": "https://raw.githubusercontent.com/Griffan/VerifyBamID/v2.1.0/resource/1000g.phase3.10k.b38.vcf.gz.dat.mu",
+      "checksum": "git-blob:ada12d2d4f479b38804ac994d8816ac6663a51b6",
+      "version": "VerifyBamID2 v2.1.0, 1000 Genomes phase 3, 10,000 markers",
+      "license": "MIT",
+      "note": "The checksum is the one that the GitHub API lists for this file. The license is in the README of the repository."
+    },
+    "contamination_bed": {
+      "file": "1000g.phase3.10k.b38.vcf.gz.dat.bed",
+      "url": "https://raw.githubusercontent.com/Griffan/VerifyBamID/v2.1.0/resource/1000g.phase3.10k.b38.vcf.gz.dat.bed",
+      "checksum": "git-blob:7ede74ec983b23f0e7dd8ccf6570a4a89e174193",
+      "version": "VerifyBamID2 v2.1.0, 1000 Genomes phase 3, 10,000 markers",
+      "license": "MIT",
+      "note": "The checksum is the one that the GitHub API lists for this file. The license is in the README of the repository."
+    },
     "benchmark_strata": {
       "file": "genome-stratifications-GRCh38_all.tar.gz",
       "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/genome-stratifications-GRCh38@all.tar.gz",
