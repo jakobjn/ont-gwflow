@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:run-manifest:1",
+  "title": "Run manifest",
+  "description": "The samples of one run directory, with their sequencing runs, delivered files, and referral data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "samples"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "samples": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sample"}},
+    "families": {"type": "array", "items": {"$ref": "#/$defs/family"}, "default": []}
+  },
+  "$defs": {
+    "key": {
+      "description": "An Instance key has letters, digits, and single underscores. It becomes part of job names, which gwflow limits to 180 characters, and of result directories.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]+(_[A-Za-z0-9]+)*$",
+      "maxLength": 24
+    },
+    "text": {"type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 200},
+    "model": {
+      "description": "Use the full model name with its version, as the read groups state it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.]+@v[A-Za-z0-9_.@]+$"
+    },
+    "sha256": {
+      "description": "Use the SHA-256 checksum in lowercase hexadecimal, as in the output hash file of MinKNOW.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "sample_id", "referral", "runs"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "sample_id": {
+          "description": "Use the sample ID that was entered on the sequencer. The read groups state it as LB.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "closed": {
+          "description": "A closed sample stays in the manifest, but nothing is read or planned for it.",
+          "type": "boolean",
+          "default": false
+        },
+        "referral": {"$ref": "#/$defs/referral"},
+        "runs": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/run"}}
+      }
+    },
+    "referral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["specimen_type", "sex", "affected", "hpo_terms", "gene_panel", "consent"],
+      "properties": {
+        "specimen_type": {"$ref": "#/$defs/text"},
+        "sex": {"description": "The sex that the referral states.", "enum": ["female", "male", "unknown"]},
+        "affected": {"type": "boolean"},
+        "hpo_terms": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"description": "Use an HPO identifier such as HP:0001250.", "type": "string", "pattern": "^HP:[0-9]{7}$"}
+        },
+        "gene_panel": {
+          "description": "The name and version of the panel to read first, or null.",
+          "type": ["string", "null"],
+          "pattern": "^\\S(.*\\S)?$",
+          "maxLength": 200
+        },
+        "consent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["secondary_findings", "reanalysis", "data_reuse"],
+          "properties": {
+            "secondary_findings": {"type": "boolean"},
+            "reanalysis": {"type": "boolean"},
+            "data_reuse": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "run": {
+      "description": "One sequencing run, from start to stop. A restarted or topped-up sample has several.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "run_id", "sequencer_software", "basecall_model", "modified_base_model", "files"],
+      "properties": {
+        "key": {
+          "description": "The key of a run has at most 8 letters and digits. Jobs are named after the sample and the run together.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]+$",
+          "maxLength": 8
+        },
+        "run_id": {
+          "description": "Use the run ID that the read groups state as runid.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "sequencer_software": {"$ref": "#/$defs/text"},
+        "basecall_model": {"$ref": "#/$defs/model"},
+        "modified_base_model": {"$ref": "#/$defs/model"},
+        "files": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/file"}},
+        "records": {"$ref": "#/$defs/records"}
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "format", "sha256"],
+      "properties": {
+        "path": {
+          "description": "A path is absolute, or relative to the directory of the manifest.",
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "description": "Only unaligned BAM and CRAM files are accepted. POD5, FASTQ, and aligned files are not.",
+          "enum": ["uBAM", "uCRAM"]
+        },
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "records": {
+      "description": "Written by validate. It identifies the reads of a run whatever the format, order, and number of its files.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "bases", "digest"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 1},
+        "bases": {"type": "integer", "minimum": 0},
+        "digest": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "family": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "proband"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"},
+        "proband": {"description": "The Instance key of a sample.", "type": "string"},
+        "mother": {"description": "The Instance key of a sample, or null.", "type": ["string", "null"], "default": null},
+        "father": {"description": "The Instance key of a sample, or null.", "type": ["string", "null"], "default": null}
+      }
+    }
+  }
+}
