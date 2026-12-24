@@ -9,7 +9,8 @@ mean what gwflow's glossary says.
 | --- | --- |
 | `./dev check [PACKAGE...] [-- PYTEST OPTIONS]` | Layout check, install, and tests, for everything or for the named packages. Run it without names before you merge. |
 | `./dev new LAYER NAME` | Generate a package from the gwflow template. It passes `./dev check NAME` as generated. |
-| `./dev layout` | Only the layer, pin, and lock checks. |
+| `./dev layout` | Only the layer, pin, lock, and image input checks. |
+| `./dev affected [BASE]` | Print the packages changed since `BASE` and everything that depends on them, with their image fingerprints. This is what [CI](#continuous-integration) tests. |
 | `./dev image PACKAGE` | Build the package's Apptainer image, or find the earlier build, and print its path. |
 | `./dev lock DIRECTORY` | Solve `DIRECTORY/environment.yml` and write the lock beside it. Without a directory, the root environment. |
 | `./dev install` | Install changed packages, as `check` does. Then `source .env/bin/activate` gives you `gwflow` and `python -m pytest`. |
@@ -47,12 +48,14 @@ release, because a new version changes the pins of every dependent.
   `resources.py`. Input records accept a path or a Retained output.
 - **Command.** A pure function renders the command. Every value that can change a result appears in its text:
   parameters, thread counts, and heap sizes. gwflow does not track package code, tool versions, or resources.
-  Embed small helper scripts in the command, and put larger ones in the image.
+  Embed small helper scripts in the command, and put larger ones in `images/runtime/`.
 - **Resources.** Only cores, memory, and walltime. Never accept a partition or an account, because a package setting
   overrides the site profile. Changing memory or walltime keeps Reuse. Changing cores starts a fresh attempt.
 - **CPU only.** No package accepts a GPU option.
 - **Image.** One Apptainer image for each tool package, from a base pinned by digest and environments pinned by lock.
   It must contain Bash, which gwflow needs to start a job. `image-manifest.json` stays `{}` in the source. Only a release fills it in.
+  Copy files only from `images/runtime/`, and pin every download in `%post` by checksum. Only a change in that directory
+  leads to a new build.
 - **Tool version.** Each tool Task also retains the version that the tool reports inside its image.
   The generated sample does not, so add it.
 - **Composites.** They take `resources` keyed by child, where unknown and missing keys are errors, and an optional
@@ -107,6 +110,28 @@ elsewhere. The released gwflow 1.2.0 must not be used on btrfs. It fails there w
 disappeared", and the harness explains that when it happens. A [fixed copy](#environment) works. The harness stops its workers even if the test session is killed, and the next session removes
 the directory that was left.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs for every pull request. Require only the check `gwflow-ci` before a merge.
+
+| Job | Runs | What it does |
+| --- | --- | --- |
+| `classify` | Always | `./dev layout`, then `./dev affected` against the base branch |
+| `repository` | Always | `./dev check -- tests`: the tests of the commands, the harness, and the workflows |
+| One job for each package | For every selected package | `./dev check PACKAGE` |
+| `gwflow-ci` | Always | Fails unless every job above passed. Only an empty selection excuses the package jobs. |
+
+- A changed file in a package selects that package and, through the declared dependencies, everything that uses it.
+  Any other path selects every package, except `AGENTS.md` and `README.md` at the root, which no check reads.
+  A push to `main` also selects every package.
+- An image is built once for each fingerprint, which covers the files in `images/runtime/` and the build options.
+  It leaves out the Apptainer version, so it is the same on every machine. After a change to the pinned Apptainer
+  version, delete the cached images if they must be built again.
+- Images are kept in the GitHub Actions cache, because nothing is published before the first release. A pull request
+  can use the images built on `main` and its own.
+- [tests/test_workflows.py](tests/test_workflows.py) keeps the workflows safe: actions pinned by commit, no path filters,
+  no `pull_request_target`, no secrets for pull requests, and no job that `gwflow-ci` forgets.
+
 ## Environment
 
 - `environment.yml` and `conda-linux-64.lock` define one frontend environment: gwflow 1.2.0, gwf 3.0.0, and Python 3.12.
@@ -120,7 +145,7 @@ the directory that was left.
 - The lock holds the released gwflow, which the HPC uses. To use a fixed gwflow from a source checkout, run `./dev gwflow DIRECTORY` once in the worktree. It is optional, and it
   affects only that worktree. Repeat it after the source or the lock changes. Every check prints which gwflow it used.
   Delete `.env/` to return to the locked version.
-- Images are built once for each content of `images/runtime/` and shared in `~/.cache/ont-gwflow/images/`. You can delete them.
+- Images are built once for each fingerprint and shared in `~/.cache/ont-gwflow/images/`. You can delete them.
   gwflow is validated with Apptainer 1.5.4.
 
 ## Departures from the template
@@ -134,8 +159,10 @@ if the template no longer matches them.
 | Departure | Reason |
 | --- | --- |
 | No `.github/`, `.gitignore`, `AGENTS.md`, or `environment.yml` in a package | They exist once at the root. GitHub reads workflows only there, and all packages share one environment. |
-| No `scripts/`, `docs/releasing.md`, `test_release.py`, or `test_runtime_image.py` in a package | One repository needs one copy of the CI and release scripts, taking the package as an argument. Until those are added, the originals are in `vendor/`. |
-| `test_contract.py` checks neither those files nor the workflows | The files are not in the package. |
+| No `scripts/`, `docs/releasing.md`, `test_release.py`, or `test_runtime_image.py` in a package | One repository needs one copy of the CI and release scripts, taking the package as an argument. The release scripts are not added yet. Their originals are in `vendor/`. |
+| `test_contract.py` checks neither those files nor the workflows | The files are not in the package. `tests/test_workflows.py` checks the workflows. |
+| The image fingerprint covers neither the Apptainer version nor all permission bits | It then depends only on the commit, and not on the machine or the umask. |
+| CI does not compare a built image with its locks again | The build reads the locks from a clean copy of `images/runtime/`. Releases still need the comparison in the template's `runtime_image.py`. |
 | gwflow 1.2.0 is the minimum, not 1.1.0 | Composite Tasks need it. |
 | No project URL and no recipe `home` | The template names a repository for each package. This repository has no public address yet. |
 | The README points to `./dev check` and `./dev lock` | They replace the scripts above. |
