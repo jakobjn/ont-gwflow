@@ -18,3 +18,6 @@ gwflow-ont-production = "gwflow_ont_production.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+gwflow_ont_production = ["science-profile.toml"]

@@ -8,17 +8,17 @@
     {
       "path": "reads_1.bam",
       "format": "uBAM",
-      "sha256": "cdc04f12c66d91047cd173fe461869fbbe36679043ead292d48a958c28426a7d"
+      "sha256": "3ea2e9c23b843ae4ced1e7020fc2391a4b766541d8a02732005f07c49f6c6a26"
     },
     {
       "path": "reads_2.bam",
       "format": "uBAM",
-      "sha256": "1befa8252e0278a4f81fad6908e18efc9e078810f3bb99867e8f09bc3c06819b"
+      "sha256": "0e8cf8758827401b98b8fd4635a6705baa76409ccb439a360dbbf0a88593dc94"
     }
   ],
   "records": {
     "count": 5,
     "bases": 159,
-    "digest": "3603521a28c35d84bc6cd89d40776d135420e1466aaf8608b3f46830470a0c7b"
+    "digest": "3ec1f88e1ebec3ee3eac2d7656fcbc615ff247710d89f641227ffccfb36d5110"
   }
 }

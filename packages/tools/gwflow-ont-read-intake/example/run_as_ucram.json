@@ -8,12 +8,12 @@
     {
       "path": "reads.cram",
       "format": "uCRAM",
-      "sha256": "d150ead353e1545abf0802f022af3e6f43b84e8650bb85af92a91e653838884e"
+      "sha256": "e94856fdb0aed04e9f71b4d0d1e694d455c41f8387dadad711990443417d8857"
     }
   ],
   "records": {
     "count": 5,
     "bases": 159,
-    "digest": "3603521a28c35d84bc6cd89d40776d135420e1466aaf8608b3f46830470a0c7b"
+    "digest": "3ec1f88e1ebec3ee3eac2d7656fcbc615ff247710d89f641227ffccfb36d5110"
   }
 }

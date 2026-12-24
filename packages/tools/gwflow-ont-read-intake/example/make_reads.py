@@ -15,7 +15,8 @@ from gwflow_ont_read_intake import ReadSet, inspect, samtools_command
 HERE = Path(__file__).resolve().parent
 RUN = synthetic.run_id("example")
 GROUP = synthetic.read_group(RUN)
-READS = synthetic.make_reads("example", 5, GROUP)
+QUALITIES = 14.5, 8.5, 9.0, 21.25, 7.0
+READS = [synthetic.with_quality(read, quality) for read, quality in zip(synthetic.make_reads("example", 5, GROUP), QUALITIES)]
 samtools = samtools_command(sys.argv[1])
 
 # The same five reads as two uBAM files, and in another order as one uCRAM file.

@@ -5,7 +5,7 @@ import re
 import zlib
 from dataclasses import dataclass, field
 
-from .records import BUFFER, AlignedError, HashedFile, ReadSet, UnreadableError, open_reads
+from .records import BUFFER, AlignedError, HashedFile, ReadSet, UnreadableError, open_reads, read_quality
 
 # The last bytes of a complete file, from the SAM and CRAM 3 specifications.
 END = {
@@ -108,7 +108,7 @@ def _read(header, records, found, names):
     groups = {b"Z%b\0" % group.id.encode(): group for group in found.read_groups}
     if not groups:
         found.problems.append("has no read groups, so its sample, run, and models are unknown")
-    without_group, without_methylation = Tally(), Tally()
+    without_group, without_methylation, without_quality = Tally(), Tally(), Tally()
     for record in records:
         found.records.add(record)
         names(record.name)
@@ -117,11 +117,15 @@ def _read(header, records, found, names):
             without_group.add(record.name)
         elif group.modified_base_model and not (b"MM" in record.tags and b"ML" in record.tags):
             without_methylation.add(record.name)
+        if read_quality(record) is None:
+            without_quality.add(record.name)
     if groups and without_group.count:
         found.problems.append(f"has no read group in its header for {without_group}")
     if without_methylation.count:
         found.problems.append(f"lacks the methylation tags MM and ML on {without_methylation}, although the read group names "
                               f"a modified-base model. Request the files that the sequencer wrote")
+    if without_quality.count:
+        found.problems.append(f"lacks the mean Q-score qs:f on {without_quality}. Request the files that the sequencer wrote")
 
 
 def format_of(head):

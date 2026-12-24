@@ -27,12 +27,12 @@ def read_group(run, sample="LAB-1", model=MODEL, modified=MODIFIED, **fields):
     return "\t".join(["@RG", *(f"{name}:{value}" for name, value in fields.items() if value is not None)])
 
 
-def make_reads(seed, count, group):
+def make_reads(seed, count, group, lengths=None):
     """Reads with random bases, all belonging to the read group of a given header line."""
     source = random.Random(f"reads {seed}")
     reads = []
     for number in range(count):
-        length = source.randint(20, 60)
+        length = lengths[number] if lengths else source.randint(20, 60)
         bases = "".join(source.choices("ACGT", k=length))
         sites = [index for index in range(length - 1) if bases[index:index + 2] == "CG"]
         cytosines = [index for index in range(length) if bases[index] == "C"]
@@ -52,6 +52,11 @@ def make_reads(seed, count, group):
 
 def without_tags(read, *names):
     return read | {"tags": [tag for tag in read["tags"] if tag[0] not in names]}
+
+
+def with_quality(read, quality):
+    """The read with another mean Q-score in its `qs` tag."""
+    return read | {"tags": [("qs", "f", quality) if tag[0] == "qs" else tag for tag in read["tags"]]}
 
 
 def ubam(reads, *groups, references=(), aligned=False):

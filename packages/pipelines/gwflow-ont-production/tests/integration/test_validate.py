@@ -138,11 +138,13 @@ def with_group(**fields):
     (synthetic.ubam([synthetic.without_tags(READS[0], "RG"), *READS[1:]], GROUP), "has no read group .* for read"),
     (synthetic.ubam([synthetic.without_tags(READS[0], "MM", "ML"), *READS[1:]], GROUP), "lacks the methylation tags .* on read"),
     (synthetic.ubam([synthetic.without_tags(read, "ML") for read in READS], GROUP), "lacks the methylation tags .* on 6 reads"),
+    (synthetic.ubam([synthetic.without_tags(READS[0], "qs"), *READS[1:]], GROUP), f"lacks the mean Q-score qs:f on read {READS[0]['name']}"),
+    (synthetic.ubam([synthetic.with_quality(read, float("nan")) for read in READS], GROUP), "lacks the mean Q-score qs:f on 6 reads"),
     (synthetic.ubam([*READS, READS[2]], GROUP), f"has 1 read ID more than once, for example {READS[2]['name']}"),
 ], ids=["POD5", "FASTQ", "gzipped FASTQ", "empty", "unknown", "aligned",
         "unaligned reads of an alignment", "aligned without references", "cut in the middle", "cut between blocks",
         "other sample", "no sample", "other run", "other model", "no modified-base model", "no read groups", "read without group",
-        "one read without methylation", "all reads without ML", "duplicate read"])
+        "one read without methylation", "all reads without ML", "read without Q-score", "Q-scores that are not a number", "duplicate read"])
 def test_a_file_is_refused_with_its_reason(deliver, content, reason):
     problem, = refused(deliver({"reads.bam": content}))
     assert re.fullmatch(rf"S1\.R1 reads\.bam {reason}.*", problem), problem

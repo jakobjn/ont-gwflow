@@ -1,6 +1,6 @@
 # gwflow-ont-production
 
-The clinical production pipeline. So far it checks a delivery, and plans the intake Task of each run.
+The clinical production pipeline. So far it checks a delivery, and turns each run into one filtered uBAM.
 
 ## Check a delivery
 
@@ -30,6 +30,7 @@ gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --ima
 | A read group with another sample, run, or model than the manifest, or a model that is not accepted | The callers were validated on the accepted models only. |
 | Different barcodes or different models within one sample | They point to mixed samples, or to a configuration that was not validated. |
 | Reads without a read group, or without `MM` and `ML` although the read group names a modified-base model | The file was changed after basecalling. |
+| Reads without the mean Q-score `qs:f` | The quality filter needs it. See [its definition](../../tools/gwflow-ont-read-intake/README.md#quality-of-a-read). |
 | A read ID that occurs twice anywhere in the manifest | The same data was delivered twice, or under two samples. |
 | Everything that the manifest's schema forbids, such as long Instance keys | See the [schema](../../types/gwflow-ont-samples/src/gwflow_ont_samples/run-manifest.schema.json). |
 
@@ -41,6 +42,15 @@ Copy [workflow.py](example/workflow.py) into the run directory, beside `run.json
 only the manifest's schema, and that `validate` has read every open sample. The intake Task compares the reads with the digest again.
 
 To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
+
+## Science profile
+
+[science-profile.toml](src/gwflow_ont_production/science-profile.toml) holds the parameters that decide results, such as the
+read-quality cut-off. It is part of the package, so it changes only with a release, and a run directory cannot override it.
+
+- Each stage has one table, whose names are those of the parameter record in the tool package. `science_parameters("intake")` returns it.
+- A value in the `provisional` table of its stage has not been validated by the benchmark. Move it up when it has.
+- Raise `version` with every change of a value. No Task depends on the version, so only the Tasks that use a changed value run again.
 
 ## Test a checkout
 

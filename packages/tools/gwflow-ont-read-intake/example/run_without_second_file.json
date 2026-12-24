@@ -8,12 +8,12 @@
     {
       "path": "reads_1.bam",
       "format": "uBAM",
-      "sha256": "cdc04f12c66d91047cd173fe461869fbbe36679043ead292d48a958c28426a7d"
+      "sha256": "3ea2e9c23b843ae4ced1e7020fc2391a4b766541d8a02732005f07c49f6c6a26"
     }
   ],
   "records": {
     "count": 3,
     "bases": 83,
-    "digest": "cc070901ac5b4e1bca997f8cce2823dd2cea32a34a73f96bcaabf8e94c1fcb91"
+    "digest": "35e781abce86106a5520c1b77b73aca0b9b31e122877f27b573e71cc5ff5991a"
   }
 }

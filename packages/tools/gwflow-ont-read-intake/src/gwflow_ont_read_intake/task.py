@@ -6,8 +6,10 @@ from pathlib import Path
 from gwflow import Task, task_template
 
 from .inputs import Run
+from .parameters import FilterParameters
 from .resources import Resources
 
+RETAINED = {"reads": "reads.bam", "metrics": "metrics.json", "records": "records.json", "versions": "versions.json"}
 RUNTIME = ("micromamba", "run", "-p", "/opt/conda/envs/runtime")
 
 
@@ -30,30 +32,37 @@ def samtools_command(image=None):
 
 
 @task_template
-def read_intake(*, run: Run, resources: Resources = Resources(), image: str | Path | None = None) -> Task:
-    """Check that the delivered files of a run still hold the reads that `validate` saw."""
-    if not isinstance(run, Run) or not isinstance(resources, Resources):
-        raise TypeError("Expected Run and Resources")
+def read_intake(
+    *,
+    run: Run,
+    parameters: FilterParameters,
+    resources: Resources = Resources(),
+    image: str | Path | None = None,
+) -> Task:
+    """Retain the reads of a run that reach the quality cut-off, after checking that the files hold what `validate` saw."""
+    if not isinstance(run, Run) or not isinstance(parameters, FilterParameters) or not isinstance(resources, Resources):
+        raise TypeError("Expected Run, FilterParameters, and Resources")
     task = Task(inputs=[])
     delivered = task.logical_input("run", identity=run.identity, metadata={},
                                    files={str(number): file.path for number, file in enumerate(run.files)})
     target = task.target(
-        "verify",
+        "filter",
         inputs=[delivered],
-        outputs=["records.json", "versions.json"],
-        cores=2,
+        outputs=[*RETAINED.values()],
+        cores=resources.cores,
         memory=resources.memory,
         walltime=resources.walltime,
         image=_image(image),
     )
     # The same code reads the files here and in `validate`. As part of the tracked command, a change starts a new attempt.
     program = files(__package__).joinpath("records.py").read_text()
+    arguments = ["run.json", str(float(parameters.min_read_quality)), str(resources.cores - 1)]
     target << "\n".join([
         f"samtools=$({shlex.join([*RUNTIME, 'samtools', '--version-only'])})",
         f"python=$({shlex.join([*RUNTIME, 'python', '-c', 'import platform; print(platform.python_version())'])})",
         """printf '{"python": "%s", "samtools": "%s"}\\n' "$python" "${samtools%%+*}" > versions.json""",
-        f"{shlex.join([*RUNTIME, 'python', '-Ic', program, 'run.json'])} > records.json",
+        shlex.join([*RUNTIME, "python", "-Ic", program, *arguments]),
     ])
-    task.retain("records", source=target.output("records.json"), path="records.json")
-    task.retain("versions", source=target.output("versions.json"), path="versions.json")
+    for name, path in RETAINED.items():
+        task.retain(name, source=target.output(path), path=path)
     return task

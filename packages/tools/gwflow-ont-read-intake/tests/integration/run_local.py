@@ -31,32 +31,35 @@ def status():
 
 
 def exercise(work):
-    def run(expected):
+    def run(kept):
         gwflow("run", TASK)
         gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
-        assert json.loads((work / "results/intake/records.json").read_text())["count"] == expected
+        assert json.loads((work / "results/intake/records.json").read_text())["count"] == 5
+        metrics = json.loads((work / "results/intake/metrics.json").read_text())
+        assert metrics["before_filter"]["reads"] == 5 and metrics["after_filter"]["reads"] == kept, metrics
         versions = json.loads((work / "results/intake/versions.json").read_text())
         assert versions["samtools"] == "1.25" and versions["python"].startswith("3.12."), versions
         row = status()
         assert row["next_action"] == "reuse" and row["attempt_id"], row
         return row["attempt_id"]
 
-    first = run(5)
+    first = run(3)
     gwflow("clean", TASK, "--delete")
     assert status()["next_action"] == "reuse"
-    assert run(5) == first
+    assert run(3) == first
     # The same run, now delivered as uCRAM.
     shutil.copy(ROOT / "example/run_as_ucram.json", work / "run.json")
-    assert run(5) == first
-    shutil.copy(ROOT / "example/run_without_second_file.json", work / "run.json")
+    assert run(3) == first
+    profile = work / "profile.toml"
+    profile.write_text(profile.read_text().replace("9.0", "8.0"))
     assert status()["next_action"] == "run"
-    second = run(3)
+    second = run(4)
     assert first != second
     return {"initial_attempt": first, "changed_attempt": second}
 
 
 def setup(work, image):
-    for name in ("workflow.py", "run.json", "reads_1.bam", "reads_2.bam", "reads.cram"):
+    for name in ("workflow.py", "profile.toml", "run.json", "reads_1.bam", "reads_2.bam", "reads.cram"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_ont_read_intake")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())
