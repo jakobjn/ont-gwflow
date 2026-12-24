@@ -1,6 +1,7 @@
 """Exercise the same workflow a user runs, against a fresh Conda installation."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -18,7 +19,7 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASK = "index__example"
+TASKS = "index__example", "align__S1.A3"
 
 
 def gwflow(*args):
@@ -27,14 +28,26 @@ def gwflow(*args):
 
 
 def status():
-    row, = json.loads(gwflow("status", TASK, "--json").stdout)["tasks"]
-    return row
+    rows = {row["name"]: row for row in json.loads(gwflow("status", "--json").stdout)["tasks"]}
+    assert rows.keys() == set(TASKS), rows
+    return [rows[task] for task in TASKS]
+
+
+def actions():
+    return [row["next_action"] for row in status()]
+
+
+def change(work, before, after):
+    profile = work / "profile.toml"
+    text = profile.read_text()
+    assert before in text
+    profile.write_text(text.replace(before, after))
 
 
 def exercise(work):
     def run(kmer, window):
-        gwflow("run", TASK)
-        gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
+        gwflow("run")
+        gwflow("wait", "--interval", "1", "--timeout", "600")
         results = work / "results/index"
         # The index format starts with its version, the window, the k-mer size, the bucket bits, and the sequence count.
         magic, w, k, _, sequences = struct.unpack("<4s4I", (results / "genome.mmi").read_bytes()[:20])
@@ -44,26 +57,32 @@ def exercise(work):
         assert header.startswith("@HD") and [line.split("\t")[1:3] for line in contigs] == [
             ["SN:chr1", "LN:900"], ["SN:chr2", "LN:600"]]
         assert str(work) not in "".join(contigs)
-        versions = json.loads((results / "versions.json").read_text())
-        assert versions["minimap2"].startswith("2.31") and versions["samtools"] == "1.25"
-        row = status()
-        assert row["next_action"] == "reuse" and row["attempt_id"], row
-        return row["attempt_id"]
+        assert (work / "results/align/alignment.bam.bai").read_bytes().startswith(b"BAI\1")
+        records = gzip.decompress((work / "results/align/alignment.bam").read_bytes())
+        assert records.count(b"RGZ") == 4 and records.count(b"\tSM:S1") >= 2
+        for name in ("index", "align"):
+            versions = json.loads((work / "results" / name / "versions.json").read_text())
+            assert versions["minimap2"].startswith("2.31") and versions["samtools"] == "1.25"
+        assert actions() == ["reuse", "reuse"], status()
+        return [row["attempt_id"] for row in status()]
 
     first = run(19, 19)
-    gwflow("clean", TASK, "--delete")
-    assert status()["next_action"] == "reuse"
+    gwflow("clean", "--delete")
+    assert actions() == ["reuse", "reuse"]
     assert run(19, 19) == first
-    profile = work / "profile.toml"
-    profile.write_text(profile.read_text().replace("lr:hq", "map-ont"))
-    assert status()["next_action"] == "run"
+    change(work, 'memory = "1g"', 'memory = "900m"')
+    assert actions() == ["reuse", "reuse"]
+    # The last table of the profile holds the resources for alignment.
+    change(work, "[resources.align]\ncores = 2", "[resources.align]\ncores = 1")
+    assert actions() == ["reuse", "run"]
+    change(work, "lr:hq", "map-ont")
     second = run(15, 10)
-    assert first != second
-    return {"initial_attempt": first, "changed_attempt": second}
+    assert not set(first) & set(second)
+    return {"initial_attempts": first, "changed_attempts": second}
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "genome.fa"):
+    for name in ("workflow.py", "profile.toml", "genome.fa", "reads_1.bam", "reads_2.bam"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_ont_minimap2")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())

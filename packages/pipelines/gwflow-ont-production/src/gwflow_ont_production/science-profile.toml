@@ -1,9 +1,14 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 1
+version = 2
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
 # The lowest mean Q-score of a read, in its `qs` tag. Q9 is what clinical studies of ONT genomes used:
 # doi:10.3389/fgene.2025.1499456 and doi:10.1038/s41525-024-00445-5.
 min_read_quality = 9.0
+
+[align.provisional]
+# The preset for accurate nanopore reads, which Oxford Nanopore uses in wf-human-variation. The minimap2 index in the reference
+# bundle must be built with the same one.
+preset = "lr:hq"

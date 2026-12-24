@@ -1,7 +1,19 @@
+[runs]
+R1 = "reads_1.bam"
+R2 = "reads_2.bam"
+
 [index]
 preset = "lr:hq"
 
-[resources]
+[align]
+preset = "lr:hq"
+
+[resources.index]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.align]
 cores = 2
 memory = "1g"
 walltime = "00:10:00"

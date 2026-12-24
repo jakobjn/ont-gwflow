@@ -14,7 +14,8 @@ Paths start at the directory of the manifest, so a results tree can be moved as 
 
 `ReferenceBundle.from_document` checks a document and reports every problem at once. It never opens the files.
 `load_bundle` in [gwflow-ont-reference-fetch](../../tools/gwflow-ont-reference-fetch) also checks those.
-`bundle.path("fasta")` gives the absolute path that a Task takes as input.
+`bundle.path("fasta")` gives the absolute path that a Task takes as input, and `bundle.files["minimap2_index"].parameters` what
+the file was built with.
 
 `schema_problems` checks the JSON Schema keywords that this schema uses, and rejects a schema with any other keyword.
 Replace it with a JSON Schema library when the frontend environment gets one.

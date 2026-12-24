@@ -1,6 +1,6 @@
 # gwflow-ont-production
 
-The clinical production pipeline. So far it checks a delivery, and turns each run into one filtered uBAM.
+The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, and aligns each sample once.
 
 ## Check a delivery
 
@@ -38,10 +38,35 @@ An aligned file or a file in another format is not read further, so its checksum
 
 ## Run
 
-Copy [workflow.py](example/workflow.py) into the run directory, beside `run.json`. gwflow loads it on every command, so it checks
-only the manifest's schema, and that `validate` has read every open sample. The intake Task compares the reads with the digest again.
+Copy [workflow.py](example/workflow.py) and [site.toml](example/site.toml) into the run directory, beside `run.json`, and set the
+[site profile](#site-profile). gwflow loads `workflow.py` on every command, so it reads no large file. It checks the manifest's schema,
+that `validate` has read every open sample, that the bundle accepts their basecall models, and that the files of the bundle have the
+right size. The intake Task compares the reads with the digest again.
+
+| Task | Key | Results | Content |
+| --- | --- | --- | --- |
+| `intake` | `S1.R1` | `S1/intake/R1/` | The [filtered reads](../../tools/gwflow-ont-read-intake/README.md#what-the-task-does) of one run, and their metrics |
+| `align` | `S1.A3` | `S1/A3/align/` | One [alignment](../../tools/gwflow-ont-minimap2/README.md#align-a-sample) of all runs of the sample |
+
+Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
+has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
 
 To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
+
+**The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
+file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)
+contain the sample ID. Deliver to folders without it if other users must not see it. No other command line of the pipeline holds the sample ID.
+
+## Site profile
+
+[site.toml](example/site.toml) holds what differs between clusters. It cannot change a parameter of the science profile.
+
+| Table | Content |
+| --- | --- |
+| `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
+| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. |
+| `resources` | Cores, memory, and walltime of every stage. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, for development builds without published images |
 
 ## Science profile
 

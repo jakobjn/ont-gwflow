@@ -37,12 +37,22 @@ def sample(files, key="S1", run=RUN, format="uBAM", **fields):
 
 @pytest.fixture
 def deliver(run_directory):
-    """Write files and their manifest into a new run directory, and return a function that validates them."""
+    """Write files, their manifest, and a site profile into a new run directory."""
     def deliver(files, *samples, families=(), **options):
         manifest = {"schema_version": 1, "samples": list(samples) or [sample(files, **options)], "families": list(families)}
         run = run_directory(EXAMPLE, files={"delivery.json": manifest, **files})
+        write_site(run)
         return run
     return deliver
+
+
+def write_site(run, bundle=BUNDLE):
+    """The example's site profile, with a bundle and images that are enough for planning."""
+    example = (EXAMPLE / "site.toml").read_text()
+    named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
+    assert named != example
+    image = run.placeholder_image()
+    run.write("site.toml", f'{named}\n[images]\nintake = "{image}"\nalign = "{image}"\n')
 
 
 def validate(run, *options):
@@ -306,14 +316,61 @@ def test_a_changed_reference_bundle_is_not_used(deliver):
 def test_only_the_open_samples_of_an_accepted_delivery_are_planned(deliver):
     second = sample({"gone.bam": b""}, key="S2", run=OTHER_RUN, sample_id="LAB-2", closed=True)
     run = deliver({"reads.bam": GOOD}, ENTRY, second)
-    run.env["WORKFLOW_SIF"] = str(run.placeholder_image())
     accepted(run)
-    assert run.plan() == {"intake__S1.R1": "run"}
+    assert run.plan() == {"intake__S1.R1": "run", "align__S1.A3": "run"}
+
+
+def test_each_sample_is_aligned_once_whatever_its_number_of_runs(deliver):
+    files, runs = {}, []
+    for number, sample_id in enumerate(["LAB-1", "LAB-1", "LAB-2"], start=1):
+        run_id = synthetic.run_id(number)
+        group = synthetic.read_group(run_id, sample=sample_id)
+        file = {f"{number}.bam": synthetic.ubam(synthetic.make_reads(number, 2, group), group)}
+        files |= file
+        runs.append(sample(file, run=run_id)["runs"][0] | {"key": f"R{number}"})
+    run = deliver(files, changed(ENTRY, runs=runs[:2]), changed(ENTRY, key="S2", sample_id="LAB-2", runs=runs[2:]))
+    accepted(run)
+    assert run.plan() == dict.fromkeys(
+        ["intake__S1.R1", "intake__S1.R2", "align__S1.A3", "intake__S2.R3", "align__S2.A3"], "run")
+
+
+@pytest.mark.parametrize("before, after, reason", [
+    ('"lr:hq"', '"map-ont"', "The index was built with the preset map-ont, so it cannot align with lr:hq"),
+    (synthetic.MODEL, OTHER_MODEL, f"S1.R1: {synthetic.MODEL} with {synthetic.MODIFIED} is not accepted"),
+], ids=["index with another preset", "other basecall models"])
+def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, reason):
+    """The site profile can name another bundle than the one that the delivery was checked against."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    shutil.copytree(REFERENCE, run.path / "reference")
+    bundle = run.path / "reference/bundles/tiny_1/bundle.json"
+    run.write(bundle, bundle.read_text().replace(before, after))
+    write_site(run, bundle)
+    assert reason in refused_plan(run)
+
+
+@pytest.mark.parametrize("before, after, reason", [
+    ("[resources.align]", "[resources.alignment]", "Provide resources for exactly intake, align"),
+    ("align = ", "alignment = ", "There is no stage named alignment"),
+    ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
+], ids=["resources of an unknown stage", "image of an unknown stage", "a queue"])
+def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    site = (run.path / "site.toml").read_text()
+    assert before in site
+    run.write("site.toml", site.replace(before, after))
+    assert reason in refused_plan(run)
+
+
+def refused_plan(run):
+    result = run.gwflow("status", check=False)
+    assert result.returncode != 0
+    return result.stdout + result.stderr
 
 
 def test_nothing_is_planned_after_a_refusal(deliver):
     run = deliver({"reads.bam": GOOD[:-28]})
-    run.env["WORKFLOW_SIF"] = str(run.placeholder_image())
     refused(run)
     assert run.gwflow("run", "--dry-run", check=False).returncode != 0
 
@@ -321,8 +378,7 @@ def test_nothing_is_planned_after_a_refusal(deliver):
 def test_a_manifest_that_was_not_validated_is_not_planned(deliver):
     run = deliver({"reads.bam": GOOD})
     run.write("run.json", run.path / "delivery.json")
-    result = run.gwflow("status", check=False)
-    assert result.returncode != 0 and "S1.R1: not checked yet" in result.stdout + result.stderr
+    assert "S1.R1: not checked yet" in refused_plan(run)
 
 
 def test_the_longest_accepted_keys_fit_in_the_job_names_of_nested_composites(deliver):

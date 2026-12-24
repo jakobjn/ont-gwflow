@@ -1,7 +1,7 @@
 import json
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
 
@@ -19,9 +19,12 @@ class BundleError(ValueError):
 
 @dataclass(frozen=True)
 class BundleFile:
+    """A file of the bundle. `parameters` are those that it was built with, if the reference pipeline built it."""
+
     path: Path
     size: int
     sha256: str
+    parameters: Mapping[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -47,9 +50,10 @@ class ReferenceBundle:
         if not found:
             for name, entry in document["files"].items():
                 path = Path(os.path.normpath(Path(directory, entry["path"])))
-                files[name] = BundleFile(path, entry["size"], entry["sha256"])
+                built_by = entry.get("built_by", {})
+                files[name] = BundleFile(path, entry["size"], entry["sha256"], built_by.get("parameters", {}))
                 found += [f"document.files.{name}: is built from {origin}, which is not in the bundle"
-                          for origin in entry.get("built_by", {}).get("from", ()) if origin not in document["files"]]
+                          for origin in built_by.get("from", ()) if origin not in document["files"]]
         if found:
             raise BundleError(f"The manifest in {directory}", found)
         models = tuple(BasecallModel(**model) for model in document["basecall_models"])
