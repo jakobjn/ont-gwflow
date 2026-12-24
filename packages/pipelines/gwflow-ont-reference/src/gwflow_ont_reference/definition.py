@@ -7,6 +7,8 @@ from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
 BUNDLE = BUNDLE_SCHEMA["properties"]
+# The names of the files that the pipeline makes. It makes `vg_haplotypes` only from the source `vg_graph`.
+BUILT = {*INDEX_FILES, "vg_haplotypes"}
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
 # A definition holds what the manifest will state about each source, and how to turn the source into that file.
 SCHEMA = {
@@ -90,7 +92,7 @@ def load_definition(path):
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
     problems += [f"sources.{name}: the pipeline builds this file itself"
-                 for name in sorted(sources.keys() & INDEX_FILES.keys())]
+                 for name in sorted(sources.keys() & BUILT)]
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):
         problems.append("sources.fasta: needs decompress, because the callers read an uncompressed reference")
     if problems:

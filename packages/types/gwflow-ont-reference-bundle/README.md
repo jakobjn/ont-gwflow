@@ -10,7 +10,7 @@ models the release accepts. The document follows
 | `basecall_models` | The accepted pairs of `basecall` and `modified` model, each with `caller_models`: the model that every caller uses for such reads. |
 
 Paths start at the directory of the manifest, so a results tree can be moved as a whole. The names in use are `fasta`,
-`fai`, `dict`, and `minimap2_index`.
+`fai`, `dict`, and `minimap2_index`, and for alignment arm A1 `vg_graph` and `vg_haplotypes`.
 
 `ReferenceBundle.from_document` checks a document and reports every problem at once. It never opens the files.
 `load_bundle` in [gwflow-ont-reference-fetch](../../tools/gwflow-ont-reference-fetch) also checks those.

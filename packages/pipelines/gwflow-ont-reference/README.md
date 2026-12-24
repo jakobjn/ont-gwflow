@@ -1,7 +1,7 @@
 # gwflow-ont-reference
 
-The reference pipeline fetches the published files of a release, checks them, indexes the genome, and writes a bundle
-manifest. Production and benchmark read references only through that manifest.
+The reference pipeline fetches the published files of a release, checks them, indexes the genome and an optional pangenome graph, and
+writes a bundle manifest. Production and benchmark read references only through that manifest.
 
 ## Build a release
 
@@ -22,6 +22,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | --- | --- | --- |
 | `fetch` | `files/KEY/` | source name and the start of its checksum |
 | `minimap2` | `indexes/RELEASE/` | release |
+| `vg`, only with a graph | `vg/RELEASE/` | release |
 | `bundle` | `bundles/RELEASE/` | release |
 
 A later release in the same run directory reuses every unchanged source, and builds its own indexes. The earlier release stays valid.
@@ -42,6 +43,15 @@ Each entry of `sources` gets a name in the manifest. `fasta` is required and mus
 such reads. Production refuses reads from any other model.
 
 GRCh38-GIABv3 itself has not been fetched or indexed yet. Its checksum is the MD5 that GIAB publishes.
+
+### Add a graph for alignment arm A1
+
+Only the benchmark needs this. Add a graph in GBZ format to `sources` under the name `vg_graph`, and `[resources.vg]` to `site.toml`. A release
+without a graph must not have these settings, and its Tasks stay the same. The pipeline then makes the haplotype index, which gets the
+name `vg_haplotypes` in the manifest. The Task fails if the graph's GRCh38 paths do not fit the FASTA.
+[gwflow-ont-vg-giraffe](../../tools/gwflow-ont-vg-giraffe/README.md#the-graph) states what the graph must look like.
+
+This has been run with the real vg on a synthetic graph of 39,500 bases, but not on a human graph.
 
 ## Test a checkout
 
