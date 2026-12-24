@@ -1,0 +1,25 @@
+# gwflow-ont-reference-bundle
+
+The manifest of a reference bundle: which files belong to a release, where each came from, and which basecall
+models the release accepts. The document follows
+[reference-bundle.schema.json](src/gwflow_ont_reference_bundle/reference-bundle.schema.json).
+
+| Part | Content |
+| --- | --- |
+| `files` | Every file by name, with its path, size, and SHA-256. A fetched file has a `source` with version, license, and published checksum. A built file has `built_by` with the tool and its version. |
+| `basecall_models` | The accepted pairs of `basecall` and `modified` model, each with `caller_models`: the model that every caller uses for such reads. |
+
+Paths start at the directory of the manifest, so a results tree can be moved as a whole. The names in use are `fasta`,
+`fai`, `dict`, and `minimap2_index`.
+
+`ReferenceBundle.from_document` checks a document and reports every problem at once. It never opens the files.
+`load_bundle` in [gwflow-ont-reference-fetch](../../tools/gwflow-ont-reference-fetch) also checks those.
+`bundle.path("fasta")` gives the absolute path that a Task takes as input.
+
+`schema_problems` checks the JSON Schema keywords that this schema uses, and rejects a schema with any other keyword.
+Replace it with a JSON Schema library when the frontend environment gets one.
+
+## Test a checkout
+
+Run `./dev check gwflow-ont-reference-bundle` from the repository root. This package has no Task, so its behavior is
+tested in [gwflow-ont-reference](../../pipelines/gwflow-ont-reference/tests/integration/test_reference.py).

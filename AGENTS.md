@@ -105,6 +105,9 @@ sample's Task by name before you check it.
 Plan-only tests cover most behavior and take about a second. Execute only a single package whose own code computes
 something. End-to-end runs of a pipeline happen on the HPC.
 
+Tests that need a reference use the finished bundle in [fixtures/reference](fixtures/reference/README.md). It has 100 kb of
+chr20 at its GRCh38 coordinates and all of chrM.
+
 Run directories go in `/dev/shm`, which uses memory, so keep test files small. Set `ONT_GWFLOW_RUNS` to put them
 elsewhere. The released gwflow 1.2.0 must not be used on btrfs. It fails there with "Attempt record access marker
 disappeared", and the harness explains that when it happens. A [fixed copy](#environment) works. The harness stops its workers even if the test session is killed, and the next session removes
@@ -161,6 +164,7 @@ if the template no longer matches them.
 | No `.github/`, `.gitignore`, `AGENTS.md`, or `environment.yml` in a package | They exist once at the root. GitHub reads workflows only there, and all packages share one environment. |
 | No `scripts/`, `docs/releasing.md`, `test_release.py`, or `test_runtime_image.py` in a package | One repository needs one copy of the CI and release scripts, taking the package as an argument. The release scripts are not added yet. Their originals are in `vendor/`. |
 | `test_contract.py` checks neither those files nor the workflows | The files are not in the package. `tests/test_workflows.py` checks the workflows. |
+| A types package has no example and no `inputs.py`, `parameters.py`, or `resources.py`. A pipeline package has its own modules instead of these. `test_contract.py` checks for what they do have | They define no Task. |
 | The image fingerprint covers neither the Apptainer version nor all permission bits | It then depends only on the commit, and not on the machine or the umask. |
 | CI does not compare a built image with its locks again | The build reads the locks from a clean copy of `images/runtime/`. Releases still need the comparison in the template's `runtime_image.py`. |
 | gwflow 1.2.0 is the minimum, not 1.1.0 | Composite Tasks need it. |
