@@ -35,8 +35,8 @@ they cannot match its index.
 - **Unaligned reads** stay in the file.
 - **Runs without reads** are accepted, and a sample without any gives an alignment with only a header. vg cannot sample from an empty
   count file, so such a sample gets the counts of one made-up sequence.
-- **One record for each read.** Secondary and supplementary alignments are left out. vg can report supplementary ones, but cuts their bases
-  (hard clipping), so `MM` and `ML` would be invalid. In our tests, reads across a translocation or a 20 kb deletion were soft-clipped, without
+- **One record for each read.** Secondary and supplementary alignments are left out. vg can report supplementary ones, but by its source
+  code it cuts their bases (hard clipping), so `MM` and `ML` would be invalid. In our tests, reads across a translocation or a 20 kb deletion were soft-clipped, without
   an `SA` tag, and vg's option for supplementary alignments added none. Smaller variants, up to a deletion and a duplication of 3 kb,
   were in the CIGAR string. **A caller that needs split reads finds none here.**
 
