@@ -7,7 +7,7 @@ from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_ali
 from gwflow_ont_minimap2 import AlignParameters, IndexParameters, ReferenceFasta, ReferenceIndex, Resources, minimap2_index
 from gwflow_ont_quality_gate import StatedValues
 from gwflow_ont_read_qc import RunMetrics
-from gwflow_ont_samples import SampleReads
+from gwflow_ont_samples import Genotype, SampleReads
 
 here = Path(__file__).parent
 profile = tomllib.loads((here / "profile.toml").read_text())
@@ -38,7 +38,7 @@ gwf.task(
             contamination_bed="panel.bed",
             depth_regions="windows.bed",
         ),
-        genotype="genotype.vcf",
+        genotype=Genotype(**json.loads((here / "genotype.json").read_text())),
         stated=StatedValues(json.loads((here / "referral.json").read_text()), {"referral": "referral.json"}),
         alignment=AlignParameters("lr:hq"),
         parameters=GateParameters(**profile["gate"]),

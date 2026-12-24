@@ -1,5 +1,6 @@
 """What the gate does with invented samples and the real tools: good, unusable, and special ones."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -24,12 +25,15 @@ def register(run_directory, runtime_image, tmp_path):
     def register(samples, *, all_references=True):
         (tmp_path / "sites.vcf").write_text(GENOME.vcf())
         in_image(runtime_image("gwflow-ont-somalier"), tmp_path, "bgzip --force sites.vcf")
-        files = REFERENCES | {"profile.toml": PROFILE, "sites.vcf.gz": tmp_path / "sites.vcf.gz", "samples.json": {
-            key: {"sex": sex, "genotype": genotype is not None, "all_references": all_references} for key, (_, sex, genotype) in samples.items()}}
-        for number, (key, (reads, _, genotype)) in enumerate(samples.items()):
+        files = REFERENCES | {"profile.toml": PROFILE, "sites.vcf.gz": tmp_path / "sites.vcf.gz"}
+        described = {}
+        for number, (key, (reads, sex, person)) in enumerate(samples.items()):
             files[f"{key}.bam"], files[f"{key}.json"] = delivery(reads, run=number, laboratory_id=f"LAB-{number}")
-            if genotype:
-                files[f"{key}.vcf"] = GENOME.vcf(genotype, f"GENOTYPE-{number}")
+            path, content = f"genotypes/LAB-{number}.vcf", GENOME.vcf(person, f"GENOTYPE-{number}")
+            files[path] = content
+            described[key] = {"sex": sex, "all_references": all_references,
+                              "genotype": {"path": path, "sha256": hashlib.sha256(content.encode()).hexdigest()}}
+        files["samples.json"] = described
         run = run_directory(ENTRY, files=files, cores=3, memory="3g")
         run.write("images.json", {child: str(runtime_image(f"gwflow-ont-{name}")) for child, name in IMAGES.items()})
         return run
@@ -73,12 +77,24 @@ def test_only_the_unusable_samples_stop(register):
 def assert_nothing_private_is_readable(run):
     """No file that every user can read holds reads, a finding, or an ID of the laboratory, whatever directory it is in."""
     private = [b"47,XY,+21", b'"sex": "male"', b"Intended Sample", b"relatedness\t", b"LAB-", b"GENOTYPE-"]
-    written = [path for path in run.path.rglob("*") if path.is_file() and not path.is_symlink() and path.parent != run.path]
+    written = [path for path in run.path.rglob("*") if path.is_file() and not path.is_symlink()
+               and path.relative_to(run.path).parts[0] in (".gwf", "work", "results")]
     readable = [path for path in written if path.stat().st_mode & 0o004]
     assert any(b"QUALITY STOP" in path.read_bytes() for path in readable), "The job logs are closed, so this test shows nothing"
     leaks = [str(path.relative_to(run.path)) for path in readable
              if path.suffix == ".bam" or any(text in path.read_bytes() for text in private)]
     assert leaks == []
+
+
+def test_a_genotype_that_changed_after_its_approval_is_a_technical_failure(register):
+    """The file is changed to one that fits the sample, so only the checksum can tell."""
+    run = register({"swapped": (WOMAN.reads(), "male", MAN)})
+    run.write("genotypes/LAB-0.vcf", GENOME.vcf(WOMAN, "GENOTYPE-0"))
+    run.run()
+    with pytest.raises(AssertionError, match="The genotype file is not the one that was approved") as failure:
+        run.wait("align__swapped.A3")
+    assert "QUALITY STOP" not in str(failure.value)
+    assert not (run.results / "swapped/A3/verdict").exists() and not (run.results / "swapped/use").exists()
 
 
 def test_checks_without_reference_files_are_not_assessed(register):

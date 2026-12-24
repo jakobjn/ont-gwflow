@@ -58,6 +58,8 @@ They are `not_assessed` in the verdict, with the reason, and the outcome is then
 | `depth_regions` | `mean_depth`, `karyotype`, and `sex`. The karyotype document says `not_confident`. |
 | A stated sex other than `unknown` | `sex` |
 
+`genotype` is a `Genotype(path, sha256)`. If the file does not fit its checksum, the `identity` job fails with a technical error, and not with a quality stop. There is no verdict then.
+
 Each tool package describes what its files must contain. `depth_regions` is a BED file with windows on chr1 to chr22, chrX, and chrY.
 
 ## Resources and images

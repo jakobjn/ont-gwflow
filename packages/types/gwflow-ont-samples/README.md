@@ -30,7 +30,7 @@ writes it again with absolute paths and the `records` of each run. The workflow 
       "hpo_terms": ["HP:0001250"], "gene_panel": "epilepsy 3.1",
       "consent": {"secondary_findings": false, "reanalysis": true, "data_reuse": false}
     },
-    "genotype": {"path": "genotypes/0001.vcf.gz", "sha256": "…"},
+    "genotype": {"path": "genotypes/S1.vcf.gz", "sha256": "…"},
     "runs": [{
       "key": "R1",
       "run_id": "e4994c62-93f9-439a-bc8f-d20c95a137a5",
@@ -52,8 +52,8 @@ writes it again with absolute paths and the `records` of each run. The workflow 
   MinKNOW writes both, together with the SHA-256 checksum of every BAM file, in its
   [output hash file](https://software-docs.nanoporetech.com/output-specifications/latest/protocol_formats/output_hash_file/).
 - `genotype` is optional: a genotype of the same person from an independent assay, such as a SNP array. It shows whether the sample was swapped. It is a VCF file, compressed or
-  not, with one sample and positions on the reference of the pipeline. See [what it must contain](../../tools/gwflow-ont-somalier/README.md#files-to-supply). **This field is a
-  proposal.** The laboratory has to confirm that it can supply such a file.
+  not, with one sample and positions on the reference of the pipeline. See [what it must contain](../../tools/gwflow-ont-somalier/README.md#files-to-supply). The path must not contain
+  the sample ID, because other users can see it in some cases. **This field is a proposal.** The laboratory has to confirm that it can supply such a file.
 - `closed: true` keeps a sample in the manifest, but nothing is read or planned for it. You can set it in the manifest
   that `validate` wrote, without reading the other samples again.
 - `Run.identity` is the identity of the run's Logical input: run ID, both models, and the count, bases, and digest

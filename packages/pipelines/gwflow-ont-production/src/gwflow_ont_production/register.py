@@ -57,7 +57,7 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
         workflow.task(
             gated_alignment(
                 reads=SampleReads(sample.key, reads), read_metrics=RunMetrics(read_metrics), index=index, references=references,
-                genotype=sample.genotype.path if sample.genotype else None,
+                genotype=sample.genotype,
                 stated=StatedValues({"sex": sample.referral.sex}, {"manifest": manifest_file}),
                 alignment=alignment, parameters=limits, resources=resources["align"], images=images.get("align"),
             ),

@@ -4,7 +4,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
-from gwflow_ont_samples import AlignedSample
+from gwflow_ont_samples import AlignedSample, Genotype
 
 from .inputs import IdentitySites
 from .parameters import IdentityParameters
@@ -49,15 +49,28 @@ def _command(script):
 
 
 def _compare(min_sites):
-    """Compare the sketch with the genotype. somalier can print the sex of a sample, so its messages stay in the work directory."""
-    return f"""gzip -dcf genotype.vcf | awk {shlex.quote(RENAME)} | bgzip > renamed.vcf.gz
-tabix --preset vcf renamed.vcf.gz
-somalier extract --sites sites.vcf.gz --fasta genome.fa --out-dir genotype renamed.vcf.gz
-if ! SOMALIER_REPORT_ALL_PAIRS=1 somalier relate --sites sites.vcf.gz --output-prefix pair \\
-    sample.somalier genotype/independent-genotype.somalier > relate.log 2>&1; then
-    echo "somalier relate failed. Its messages can hold findings, so they are in relate.log in the work directory of this job." >&2
+    """Compare the sketch with the genotype, after a check that the file is the one that was approved.
+
+    The messages of the tools can hold genotypes or the sex of a person, so they stay in a file in the work directory. The file
+    has a name of the laboratory. It is opened only by redirection from the neutral name that gwflow gives it, so its own name
+    reaches no argument.
+    """
+    return f"""quiet() {{
+    "$@" >> identity.log 2>&1 && return
+    echo "$1 failed. Its messages can hold findings, so they are in identity.log in the work directory of this job." >&2
+    exit 1
+}}
+cat < "$(jq -r .files.vcf genotype.json)" > genotype.vcf
+if [ "$(sha256sum < genotype.vcf)" != "$(jq -r .identity.sha256 genotype.json)  -" ]; then
+    echo "The genotype file is not the one that was approved: its SHA-256 checksum differs. This is a technical failure, and" \\
+        "says nothing about the sample. Restore the file, or check and approve the new one." >&2
     exit 1
 fi
+gzip -dcf < genotype.vcf | awk {shlex.quote(RENAME)} | bgzip > renamed.vcf.gz
+quiet tabix --preset vcf renamed.vcf.gz
+quiet somalier extract --sites sites.vcf.gz --fasta genome.fa --out-dir genotype renamed.vcf.gz
+export SOMALIER_REPORT_ALL_PAIRS=1
+quiet somalier relate --sites sites.vcf.gz --output-prefix pair sample.somalier genotype/independent-genotype.somalier
 awk -v min_sites={min_sites} {shlex.quote(CONCORDANCE)} pair.pairs.tsv > metrics.json"""
 
 
@@ -67,30 +80,35 @@ def somalier_identity(
     alignment: AlignedSample,
     sites: IdentitySites,
     parameters: IdentityParameters,
-    genotype: object | None = None,
+    genotype: Genotype | None = None,
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
     """Retain a sketch of a sample's genotypes, and how well it agrees with a genotype from an independent assay.
 
-    `genotype` is a VCF with one sample on the same reference. Without it, the identity has a reason instead of a value.
+    `genotype` names a VCF with one sample on the same reference, and its checksum. The job fails if the file has another
+    content. Without a genotype, the identity has a reason instead of a value.
     """
     if not isinstance(alignment, AlignedSample) or not isinstance(sites, IdentitySites):
         raise TypeError("Expected AlignedSample and IdentitySites")
     if not isinstance(parameters, IdentityParameters) or not isinstance(resources, Resources):
         raise TypeError("Expected IdentityParameters and Resources")
+    if not isinstance(genotype, Genotype | None):
+        raise TypeError("Expected a Genotype with its checksum")
     staged = {"alignment.bam": alignment.bam, "alignment.bam.bai": alignment.bai,
               "sites.vcf.gz": sites.vcf, "genome.fa": sites.fasta, "genome.fa.fai": sites.fai}
+    task = Task(inputs=[*staged.values()])
     if genotype is None:
+        approved = []
         metrics = {"schema_version": 1, "metrics": [{"metric": "identity_concordance", "value": None, "reason": NO_GENOTYPE}]}
         compare = f"echo {shlex.quote(json.dumps(metrics))} > metrics.json"
     else:
-        staged["genotype.vcf"] = genotype
+        # The checksum is the identity of the file. So the same content in another place keeps Reuse.
+        approved = [task.logical_input("genotype", identity={"sha256": genotype.sha256}, files={"vcf": genotype.path}, metadata={})]
         compare = _compare(parameters.min_sites)
-    task = Task(inputs=[*staged.values()])
     target = task.target(
         "identity",
-        inputs=task.inputs,
+        inputs=[*task.inputs, *approved],
         stage_as=staged,
         outputs=[*RETAINED.values()],
         cores=1,

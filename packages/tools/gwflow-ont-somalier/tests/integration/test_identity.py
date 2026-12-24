@@ -1,9 +1,11 @@
 """What the real somalier says about invented people."""
 
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
+from containers import recording
 from in_image import alignment, in_image
 from synthetic_sample import FEMALE, MALE, Genome, Person, aligned
 
@@ -11,27 +13,35 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 GENOME = Genome.invent(1)
 PERSON, OTHER = Person(GENOME, "a", MALE), Person(GENOME, "b", FEMALE)
 LABORATORY_NAME = "LAB-2026-0001"
+FILE_NAME = "LAB-FILE-0001.vcf"
 
 
 @pytest.fixture
 def identity(run_directory, runtime_image, tmp_path):
-    """Run the Task on some reads and an optional genotype file. Return the metrics by name, and the finished run directory."""
-    def identity(reads, genotype=None):
+    """Run the Task on some reads and an optional genotype file. Return the metrics by name, and the finished run directory.
+
+    `approved` is the content that the checksum was taken from, if the file has changed since then.
+    """
+    path, containers = recording(tmp_path)
+
+    def identity(reads, genotype=None, approved=None):
         bam, bai = alignment(runtime_image("gwflow-ont-read-qc"), tmp_path, aligned(reads), GENOME.lengths)
         (tmp_path / "sites.vcf").write_text(GENOME.vcf())
         in_image(runtime_image("gwflow-ont-somalier"), tmp_path, "bgzip --force sites.vcf")
         files = {"alignment.bam": bam, "alignment.bam.bai": bai, "sites.vcf.gz": tmp_path / "sites.vcf.gz",
                  "genome.fa": GENOME.fasta(), "genome.fa.fai": GENOME.fai()}
         if genotype is not None:
-            files["genotype.vcf"] = genotype
-        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-somalier")}, files=files)
+            files[f"genotypes/{FILE_NAME}"] = genotype
+            files["genotype.json"] = {"path": f"genotypes/{FILE_NAME}", "sha256": hashlib.sha256((approved or genotype).encode()).hexdigest()}
+        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-somalier"), "PATH": path}, files=files)
         if genotype is None:
-            (run.path / "genotype.vcf").unlink()
+            (run.path / "genotype.json").unlink()
         run.run()
         run.wait()
         results = run.results / "S1/A3/identity"
         assert (results / "sample.somalier").stat().st_size
         metrics = json.loads((results / "metrics.json").read_text())["metrics"]
+        run.containers = containers.read_text()
         return {entry["metric"]: (entry["value"], entry["reason"]) for entry in metrics}, run
     return identity
 
@@ -40,14 +50,29 @@ def test_the_same_person_agrees_and_another_does_not(identity):
     same, run = identity(PERSON.reads(), GENOME.vcf(PERSON, LABORATORY_NAME))
     assert same["identity_concordance"][0] > 0.99 and same["relatedness"][0] > 0.99
     assert same["identity_sites"][0] > 500
-    for path in run.path.rglob("*"):
-        if path.is_file() and not path.is_symlink() and path != run.path / "genotype.vcf":
-            assert LABORATORY_NAME.encode() not in path.read_bytes(), path
-            # Every file that somalier wrote is closed to other users, and its messages are not in a job log.
-            assert not (path.name.endswith((".somalier", ".tsv", ".html", "relate.log")) and path.stat().st_mode & 0o007), path
-            assert not (path.suffix in (".stdout", ".stderr") and b"relatedness" in path.read_bytes()), path
     other, _ = identity(PERSON.reads(), GENOME.vcf(OTHER, LABORATORY_NAME))
     assert other["identity_concordance"][0] < 0.4 and other["relatedness"][0] < 0.1
+
+
+def test_the_genotype_and_its_names_reach_no_argument_and_no_other_user(identity):
+    _, run = identity(PERSON.reads(), GENOME.vcf(PERSON, LABORATORY_NAME))
+    assert "somalier extract" in run.containers and FILE_NAME not in run.containers
+    written = [path for path in run.path.rglob("*") if path.is_file() and not path.is_symlink()
+               and path.relative_to(run.path).parts[0] in (".gwf", "work", "results")]
+    # Every file that has genotypes is closed to other users, and so are the messages of somalier.
+    private = (".somalier", ".tsv", ".html", ".vcf", ".vcf.gz", ".tbi", "identity.log")
+    assert not [path for path in written if path.name.endswith(private) and path.stat().st_mode & 0o007]
+    readable = [path for path in written if path.stat().st_mode & 0o004]
+    assert any(path.suffix == ".stderr" for path in readable), "The job logs are closed, so this test shows nothing"
+    assert not [path for path in readable
+                if any(text in path.read_bytes() for text in (LABORATORY_NAME.encode(), FILE_NAME.encode(), b"0/1", b"1/1", b"relatedness"))]
+
+
+def test_a_genotype_file_that_changed_after_its_approval_is_a_technical_failure(identity):
+    """The check for swapped samples must not use a file that nobody approved, even if it fits the sample."""
+    with pytest.raises(AssertionError, match="The genotype file is not the one that was approved") as failure:
+        identity(PERSON.reads(), genotype=GENOME.vcf(PERSON), approved=GENOME.vcf(OTHER))
+    assert "QUALITY STOP" not in str(failure.value) and FILE_NAME not in str(failure.value)
 
 
 @pytest.mark.parametrize("relative", ["sibling", "parent"])

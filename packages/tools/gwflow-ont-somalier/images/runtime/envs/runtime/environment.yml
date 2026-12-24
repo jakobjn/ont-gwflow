@@ -5,4 +5,5 @@ channels:
   - nodefaults
 dependencies:
   - htslib =1.25
+  - jq =1.8.2
   - somalier =0.3.7

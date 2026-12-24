@@ -10,7 +10,7 @@ from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_ali
 from gwflow_ont_minimap2 import AlignParameters, IndexParameters, ReferenceFasta, ReferenceIndex, Resources, minimap2_index
 from gwflow_ont_quality_gate import StatedValues
 from gwflow_ont_read_qc import RunMetrics
-from gwflow_ont_samples import SampleReads
+from gwflow_ont_samples import Genotype, SampleReads
 
 here = Path(__file__).parent
 profile = tomllib.loads((here / "profile.toml").read_text())
@@ -39,7 +39,7 @@ for key, sample in json.loads((here / "samples.json").read_text()).items():
             index=ReferenceIndex(index.outputs["minimap2_index"], "lr:hq"),
             references=everything if sample["all_references"] else replace(everything, **dict.fromkeys(
                 ["identity_sites", "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions"])),
-            genotype=f"{key}.vcf" if sample["genotype"] else None,
+            genotype=Genotype(**sample["genotype"]) if sample["genotype"] else None,
             stated=StatedValues({"sex": sample["sex"]}, {"manifest": "samples.json"}),
             alignment=AlignParameters("lr:hq"),
             parameters=GateParameters(**profile["gate"]),

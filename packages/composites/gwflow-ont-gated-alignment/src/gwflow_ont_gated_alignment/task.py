@@ -6,7 +6,7 @@ from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex, minimap2_align
 from gwflow_ont_mosdepth import DepthParameters, mosdepth_windows
 from gwflow_ont_quality_gate import StatedValues, quality_gate, quality_verdict
 from gwflow_ont_read_qc import RunMetrics, read_qc
-from gwflow_ont_samples import AlignedSample, SampleReads
+from gwflow_ont_samples import AlignedSample, Genotype, SampleReads
 from gwflow_ont_somalier import IdentityParameters, IdentitySites, somalier_identity
 from gwflow_ont_verifybamid2 import ContaminationPanel, verifybamid2_contamination
 
@@ -33,13 +33,13 @@ def gated_alignment(
     parameters: GateParameters,
     resources: Mapping[str, Mapping[str, object]],
     images: Mapping[str, object] | None = None,
-    genotype: object | None = None,
+    genotype: Genotype | None = None,
 ) -> CompositeTask:
     """Align a sample with minimap2, judge the result, and fail if it cannot be used.
 
     The verdict is retained in both cases. Whatever reads an output of this Task waits for the gate. `stated` holds the sex
-    that the referral states. `genotype` is a VCF of the same person from an independent assay. `resources` and `images` are
-    keyed by child.
+    that the referral states. `genotype` names a VCF of the same person from an independent assay, and its checksum, which
+    the job compares. `resources` and `images` are keyed by child.
     """
     if not isinstance(references, GateReferences) or not isinstance(parameters, GateParameters):
         raise TypeError("Expected GateReferences and GateParameters")
@@ -50,7 +50,7 @@ def gated_alignment(
     images = images or {}
     check_children(images, "images")
 
-    used = [references.fasta, references.fai, references.identity_sites, *references.panel, references.depth_regions, genotype]
+    used = [references.fasta, references.fai, references.identity_sites, *references.panel, references.depth_regions]
     gated = CompositeTask(inputs=[*reads.runs.values(), *read_metrics.runs.values(), index.mmi, *filter(None, used)])
     children = {}
 

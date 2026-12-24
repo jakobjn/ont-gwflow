@@ -47,6 +47,11 @@ def exercise(work):
     gwflow("clean", TASK, "--delete")
     assert status()["next_action"] == "reuse"
     assert run()[0] == first
+    # The checksum identifies the genotype, so the same content in another place is no change.
+    genotype = json.loads((work / "genotype.json").read_text())
+    (work / genotype["path"]).rename(work / "moved.vcf")
+    (work / "genotype.json").write_text(json.dumps(genotype | {"path": "moved.vcf"}))
+    assert status()["next_action"] == "reuse"
     (work / "profile.toml").write_text("[identity]\nmin_sites = 1000\n")
     assert status()["next_action"] == "run"
     second, metrics = run()
@@ -55,7 +60,7 @@ def exercise(work):
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "alignment.bam", "alignment.bam.bai", "sites.vcf.gz", "genome.fa", "genome.fa.fai", "genotype.vcf"):
+    for name in ("workflow.py", "profile.toml", "alignment.bam", "alignment.bam.bai", "sites.vcf.gz", "genome.fa", "genome.fa.fai", "genotype.vcf", "genotype.json"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_ont_somalier")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())

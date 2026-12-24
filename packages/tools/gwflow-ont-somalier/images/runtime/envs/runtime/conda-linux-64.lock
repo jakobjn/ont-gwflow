@@ -6,6 +6,7 @@ https://conda.anaconda.org/conda-forge/linux-64/c-ares-1.34.9-hebe6cf0_0.conda#b
 https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda#8c104262bf331b14478e36c6cedd63b558d4b7ff96f218742a91878353edeed1
 https://conda.anaconda.org/bioconda/linux-64/htslib-1.25-ha79157c_0.conda#a7bbfece33fb2369856bcafad28630f60f4a3083b67ea81f3e1397eea12890d9
 https://conda.anaconda.org/conda-forge/linux-64/icu-79.1-py314hb486520_0.conda#9a339bedff62e63bb949383edc656956abef1f23663c879f7fcb66a004a18ef9
+https://conda.anaconda.org/conda-forge/linux-64/jq-1.8.2-h280c20c_1.conda#f14c52155ba14ccb41fdd6f71d74b21153c35e131185434da7334cf25b3eef46
 https://conda.anaconda.org/conda-forge/linux-64/keyutils-1.6.3-hebe6cf0_2.conda#924dd82710e33c07decb8e767a6ff6c2aaad812c350c8b933def7d90dc5d3e36
 https://conda.anaconda.org/conda-forge/linux-64/krb5-1.22.5-h60a1d8a_1.conda#88d3bdc12db7b95dfd5eff2cbe100b46e570633c222b6223e377320c62422a6d
 https://conda.anaconda.org/conda-forge/linux-64/libcurl-8.24.0-h4c5f8ca_0.conda#17b711741def9240527ec039955382e4207363a6b6a94d1169ac770ed8dffd0a
@@ -24,6 +25,7 @@ https://conda.anaconda.org/conda-forge/linux-64/libssh2-1.11.1-h1814cea_3.conda#
 https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-16.2.0-h934c35e_10.conda#e1f2d7ab4cbb175629a609b0386d20db4ef0b7da3dcf2775c130fd0a994ddb44
 https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-hc0fcb76_4.conda#0b0ff174da9faea7d76cbb844cc6bc566a1bb2ab7a03d1d4d2959ea984d247c3
 https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda#5d46557214ed184381dafe835b7c94a474a1c3b307a08a250b1ea4779b44ffb3
+https://conda.anaconda.org/conda-forge/linux-64/oniguruma-6.9.10-hebe6cf0_1.conda#098de630b10d3276d52b075360fa8492574ac3f60ff098a8f32cc1738274f1dd
 https://conda.anaconda.org/conda-forge/linux-64/openblas-0.3.34-pthreads_h299a788_2.conda#0e8629ce8f0f5ccce78535ed43dcdb8165f7b9541d5e3def6639850737d400e2
 https://conda.anaconda.org/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda#9c1533f1cf784f0e250919c0c9762d0b0e6bc727a79290ffb7cea1ceca1d038c
 https://conda.anaconda.org/bioconda/linux-64/somalier-0.3.7-h5205c93_0.conda#a7e2bce2bb7707911a35275abd44ad072dfbeef9729bf188ad66e9338c36c82c
