@@ -6,9 +6,9 @@ from pathlib import Path, PurePath
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
+from . import minigraph, vg
+
 BUNDLE = BUNDLE_SCHEMA["properties"]
-# The names of the files that the pipeline makes. It makes `vg_haplotypes` only from the source `vg_graph`.
-BUILT = {*INDEX_FILES, "vg_haplotypes"}
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
 # A definition holds what the manifest will state about each source, and how to turn the source into that file.
 SCHEMA = {
@@ -37,6 +37,7 @@ SCHEMA = {
             "properties": {"preset": {"type": "string", "pattern": f"^({'|'.join(PRESETS)})$",
                                       "description": f"one of {', '.join(PRESETS)}"}},
         },
+        "minigraph": minigraph.SECTION,
         "basecall_models": BUNDLE["basecall_models"],
     },
 }
@@ -72,6 +73,7 @@ class Definition:
     sources: Mapping[str, Source]
     minimap2: Mapping[str, str]
     basecall_models: Sequence[Mapping]
+    minigraph: Mapping[str, str] | None = None
 
     def download_path(self, source):
         """Where a file goes that is downloaded before the run."""
@@ -92,9 +94,12 @@ def load_definition(path):
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
     problems += [f"sources.{name}: the pipeline builds this file itself"
-                 for name in sorted(sources.keys() & BUILT)]
+                 for name in sorted(sources.keys() & (INDEX_FILES.keys() | minigraph.BUILT.keys() | vg.BUILT))]
+    if "minigraph" in document and minigraph.GFA not in sources:
+        problems.append(f"minigraph: needs the source {minigraph.GFA}")
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):
         problems.append("sources.fasta: needs decompress, because the callers read an uncompressed reference")
     if problems:
         raise BundleError(path, problems)
-    return Definition(path, document["release"], sources, document["minimap2"], document["basecall_models"])
+    return Definition(path, document["release"], sources, document["minimap2"], document["basecall_models"],
+                      document.get("minigraph"))

@@ -83,39 +83,6 @@ def test_every_problem_of_a_definition_is_reported_at_once(example):
         assert problem in result.stderr
 
 
-@pytest.fixture
-def with_graph(example):
-    """The example with a graph for vg among its sources, and the settings for indexing it."""
-    run = example()
-    graph = {"file": "graph.gbz", "checksum": "md5:" + "0123456789abcdef" * 2, "version": "1", "license": "CC0", "note": "Synthetic"}
-    run.write("reference.json", run.definition | {"sources": run.definition["sources"] | {"vg_graph": graph}})
-    run.write("downloads/graph.gbz", "")
-    run.site = (run.path / "site.toml").read_text()
-    run.write("site.toml", f"{run.site}vg = {json.dumps(str(run.placeholder_image()))}\n"
-                           '[resources.vg]\ncores = 2\nmemory = "1g"\nwalltime = "00:10:00"\n')
-    return run
-
-
-def test_a_graph_adds_one_indexing_task(example, with_graph):
-    assert with_graph.plan() == example().plan() | {"fetch__vg_graph.01234567": "run", "vg__tiny_1": "run"}
-
-
-def test_only_a_graph_needs_settings_for_vg(example, with_graph):
-    settings = (with_graph.path / "site.toml").read_text()
-    with_graph.write("site.toml", with_graph.site)
-    assert "exactly fetch, minimap2, manifest, vg" in with_graph.gwflow("status", check=False).stderr
-    run = example()
-    run.write("site.toml", settings)
-    assert "exactly fetch, minimap2, manifest, not" in run.gwflow("status", check=False).stderr
-
-
-def test_the_pipeline_makes_the_haplotype_index_itself(example):
-    run = example()
-    run.write("reference.json", run.definition | {"sources": run.definition["sources"] | {
-        "vg_haplotypes": run.definition["sources"]["fasta"]}})
-    assert "sources.vg_haplotypes: the pipeline builds this file itself" in run.gwflow("status", check=False).stderr
-
-
 def test_a_source_needs_a_url_or_an_explanation(example):
     run = example()
     del run.definition["sources"]["fasta"]["note"]

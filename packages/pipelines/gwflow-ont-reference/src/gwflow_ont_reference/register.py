@@ -1,24 +1,32 @@
+from gwflow_ont_minigraph import Resources as GraphResources
 from gwflow_ont_minimap2 import INDEX_FILES, IndexParameters, ReferenceFasta, minimap2_index
 from gwflow_ont_minimap2 import Resources as IndexResources
 from gwflow_ont_reference_fetch import BundledFile, FetchParameters, SourceFile, reference_fetch, reference_manifest
 from gwflow_ont_reference_fetch import Resources as FetchResources
-from gwflow_ont_vg_giraffe import KMER_LENGTH, GraphReference, vg_index
 from gwflow_ont_vg_giraffe import Resources as VgResources
 
-STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "manifest": FetchResources}
+from .minigraph import register_minigraph
+from .vg import GBZ, register_vg
+
+STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "minigraph": GraphResources, "vg": VgResources,
+          "manifest": FetchResources}
+# Each graph is optional, and has a function that indexes it.
+GRAPHS = {"minigraph": register_minigraph, "vg": register_vg}
 
 
 def register_reference(gwf, definition, *, resources, images=None):
-    """Register the Tasks of a reference release: fetch every source, index the FASTA and a graph, and write the manifest.
+    """Register the Tasks of a reference release: fetch every source, index the FASTA and the graphs, and write the manifest.
 
     `resources` holds the cores, memory, and walltime of every stage. `images` names local images by package.
+    A stage that the definition does not need may have settings, so that a site profile can serve several releases.
     """
-    stages = STAGES | ({"vg": VgResources} if "vg_graph" in definition.sources else {})
-    if resources.keys() != stages.keys():
-        raise ValueError(f"Provide resources for exactly {', '.join(stages)}, not {', '.join(resources)}")
-    resources = {stage: stages[stage](**options) for stage, options in resources.items()}
+    indexed = {"minigraph": definition.minigraph is not None, "vg": GBZ in definition.sources}
+    needed = [stage for stage in STAGES if indexed.get(stage, True)]
+    if not set(needed) <= resources.keys() <= STAGES.keys():
+        raise ValueError(f"Provide resources for {', '.join(needed)}, not {', '.join(resources)}")
+    resources = {stage: STAGES[stage](**options) for stage, options in resources.items()}
     images = images or {}
-    if unknown := images.keys() - (stages.keys() - {"manifest"}):
+    if unknown := images.keys() - (STAGES.keys() - {"manifest"}):
         raise ValueError(f"There is no image named {', '.join(sorted(unknown))}")
 
     files = {}
@@ -50,9 +58,9 @@ def register_reference(gwf, definition, *, resources, images=None):
                     {"tool": "samtools"})
         files[name] = BundledFile(index.outputs[name], f"../../indexes/{definition.release}/{filename}",
                                   built_by=built_by | {"from": ["fasta"]}, versions=index.outputs["versions"])
-
-    if "vg_graph" in files:
-        files["vg_haplotypes"] = register_vg_index(gwf, definition.release, files, resources["vg"], images.get("vg"))
+    for stage, register in GRAPHS.items():
+        if indexed[stage]:
+            files |= register(gwf, definition, files, resources=resources[stage], image=images.get(stage))
 
     gwf.task(
         reference_manifest(
@@ -64,17 +72,6 @@ def register_reference(gwf, definition, *, resources, images=None):
         ),
         alias="bundle", key=definition.release, result_dir=f"bundles/{definition.release}",
     )
-
-
-def register_vg_index(gwf, release, files, resources, image):
-    """Index the graph for arm A1, and compare its GRCh38 paths with the FASTA."""
-    index = gwf.task(
-        vg_index(graph=GraphReference(files["vg_graph"].file, files["fai"].file), resources=resources, image=image),
-        alias="vg", key=release, result_dir=f"vg/{release}",
-    )
-    return BundledFile(index.outputs["haplotype_index"], f"../../vg/{release}/graph.hapl",
-                       built_by={"tool": "vg", "parameters": {"kmer_length": KMER_LENGTH}, "from": ["vg_graph"]},
-                       versions=index.outputs["versions"])
 
 
 def source_file(definition, source):

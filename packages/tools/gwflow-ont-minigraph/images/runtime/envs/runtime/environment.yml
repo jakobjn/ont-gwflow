@@ -1,0 +1,10 @@
+name: runtime
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - minigraph =0.21
+  - python =3.12
+  - samtools =1.25
+  - vg =1.79.0

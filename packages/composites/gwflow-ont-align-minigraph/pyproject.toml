@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-align-minigraph"
+version = "0.1.0"
+description = "The minigraph arm of the alignment benchmark, with gwflow"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-minigraph==0.1.0", "gwflow-ont-samples==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
