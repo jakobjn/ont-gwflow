@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:qc-metrics:1",
+  "title": "QC metrics",
+  "description": "What one quality-control Task measured on a sample. A quality gate reads any number of these documents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "metrics"],
+  "properties": {"schema_version": {"const": 1}, "metrics": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/metric"}}},
+  "$defs": {
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "value", "reason"],
+      "properties": {
+        "metric": {"$ref": "#/$defs/name"},
+        "value": {
+          "description": "Null if the metric could not be measured. The reason then says why.",
+          "type": ["number", "string", "null"]
+        },
+        "reason": {"type": ["string", "null"], "minLength": 1}
+      }
+    },
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+  }
+}

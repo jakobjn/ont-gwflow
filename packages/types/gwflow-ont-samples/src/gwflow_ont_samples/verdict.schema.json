@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:verdict:1",
+  "title": "Quality verdict",
+  "description": "The judgment of one quality gate on one sample. It is retained whatever the outcome.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "sample", "gate", "outcome", "checks", "information"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "sample": {"description": "The Instance key of the sample.", "type": "string", "minLength": 1},
+    "gate": {"description": "The name of the gate, such as alignment.", "type": "string", "minLength": 1},
+    "outcome": {
+      "description": "stop if any check says stop. Otherwise flag if any check says flag or was not assessed. pass only if every check passed.",
+      "enum": ["pass", "flag", "stop"]
+    },
+    "checks": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/check"}},
+    "information": {"description": "Metrics that the gate does not judge.", "type": "array", "items": {"$ref": "#/$defs/metric"}}
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "value", "threshold", "provisional", "outcome", "reason", "action"],
+      "properties": {
+        "metric": {"$ref": "#/$defs/name"},
+        "value": {
+          "description": "Null if the metric could not be measured. The reason then says why.",
+          "type": ["number", "string", "null"]
+        },
+        "threshold": {"$ref": "#/$defs/threshold"},
+        "provisional": {
+          "description": "True if a value that decides this check has not been validated by the benchmark.",
+          "type": "boolean"
+        },
+        "outcome": {"enum": ["pass", "flag", "stop", "not_assessed"]},
+        "reason": {"type": ["string", "null"], "minLength": 1},
+        "action": {"description": "What to do. Null if the check passed.", "type": ["string", "null"], "minLength": 1}
+      }
+    },
+    "threshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stop_below": {"type": "number"},
+        "flag_below": {"type": "number"},
+        "flag_above": {"type": "number"},
+        "stop_above": {"type": "number"},
+        "expected": {
+          "description": "The accepted values. Any other value gives `otherwise`.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "otherwise": {"enum": ["flag", "stop"]},
+        "stop_unless_passed": {"description": "A flag becomes a stop unless the check of this metric passed.", "$ref": "#/$defs/name"}
+      },
+      "description": "The limits of the check. A value on a limit passes."
+    },
+    "metric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "value", "reason"],
+      "properties": {
+        "metric": {"$ref": "#/$defs/name"},
+        "value": {
+          "description": "Null if the metric could not be measured. The reason then says why.",
+          "type": ["number", "string", "null"]
+        },
+        "reason": {"type": ["string", "null"], "minLength": 1}
+      }
+    },
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+  }
+}

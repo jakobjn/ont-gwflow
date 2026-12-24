@@ -8,6 +8,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/run-manifest.schema.json) of the run manifest, version 1 |
 | `manifest_problems(document)` | The same problems as a list, for a document that may break the schema |
 | `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
+| `QC_METRICS_SCHEMA`, `VERDICT_SCHEMA`, `KARYOTYPE_SCHEMA` | The JSON Schemas of the [QC metrics](#qc-metrics), the [verdict](#verdict), and the [karyotype](#karyotype), each version 1 |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
 | `AlignedSample`, `Callset` | An alignment or a compressed VCF with its index. Each file is a path or a Retained output. |
@@ -79,9 +80,59 @@ Raise its `schema_version` with every incompatible change.
 - To describe a sample with several runs, add their steps. The N50 of a sample cannot be calculated from the N50 of each run. From
   the added steps, it is exact to 100 bases, and the median quality is as exact as for one run.
 
+## QC metrics
+
+Every Task that measures the quality of a sample retains this document, and [gwflow-ont-quality-gate](../../tools/gwflow-ont-quality-gate) reads any number
+of them. A metric without a value must have a reason.
+
+```json
+{"schema_version": 1, "metrics": [
+  {"metric": "mean_depth", "value": 31.42, "reason": null},
+  {"metric": "contamination", "value": null, "reason": "Too few markers of the panel were covered."}
+]}
+```
+
+## Verdict
+
+[gwflow-ont-quality-gate](../../tools/gwflow-ont-quality-gate) retains one verdict for each gate and sample, whatever the outcome.
+
+```json
+{
+  "schema_version": 1, "sample": "S1", "gate": "alignment", "outcome": "stop",
+  "checks": [{
+    "metric": "mean_depth", "value": 12.4, "threshold": {"stop_below": 30}, "provisional": true,
+    "outcome": "stop", "reason": null, "action": "Sequence the sample again."
+  }],
+  "information": [{"metric": "yield_bases", "value": 38000000000, "reason": null}]
+}
+```
+
+- The outcome of a check is `pass`, `flag`, `stop`, or `not_assessed`. A check that was not assessed has a reason, and makes the whole verdict a `flag` at best.
+- `threshold` holds only the limits that the check has. `provisional` is true if one of the values behind the check has not been validated.
+- `information` lists metrics that the gate does not judge.
+- A verdict can hold the sex that the referral states. Treat it as referral data.
+
+## Karyotype
+
+[gwflow-ont-karyotype](../../tools/gwflow-ont-karyotype) retains this document for every sample, also if it could not measure anything. Callers read it in
+their jobs to choose the ploidy.
+
+```json
+{
+  "schema_version": 1, "karyotype": "47,XY,+21", "sex_chromosomes": "XY", "reason": null, "autosome_depth": 31.2,
+  "chromosomes": [{"chromosome": "chr1", "depth": 31.3, "copies": 2.01}, …]
+}
+```
+
+- `karyotype` and `sex_chromosomes` are the text `not_confident` if the depth does not fit whole copies, or was not measured. `reason` then
+  says why. Each of them can be known without the other.
+- **Call chrX and chrY as haploid only if `sex_chromosomes` is exactly `XY`.** For every other value, including `not_confident`, call them as diploid.
+  Then no heterozygous variant is lost.
+- `copies` is the number of copies before rounding, relative to `autosome_depth`, which stands for two copies.
+
 ## Schema checks
 
-`schema.py` checks both schemas, because the frontend environment has no JSON Schema library. It supports only the keywords
+`schema.py` checks documents against these schemas, because the frontend environment has no JSON Schema library. It supports only the keywords
 that these schemas use, and stops at any other. For the run manifest, it agreed with `jsonschema` on 974 variations of a manifest.
 
 ## Files between Tasks

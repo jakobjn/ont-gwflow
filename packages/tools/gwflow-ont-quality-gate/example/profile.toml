@@ -1,0 +1,10 @@
+[mean_depth]
+stop_below = 30
+
+[contamination]
+flag_above = 0.01
+stop_above = 0.02
+
+[resources]
+memory = "1g"
+walltime = "00:10:00"
