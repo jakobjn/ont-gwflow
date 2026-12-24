@@ -1,0 +1,24 @@
+{
+  "key": "R1",
+  "run_id": "1916dc1f-4dbf-2540-243c-6144827f3cb4",
+  "sequencer_software": "MinKNOW 25.09.16",
+  "basecall_model": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
+  "modified_base_model": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2",
+  "files": [
+    {
+      "path": "reads_1.bam",
+      "format": "uBAM",
+      "sha256": "cdc04f12c66d91047cd173fe461869fbbe36679043ead292d48a958c28426a7d"
+    },
+    {
+      "path": "reads_2.bam",
+      "format": "uBAM",
+      "sha256": "1befa8252e0278a4f81fad6908e18efc9e078810f3bb99867e8f09bc3c06819b"
+    }
+  ],
+  "records": {
+    "count": 5,
+    "bases": 159,
+    "digest": "3603521a28c35d84bc6cd89d40776d135420e1466aaf8608b3f46830470a0c7b"
+  }
+}

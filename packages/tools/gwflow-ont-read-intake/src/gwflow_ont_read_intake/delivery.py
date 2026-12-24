@@ -1,0 +1,141 @@
+"""Check one delivered file in a single pass, for the `validate` command of a pipeline."""
+
+import io
+import re
+import zlib
+from dataclasses import dataclass, field
+
+from .records import BUFFER, AlignedError, HashedFile, ReadSet, UnreadableError, open_reads
+
+# The last bytes of a complete file, from the SAM and CRAM 3 specifications.
+END = {
+    "uBAM": bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000"),
+    "uCRAM": bytes.fromhex("0f000000ffffffff0fe0454f4600000000010005bdd94f0001000606010001000100ee63014b"),
+}
+REFUSED = {
+    "POD5": "a POD5 file, which holds raw signal",
+    "FAST5": "a FAST5 file, which holds raw signal",
+    "FASTQ": "a FASTQ file, which has no methylation tags",
+    "SAM": "a SAM text file",
+    None: "not in a known format",
+}
+
+
+@dataclass(frozen=True)
+class ReadGroup:
+    """One @RG line as MinKNOW and Dorado write it. Absent fields are None."""
+
+    id: str
+    sample: str | None
+    barcode: str | None
+    run_id: str | None
+    basecall_model: str | None
+    modified_base_model: str | None
+
+    @classmethod
+    def from_line(cls, line):
+        fields = dict(item.split(":", 1) for item in line.split("\t")[1:] if ":" in item)
+        description = dict(item.split("=", 1) for item in fields.get("DS", "").split() if "=" in item)
+        return cls(id=fields.get("ID", ""), sample=fields.get("LB"), barcode=fields.get("SM"), run_id=description.get("runid"),
+                   basecall_model=description.get("basecall_model"), modified_base_model=description.get("modbase_models"))
+
+
+@dataclass
+class Inspection:
+    """What one file holds, and what is wrong with it."""
+
+    problems: list[str] = field(default_factory=list)
+    read_groups: list[ReadGroup] = field(default_factory=list)
+    records: ReadSet = field(default_factory=ReadSet)
+
+
+class Tally:
+    """Count reads, and keep one name as an example."""
+
+    def __init__(self):
+        self.count, self.example = 0, None
+
+    def add(self, name):
+        self.count += 1
+        self.example = self.example or name
+
+    def __str__(self):
+        example = self.example.decode(errors="replace")
+        return f"read {example}" if self.count == 1 else f"{self.count} reads (for example {example})"
+
+
+def inspect(path, *, format, sha256, names, samtools=None):
+    """Read a file once from start to end. Without samtools, a uCRAM file is not decoded.
+
+    `names` is a function that takes the name of each read.
+    """
+    found = Inspection()
+    report = found.problems.append
+    try:
+        with io.BufferedReader(HashedFile(path), BUFFER) as stream:
+            head = stream.peek()
+            actual = format_of(head)
+            if actual not in END:
+                report(f"is {REFUSED[actual] if head else 'empty'}. Deliver uBAM or uCRAM files")
+                return found
+            if actual != format:
+                report(f"is a {actual} file, but the manifest says {format}")
+            if actual == "uCRAM" and samtools is None:
+                return found
+            try:
+                with open_reads(stream, samtools) as (header, records):
+                    _read(header, records, found, names)
+            except AlignedError as error:
+                report(f"is an aligned file: {error}. Deliver the unaligned reads that the sequencer wrote")
+                return found
+            except UnreadableError as error:
+                report(f"is damaged or cut off: {error}")
+            else:
+                if not stream.raw.end.endswith(END[actual]):
+                    report("is cut off: the end-of-file marker is missing")
+            while stream.read(BUFFER):  # What a failure left unread still counts for the checksum.
+                pass
+            if (checksum := stream.raw.sha256.hexdigest()) != sha256:
+                report(f"has the SHA-256 checksum {checksum}, but the manifest says {sha256}")
+    except OSError as error:
+        report(f"cannot be read: {error.strerror}")
+    return found
+
+
+def _read(header, records, found, names):
+    found.read_groups = [ReadGroup.from_line(line) for line in header.splitlines() if line.startswith("@RG\t")]
+    # Compare with the tag as the file stores it, to avoid decoding it for every read.
+    groups = {b"Z%b\0" % group.id.encode(): group for group in found.read_groups}
+    if not groups:
+        found.problems.append("has no read groups, so its sample, run, and models are unknown")
+    without_group, without_methylation = Tally(), Tally()
+    for record in records:
+        found.records.add(record)
+        names(record.name)
+        group = groups.get(record.tags.get(b"RG"))
+        if group is None:
+            without_group.add(record.name)
+        elif group.modified_base_model and not (b"MM" in record.tags and b"ML" in record.tags):
+            without_methylation.add(record.name)
+    if groups and without_group.count:
+        found.problems.append(f"has no read group in its header for {without_group}")
+    if without_methylation.count:
+        found.problems.append(f"lacks the methylation tags MM and ML on {without_methylation}, although the read group names "
+                              f"a modified-base model. Request the files that the sequencer wrote")
+
+
+def format_of(head):
+    """Recognize a file by its first bytes."""
+    if head.startswith(b"\x1f\x8b"):
+        try:
+            head = zlib.decompressobj(31).decompress(head, 64)
+        except zlib.error:
+            return None
+        if head.startswith(b"BAM\1"):
+            return "uBAM"
+    for start, format in ((b"CRAM", "uCRAM"), (b"\x8bPOD\r\n\x1a\n", "POD5"), (b"\x89HDF\r\n\x1a\n", "FAST5")):
+        if head.startswith(start):
+            return format
+    if re.match(rb"@(HD|SQ|RG|PG|CO)\t", head):
+        return "SAM"
+    return "FASTQ" if head.startswith(b"@") else None
