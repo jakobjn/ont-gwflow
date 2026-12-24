@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000002",
+  "min_read_quality": 9.0,
+  "before_filter": {
+    "reads": 2,
+    "bases": 200,
+    "read_n50": 100,
+    "median_read_quality": 20.0,
+    "by_length": [
+      {
+        "from": 100,
+        "reads": 2,
+        "bases": 200
+      }
+    ],
+    "by_quality": [
+      {
+        "from": 9.5,
+        "reads": 1,
+        "bases": 100
+      },
+      {
+        "from": 20.0,
+        "reads": 1,
+        "bases": 100
+      }
+    ]
+  },
+  "after_filter": {
+    "reads": 2,
+    "bases": 200,
+    "read_n50": 100,
+    "median_read_quality": 20.0,
+    "by_length": [
+      {
+        "from": 100,
+        "reads": 2,
+        "bases": 200
+      }
+    ],
+    "by_quality": [
+      {
+        "from": 9.5,
+        "reads": 1,
+        "bases": 100
+      },
+      {
+        "from": 20.0,
+        "reads": 1,
+        "bases": 100
+      }
+    ]
+  }
+}

@@ -17,3 +17,10 @@ def sam(records, references, read_groups=("@RG\tID:R1\tSM:S1",)):
     group = read_groups[0].split("\tID:")[1].split("\t")[0]
     header = ["@HD\tVN:1.6\tSO:coordinate", *(f"@SQ\tSN:{name}\tLN:{length}" for name, length in references), *read_groups]
     return "\n".join([*header, *("\t".join([*map(str, record), f"RG:Z:{group}"]) for record in records), ""])
+
+
+def alignment(image, directory, records, references, **options):
+    """Write a sorted and indexed BAM file with the samtools of an image, and return the paths of both files."""
+    text = sam(records, references, **options)
+    in_image(image, directory, "samtools view --bam --no-PG --write-index -o a.bam##idx##a.bam.bai -", input=text)
+    return directory / "a.bam", directory / "a.bam.bai"

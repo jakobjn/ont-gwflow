@@ -1,0 +1,7 @@
+name: runtime
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - verifybamid2 =2.1.0

@@ -1,0 +1,35 @@
+import unittest
+
+from gwflow_ont_mosdepth import DepthParameters, Resources, mosdepth_windows
+from gwflow_ont_samples import AlignedSample
+
+ALIGNMENT = AlignedSample("S1.A3", "/align/alignment.bam", "/align/alignment.bam.bai")
+
+
+def build(quality=20, windows="/bundle/depth windows.bed", **options):
+    return mosdepth_windows(alignment=ALIGNMENT, windows=windows, parameters=DepthParameters(quality),
+                            **({"image": "/local/example.sif"} | options))
+
+
+class DepthTests(unittest.TestCase):
+    def test_validate_before_submission(self):
+        for build_invalid in (lambda: build(-1), lambda: build(255), lambda: build("20"), lambda: build(True), lambda: build(windows=None),
+                              lambda: Resources(cores=0), lambda: build(image="relative.sif")):
+            with self.subTest(), self.assertRaises(ValueError):
+                build_invalid()
+        with self.assertRaises(TypeError):
+            build(resources={"cores": 1})
+
+    def test_staged_inputs_and_results(self):
+        task = build()
+        self.assertEqual(task.targets["depth"].stage_as, {
+            "alignment.bam": ALIGNMENT.bam, "alignment.bam.bai": ALIGNMENT.bai, "windows.bed": "/bundle/depth windows.bed"})
+        self.assertEqual(set(task.retained), {"windows", "metrics", "versions"})
+
+    def test_analysis_and_cores_change_the_command(self):
+        def command(*args, **options):
+            return build(*args, **options).targets["depth"].spec
+
+        self.assertNotEqual(command(), command(10))
+        self.assertNotEqual(command(), command(resources=Resources(cores=1)))
+        self.assertEqual(command(), command(resources=Resources(memory="8g", walltime="12:00:00")))

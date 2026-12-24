@@ -1,0 +1,7 @@
+[depth]
+min_mapping_quality = 20
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"

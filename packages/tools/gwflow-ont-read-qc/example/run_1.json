@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "run_id": "00000000-0000-0000-0000-000000000001",
+  "min_read_quality": 9.0,
+  "before_filter": {
+    "reads": 3,
+    "bases": 900,
+    "read_n50": 300,
+    "median_read_quality": 12.0,
+    "by_length": [
+      {
+        "from": 200,
+        "reads": 1,
+        "bases": 200
+      },
+      {
+        "from": 300,
+        "reads": 1,
+        "bases": 300
+      },
+      {
+        "from": 400,
+        "reads": 1,
+        "bases": 400
+      }
+    ],
+    "by_quality": [
+      {
+        "from": 5.0,
+        "reads": 1,
+        "bases": 400
+      },
+      {
+        "from": 12.0,
+        "reads": 1,
+        "bases": 200
+      },
+      {
+        "from": 18.5,
+        "reads": 1,
+        "bases": 300
+      }
+    ]
+  },
+  "after_filter": {
+    "reads": 2,
+    "bases": 500,
+    "read_n50": 300,
+    "median_read_quality": 18.5,
+    "by_length": [
+      {
+        "from": 200,
+        "reads": 1,
+        "bases": 200
+      },
+      {
+        "from": 300,
+        "reads": 1,
+        "bases": 300
+      }
+    ],
+    "by_quality": [
+      {
+        "from": 12.0,
+        "reads": 1,
+        "bases": 200
+      },
+      {
+        "from": 18.5,
+        "reads": 1,
+        "bases": 300
+      }
+    ]
+  }
+}
