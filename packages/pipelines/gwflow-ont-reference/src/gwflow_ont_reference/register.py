@@ -1,21 +1,26 @@
+from gwflow_ont_minigraph import Resources as GraphResources
 from gwflow_ont_minimap2 import INDEX_FILES, IndexParameters, ReferenceFasta, minimap2_index
 from gwflow_ont_minimap2 import Resources as IndexResources
 from gwflow_ont_reference_fetch import BundledFile, FetchParameters, SourceFile, reference_fetch, reference_manifest
 from gwflow_ont_reference_fetch import Resources as FetchResources
 
-STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "manifest": FetchResources}
+from .minigraph import register_minigraph
+
+STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "minigraph": GraphResources, "manifest": FetchResources}
 
 
 def register_reference(gwf, definition, *, resources, images=None):
     """Register the Tasks of a reference release: fetch every source, index the FASTA, and write the manifest.
 
     `resources` holds the cores, memory, and walltime of every stage. `images` names local images by package.
+    Only a definition with the section `minigraph` needs the resources of that stage.
     """
-    if resources.keys() != STAGES.keys():
-        raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
+    needed = [stage for stage in STAGES if stage != "minigraph" or definition.minigraph]
+    if not set(needed) <= resources.keys() <= STAGES.keys():
+        raise ValueError(f"Provide resources for {', '.join(needed)}, not {', '.join(resources)}")
     resources = {stage: STAGES[stage](**options) for stage, options in resources.items()}
     images = images or {}
-    if unknown := images.keys() - {"fetch", "minimap2"}:
+    if unknown := images.keys() - {"fetch", "minimap2", "minigraph"}:
         raise ValueError(f"There is no image named {', '.join(sorted(unknown))}")
 
     files = {}
@@ -47,6 +52,9 @@ def register_reference(gwf, definition, *, resources, images=None):
                     {"tool": "samtools"})
         files[name] = BundledFile(index.outputs[name], f"../../indexes/{definition.release}/{filename}",
                                   built_by=built_by | {"from": ["fasta"]}, versions=index.outputs["versions"])
+    if definition.minigraph:
+        files |= register_minigraph(gwf, definition, files, resources=resources["minigraph"],
+                                    image=images.get("minigraph"))
 
     gwf.task(
         reference_manifest(

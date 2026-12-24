@@ -22,6 +22,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | --- | --- | --- |
 | `fetch` | `files/KEY/` | source name and the start of its checksum |
 | `minimap2` | `indexes/RELEASE/` | release |
+| `minigraph` | `minigraph/RELEASE/` | release. Only for a definition with an [SV graph](#add-an-sv-graph) |
 | `bundle` | `bundles/RELEASE/` | release |
 
 A later release in the same run directory reuses every unchanged source, and builds its own indexes. The earlier release stays valid.
@@ -42,6 +43,20 @@ Each entry of `sources` gets a name in the manifest. `fasta` is required and mus
 such reads. Production refuses reads from any other model.
 
 GRCh38-GIABv3 itself has not been fetched or indexed yet. Its checksum is the MD5 that GIAB publishes.
+
+### Add an SV graph
+
+The minigraph arm of the benchmark needs an SV graph in rGFA format. Add it as the source `minigraph_gfa`. It can stay compressed. To also
+make the index for the projection to GRCh38, add a section for it:
+
+```json
+"minigraph": {"contig_prefix": "GRCh38#0#"}
+```
+
+`contig_prefix` is what the graph puts before the names of the reference contigs. [gwflow-ont-minigraph](../../tools/gwflow-ont-minigraph)
+explains the check of the contigs and the files, which the manifest names `minigraph_xg`, `minigraph_segments`, and `minigraph_contigs`.
+`site.toml` then needs `[resources.minigraph]`, and a development build also the image `minigraph`. The tests run on made-up graphs only.
+No definition here has a human graph yet.
 
 ## Test a checkout
 

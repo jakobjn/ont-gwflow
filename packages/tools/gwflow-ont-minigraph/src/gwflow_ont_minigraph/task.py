@@ -12,6 +12,8 @@ from .resources import Resources
 
 # The longest node of the index. vg makes nodes of this length itself when it reads a GFA file for its own aligner.
 NODE_LENGTH = 1024
+# The retained files of `minigraph_index` by output name. The names are those of the fields of GraphIndex.
+INDEX_FILES = {"xg": "graph.xg", "segments": "graph.segments.tsv", "contigs": "graph.contigs.tsv"}
 # The commands that print the version of a tool.
 VERSIONS = {
     "minigraph": "minigraph --version",
@@ -84,8 +86,7 @@ def minigraph_index(
     _add_target(task, "index", _job("index.sh", _text("index.py"), parameters.contig_prefix, NODE_LENGTH, resources.cores,
                                     tools=["python", "vg"]),
                 inputs={"graph.gfa": gfa, "genome.fa.fai": fai}, resources=resources, image=image,
-                outputs={"xg": "graph.xg", "segments": "graph.segments.tsv", "contigs": "graph.contigs.tsv",
-                         "versions": "versions.json"})
+                outputs=INDEX_FILES | {"versions": "versions.json"})
     return task
 
 
