@@ -1,3 +1,7 @@
+[runs]
+R1 = "reads_1.bam"
+R2 = "reads_2.bam"
+
 [index]
 preset = "lr:hq"
 

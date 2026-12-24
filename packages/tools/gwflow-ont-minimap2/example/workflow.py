@@ -24,7 +24,7 @@ index = gwf.task(
 )
 gwf.task(
     minimap2_align(
-        reads=SampleReads("S1", {"R1": "reads_1.bam", "R2": "reads_2.bam"}),
+        reads=SampleReads("S1", profile["runs"]),
         index=ReferenceIndex(index.outputs["minimap2_index"], profile["index"]["preset"]),
         parameters=AlignParameters(**profile["align"]),
         resources=AlignResources(**profile["resources"]["align"]),

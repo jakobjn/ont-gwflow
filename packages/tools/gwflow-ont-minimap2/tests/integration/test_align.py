@@ -34,11 +34,15 @@ class Aligned(NamedTuple):
 
 @pytest.fixture
 def align(run_directory, runtime_image):
-    """Align the uBAM files of the runs R1 and R2, and return their header lines and records. `files` replaces example files."""
+    """Align one uBAM file for each run, and return the header lines and the records. `files` replaces example files."""
     image = runtime_image("gwflow-ont-minimap2")
 
-    def align(first, second, **files):
-        run = run_directory(EXAMPLE, files={"reads_1.bam": first, "reads_2.bam": second, **files}, env={"WORKFLOW_SIF": image})
+    def align(*runs, **files):
+        _, settings = (EXAMPLE / "profile.toml").read_text().split("\n\n", 1)
+        names = {f"R{number}": f"reads_{number}.bam" for number in range(1, len(runs) + 1)}
+        table = "\n".join(["[runs]", *(f'{run} = "{name}"' for run, name in names.items())])
+        files |= dict(zip(names.values(), runs)) | {"profile.toml": f"{table}\n\n{settings}"}
+        run = run_directory(EXAMPLE, files=files, env={"WORKFLOW_SIF": image})
         run.run()
         run.wait()
         samtools = ["apptainer", "--quiet", "exec", "--containall", "--bind", f"{run.results / 'align'}:/data", image,
@@ -80,7 +84,7 @@ def test_every_record_keeps_the_tags_of_its_read(align):
     split = GENOME["chr1"][250:600] + reverse_complement(GENOME["chr2"][100:400])
     unmapped, without_cpg = "ACGT" * 5, GENOME["chr1"][600:800].replace("CG", "CA")
     _, reads, file = delivered(1, forward, reverse, split, unmapped, without_cpg)
-    _, records = align(file, delivered(2, forward)[2])
+    _, records = align(file)
     flags = []
     for read in reads:
         own = [record for record in records if record.name == read["name"]]
@@ -97,7 +101,7 @@ def test_a_read_that_fits_in_two_places_has_one_record(align):
     """A second record would hold the methylation tags without the bases."""
     genome = (EXAMPLE / "genome.fa").read_text() + f">copy\n{GENOME['chr1']}\n"
     _, _, file = delivered(1, GENOME["chr1"][100:600])
-    _, records = align(file, delivered(2)[2], **{"genome.fa": genome})
+    _, records = align(file, **{"genome.fa": genome})
     assert len(records) == 1
 
 
