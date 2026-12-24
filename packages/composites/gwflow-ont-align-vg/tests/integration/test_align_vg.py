@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from gwflow import Task, Workflow, task_template
-from gwflow_ont_align_vg import RESOURCES, IndexedGraph, SamplingParameters, align_vg
+from gwflow_ont_align_vg import IndexedGraph, SamplingParameters, align_vg
 from gwflow_ont_samples import AlignedSample, SampleReads
 
 settings = json.loads(Path("settings.json").read_text())
@@ -28,8 +28,7 @@ image = str(Path("placeholder.sif").resolve())
 for sample in settings["samples"]:
     alignment = gwf.task(
         align_vg(reads=SampleReads(sample, {"R1": "reads.bam"}), graph=IndexedGraph("graph.gbz", "graph.hapl", "genome.fa.fai"),
-                 parameters=SamplingParameters(16),
-                 resources={child: RESOURCES.get(child, dict)(**options) for child, options in settings["resources"].items()},
+                 parameters=SamplingParameters(16), resources=settings["resources"],
                  images=dict.fromkeys(settings["images"], image)),
         alias="align", key=f"{sample}.A1")
     gwf.task(caller(AlignedSample(f"{sample}.A1", bam=alignment.outputs["bam"], bai=alignment.outputs["bai"])),
@@ -63,9 +62,9 @@ def test_each_sample_is_one_composite_whose_alignment_a_caller_takes(workflow):
 
 
 @pytest.mark.parametrize("settings, problem", [
-    ({"resources": SETTINGS["resources"] | {"merge": {}}}, "exactly count, sample, map, not count, sample, map, merge"),
-    ({"resources": {name: SETTINGS["resources"][name] for name in ("count", "map")}}, "exactly count, sample, map, not count, map"),
-    ({"images": ["count", "sort"]}, "no child named sort, only count, sample, map"),
+    ({"resources": SETTINGS["resources"] | {"merge": {}}}, "There are resources for merge, but the children are count, sample, and map"),
+    ({"resources": {name: SETTINGS["resources"][name] for name in ("count", "map")}}, "Provide resources for sample"),
+    ({"images": ["count", "sort"]}, "There are images for sort, but the children are count, sample, and map"),
 ], ids=["unknown resources", "missing resources", "unknown image"])
 def test_resources_and_images_must_name_the_children(workflow, settings, problem):
     result = workflow(**settings).gwflow("status", check=False)

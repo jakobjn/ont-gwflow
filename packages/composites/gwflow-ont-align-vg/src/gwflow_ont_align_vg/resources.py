@@ -1,12 +1,17 @@
 from gwflow_ont_vg_giraffe import CountResources, Resources
 
 # The children by alias, with the record that holds the resources of each.
-RESOURCES = {"count": CountResources, "sample": Resources, "map": Resources}
+CHILDREN = {"count": CountResources, "sample": Resources, "map": Resources}
 
 
-def check_children(resources, images):
-    """Every child needs resources. An image is optional, because a release names its own."""
-    if resources.keys() != RESOURCES.keys():
-        raise ValueError(f"Provide resources for exactly {', '.join(RESOURCES)}, not {', '.join(resources) or 'nothing'}")
-    if unknown := images.keys() - RESOURCES.keys():
-        raise ValueError(f"There is no child named {', '.join(sorted(unknown))}, only {', '.join(RESOURCES)}")
+def child_resources(resources):
+    """The resources of each child, from the plain options of a site profile."""
+    check_children(resources, "resources")
+    if missing := [child for child in CHILDREN if child not in resources]:
+        raise ValueError(f"Provide resources for {', '.join(missing)}")
+    return {child: CHILDREN[child](**options) for child, options in resources.items()}
+
+
+def check_children(options, what):
+    if unknown := sorted(options.keys() - CHILDREN.keys()):
+        raise ValueError(f"There are {what} for {', '.join(unknown)}, but the children are count, sample, and map")

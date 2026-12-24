@@ -15,7 +15,7 @@ alignment = gwf.task(
         reads=SampleReads("S1", {"R1": intake.outputs["reads"]}),
         graph=IndexedGraph(gbz, haplotype_index, fai),
         parameters=SamplingParameters(num_haplotypes=16),
-        resources={"count": CountResources(...), "sample": Resources(...), "map": Resources(...)},
+        resources=site["resources"],  # {"count": {"cores": 8, "memory": "40g", ...}, "sample": {...}, "map": {...}}
     ),
     alias="align", key="S1.A1",
 )
@@ -26,7 +26,8 @@ The reads and the outputs `bam`, `bai`, and `versions` are the same as those of 
 `versions` states the tools of `map`. `count_versions` and `sample_versions` state those of the other two.
 
 - `graph` holds files of the reference bundle. `vg_index` makes the haplotype index once for each graph.
-- `resources` needs exactly the three children. `RESOURCES` has the record of each, for a caller that reads them from a file.
+- `resources` holds `cores`, `memory`, and `walltime` for each of the three children, as a site profile gives them. `count` also needs
+  `kmc_memory`. A missing or unknown child is an error.
 - `images` optionally names a local image for a child. All three use the image of gwflow-ont-vg-giraffe.
 
 The k-mer counts and the sampled graph are not exposed, so `gwflow clean align__S1.A1 --delete` deletes them once the alignment is finished. If
