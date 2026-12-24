@@ -5,13 +5,14 @@ from gwflow_ont_reference_fetch import BundledFile, FetchParameters, SourceFile,
 from gwflow_ont_reference_fetch import Resources as FetchResources
 from gwflow_ont_vg_giraffe import Resources as VgResources
 
-from .minigraph import register_minigraph
+from .leave_one_out import PREFIXES, register_samples
+from .minigraph import GFA, register_minigraph
 from .vg import GBZ, register_vg
 
 STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "minigraph": GraphResources, "vg": VgResources,
           "manifest": FetchResources}
-# Each graph is optional, and has a function that indexes it.
-GRAPHS = {"minigraph": register_minigraph, "vg": register_vg}
+# The optional graphs: the source, and the function that indexes it
+GRAPHS = {"minigraph": (GFA, register_minigraph), "vg": (GBZ, register_vg)}
 
 
 def register_reference(gwf, definition, *, resources, images=None):
@@ -20,7 +21,11 @@ def register_reference(gwf, definition, *, resources, images=None):
     `resources` holds the cores, memory, and walltime of every stage. `images` names local images by package.
     A stage that the definition does not need may have settings, so that a site profile can serve several releases.
     """
-    indexed = {"minigraph": definition.minigraph is not None, "vg": GBZ in definition.sources}
+    # The prefixes of the graphs that each stage indexes. Without its section, an SV graph is only fetched.
+    indexed = {stage: [prefix for prefix in PREFIXES if prefix + source in definition.sources]
+               for stage, (source, _) in GRAPHS.items()}
+    if definition.minigraph is None:
+        indexed["minigraph"] = []
     needed = [stage for stage in STAGES if indexed.get(stage, True)]
     if not set(needed) <= resources.keys() <= STAGES.keys():
         raise ValueError(f"Provide resources for {', '.join(needed)}, not {', '.join(resources)}")
@@ -59,9 +64,11 @@ def register_reference(gwf, definition, *, resources, images=None):
                     {"tool": "samtools"})
         files[name] = BundledFile(index.outputs[name], f"../../indexes/{key}/{filename}",
                                   built_by=built_by | {"from": ["fasta"]}, versions=index.outputs["versions"])
-    for stage, register in GRAPHS.items():
-        if indexed[stage]:
-            files |= register(gwf, definition, files, resources=resources[stage], image=images.get(stage))
+    for stage, (_, register) in GRAPHS.items():
+        for prefix in indexed[stage]:
+            files |= register(gwf, definition, files, prefix=prefix, resources=resources[stage], image=images.get(stage))
+    if definition.leave_one_out:
+        files |= register_samples(gwf, definition, files, resources=resources["manifest"], image=images.get("fetch"))
 
     gwf.task(
         reference_manifest(

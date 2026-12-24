@@ -79,12 +79,15 @@ def vg_index(
     resources: Resources = Resources(16, "200g", "24:00:00"),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain the haplotype index of a graph, which `vg_haplotypes` needs. One index serves every sample."""
+    """Retain the haplotype index of a graph, which `vg_haplotypes` needs, and a list of the samples in the graph.
+
+    One index serves every sample that is aligned.
+    """
     _expect((graph, GraphReference), (resources, Resources))
     return _retain_from(
         Task(inputs=[graph.gbz, graph.fai]), "index", ["contigs.sh", "index.sh"], resources.cores, KMER_LENGTH, tools=["vg"],
         inputs={"graph.gbz": graph.gbz, "genome.fa.fai": graph.fai},
-        outputs={"haplotype_index": "graph.hapl", "versions": "versions.json"}, resources=resources, image=image,
+        outputs={"haplotype_index": "graph.hapl", "samples": "samples.tsv", "versions": "versions.json"}, resources=resources, image=image,
     )
 
 

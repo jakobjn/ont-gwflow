@@ -5,7 +5,7 @@ file with positions on GRCh38. [gwflow-ont-align-vg](../../composites/gwflow-ont
 
 | Task | Runs | Retains |
 | --- | --- | --- |
-| `vg_index` | Once for each graph | `haplotype_index` (`graph.hapl`), from which haplotypes are sampled |
+| `vg_index` | Once for each graph | `haplotype_index` (`graph.hapl`), from which haplotypes are sampled, and `samples` (`samples.tsv`), which lists each sample in the graph with its contigs |
 | `kmc_count` | For each sample | `kmers` (`kmers.kff`), the counts of the 29-mers in all runs |
 | `vg_haplotypes` | For each sample | `graph` (`sampled.gbz`), with GRCh38 and the haplotypes that fit the sample best |
 | `giraffe_surject` | For each sample | `bam` and `bai` (`alignment.bam`), sorted by position |

@@ -24,3 +24,6 @@ ont-reference = "gwflow_ont_reference.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+gwflow_ont_reference = ["*.json"]

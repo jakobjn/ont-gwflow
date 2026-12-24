@@ -20,6 +20,18 @@ class SourceFile:
 
 
 @dataclass(frozen=True)
+class SampledFile:
+    """A file that names its samples: an rGFA graph, a VCF, or a table with a sample and a contig in each line."""
+
+    file: object
+    format: str
+
+    def __post_init__(self):
+        if self.format not in ("gfa", "vcf", "table"):
+            raise ValueError("format must be gfa, vcf, or table")
+
+
+@dataclass(frozen=True)
 class BundledFile:
     """A file for the bundle manifest. Its fields are those of the published schema, except for `file` and `versions`.
 

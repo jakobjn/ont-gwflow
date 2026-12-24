@@ -7,7 +7,7 @@ from pathlib import Path
 from gwflow import Task, task_template
 from gwflow_ont_reference_bundle import ReferenceBundle
 
-from .inputs import BundledFile, SourceFile
+from .inputs import BundledFile, SampledFile, SourceFile
 from .parameters import FetchParameters
 from .resources import Resources
 
@@ -56,6 +56,35 @@ def reference_fetch(
                          memory=resources.memory, walltime=resources.walltime, image=_image(image))
     target << _command("fetch.py", parameters.filename, "decompress" if parameters.decompress else "keep")
     for name, path in zip(("file", "versions"), outputs):
+        task.retain(name, source=target.output(path), path=path)
+    return task
+
+
+@task_template
+def reference_samples(
+    *,
+    files: Mapping[str, SampledFile],
+    samples: Sequence[str],
+    excluded_contigs: Sequence[str],
+    resources: Resources = Resources(),
+    image: str | Path | None = None,
+) -> Task:
+    """Retain the list of the samples in every file. Fail if one is not in `samples`, or if a file holds an excluded contig.
+
+    An excluded contig is a part of an accepted genome that comes from another person, such as CHM13#chrY.
+    """
+    if not all(isinstance(file, SampledFile) for file in files.values()) or not isinstance(resources, Resources):
+        raise TypeError("Expected SampledFile and Resources")
+    if not files or not samples:
+        raise ValueError("Provide at least one file and one sample")
+    staged = {f"files/{name}": file.file for name, file in files.items()}
+    task = Task(inputs=staged.values())
+    outputs = ["samples.json", "versions.json"]
+    target = task.target("samples", inputs=task.inputs, stage_as=staged, outputs=outputs, cores=1,
+                         memory=resources.memory, walltime=resources.walltime, image=_image(image))
+    formats = {name: file.format for name, file in files.items()}
+    target << _command("samples.py", *map(json.dumps, (formats, list(samples), list(excluded_contigs))))
+    for name, path in zip(("samples", "versions"), outputs):
         task.retain(name, source=target.output(path), path=path)
     return task
 

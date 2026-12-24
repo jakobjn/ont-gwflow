@@ -1,0 +1,72 @@
+[
+  {
+    "source": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/ (names of the directories)",
+    "samples": {
+      "HG001": "a benchmark sample of GIAB",
+      "NA12878": "HG001, a benchmark sample of GIAB",
+      "HG002": "a benchmark sample of GIAB",
+      "NA24385": "HG002, a benchmark sample of GIAB",
+      "HG003": "a benchmark sample of GIAB, and the father of HG002",
+      "NA24149": "HG003, a benchmark sample of GIAB, and the father of HG002",
+      "HG004": "a benchmark sample of GIAB, and the mother of HG002",
+      "NA24143": "HG004, a benchmark sample of GIAB, and the mother of HG002",
+      "HG005": "a benchmark sample of GIAB",
+      "NA24631": "HG005, a benchmark sample of GIAB",
+      "HG006": "a benchmark sample of GIAB, and the father of HG005",
+      "NA24694": "HG006, a benchmark sample of GIAB, and the father of HG005",
+      "HG007": "a benchmark sample of GIAB, and the mother of HG005",
+      "NA24695": "HG007, a benchmark sample of GIAB, and the mother of HG005"
+    }
+  },
+  {
+    "source": "https://s3-us-west-2.amazonaws.com/human-pangenomics/pangenomes/freeze/release2/minigraph-cactus/v2.1/README",
+    "samples": {
+      "NA19240": "a benchmark sample that the benchmark graphs of HPRC leave out"
+    }
+  },
+  {
+    "source": "https://raw.githubusercontent.com/human-pangenomics/hprc_intermediate_assembly/main/data_tables/sample/hprc_release2_sample_metadata.csv",
+    "samples": {
+      "NA26107": "HG005, a benchmark sample of GIAB"
+    }
+  },
+  {
+    "source": "https://github.com/Platinum-Pedigree-Consortium/Platinum-Pedigree-Datasets (README, pedigree 1463)",
+    "samples": {
+      "NA12891": "the father of HG001",
+      "NA12892": "the mother of HG001",
+      "NA12877": "the father of the children of HG001",
+      "NA12889": "a grandparent of the children of HG001",
+      "NA12890": "a grandparent of the children of HG001",
+      "NA12879": "a child of HG001",
+      "NA12881": "a child of HG001",
+      "NA12882": "a child of HG001",
+      "NA12883": "a child of HG001",
+      "NA12884": "a child of HG001",
+      "NA12885": "a child of HG001",
+      "NA12886": "a child of HG001",
+      "NA12887": "a child of HG001",
+      "200081": "a grandchild of HG001",
+      "200082": "a grandchild of HG001",
+      "200084": "a grandchild of HG001",
+      "200085": "a grandchild of HG001",
+      "200086": "a grandchild of HG001",
+      "200087": "a grandchild of HG001",
+      "200101": "a grandchild of HG001",
+      "200102": "a grandchild of HG001",
+      "200103": "a grandchild of HG001",
+      "200104": "a grandchild of HG001",
+      "200105": "a grandchild of HG001",
+      "200106": "a grandchild of HG001"
+    }
+  },
+  {
+    "source": "https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/technical/working/20130606_sample_info/20130606_g1k.ped",
+    "samples": {
+      "NA19239": "the father of NA19240",
+      "NA19238": "the mother of NA19240",
+      "NA18913": "a child of NA19238, the mother of NA19240",
+      "NA18914": "a grandchild of NA19238, the mother of NA19240"
+    }
+  }
+]

@@ -12,9 +12,14 @@ GRAPH = {"checksum": "md5:" + "0123456789abcdef" * 2, "version": "1", "license":
 SV_GRAPH = {"minigraph_gfa": GRAPH | {"file": "tiny.sv.gfa.gz"}}
 VG_GRAPH = {"vg_graph": GRAPH | {"file": "tiny.gbz"}}
 SECTION = {"contig_prefix": "GRCh38#0#"}
+LOO = GRAPH | {"checksum": "md5:" + "76543210" * 4}
+LOO_GRAPHS = {"loo_minigraph_gfa": LOO | {"file": "eval.sv.gfa.gz"}, "loo_vg_graph": LOO | {"file": "eval.gbz"}}
+LEAVE_ONE_OUT = {"samples": ["GRCh38", "HG00097"]}
 WITHOUT_GRAPH = {"fetch__fasta", "minimap2__fasta", "bundle__tiny_1"}
 SV_TASKS = {"fetch__minigraph_gfa", "minigraph__minigraph_gfa"}
 VG_TASKS = {"fetch__vg_graph", "vg__vg_graph"}
+LOO_TASKS = {"fetch__loo_minigraph_gfa", "minigraph__loo_minigraph_gfa", "fetch__loo_vg_graph", "vg__loo_vg_graph",
+             "samples__leave_one_out"}
 
 
 @pytest.fixture
@@ -42,7 +47,10 @@ def planned(run):
     (SV_GRAPH, {"minigraph": SECTION}, ("minigraph",), SV_TASKS),
     (VG_GRAPH, {}, ("vg",), VG_TASKS),
     (SV_GRAPH | VG_GRAPH, {"minigraph": SECTION}, ("minigraph", "vg"), SV_TASKS | VG_TASKS),
-], ids=["none", "minigraph", "vg", "both"])
+    (SV_GRAPH | VG_GRAPH | LOO_GRAPHS, {"minigraph": SECTION, "leave_one_out": LEAVE_ONE_OUT}, ("minigraph", "vg"),
+     SV_TASKS | VG_TASKS | LOO_TASKS),
+    (LOO_GRAPHS, {"minigraph": SECTION, "leave_one_out": LEAVE_ONE_OUT}, ("minigraph", "vg"), LOO_TASKS),
+], ids=["none", "minigraph", "vg", "both", "leave-one-out", "only leave-one-out"])
 def test_each_graph_adds_its_file_and_its_index(example, graphs, changes, stages, added):
     """The settings for a graph that the definition lacks may stay in the site profile."""
     for settings in (stages, ("minigraph", "vg")):
@@ -65,11 +73,12 @@ def test_a_release_with_another_graph_keeps_the_genome_and_the_other_graph(examp
 
 
 @pytest.mark.parametrize("graphs, changes, message", [
-    ({}, {"minigraph": SECTION}, "minigraph: needs the source minigraph_gfa"),
+    ({}, {"minigraph": SECTION}, "minigraph: needs the source minigraph_gfa or loo_minigraph_gfa"),
     (SV_GRAPH, {"minigraph": {}}, "contig_prefix is missing"),
     (SV_GRAPH | {"minigraph_xg": SV_GRAPH["minigraph_gfa"]}, {"minigraph": SECTION},
      "sources.minigraph_xg: the pipeline builds this file itself"),
     ({"vg_haplotypes": VG_GRAPH["vg_graph"]}, {}, "sources.vg_haplotypes: the pipeline builds this file itself"),
+    ({"loo_vg_haplotypes": LOO | {"file": "a.hapl"}}, {}, "sources.loo_vg_haplotypes: the pipeline builds this file itself"),
     (SV_GRAPH, {"minigraph": SECTION, "stages": ("vg",)}, "Provide resources for fetch, minimap2, minigraph, manifest, not"),
     (VG_GRAPH, {"stages": ("minigraph",)}, "Provide resources for fetch, minimap2, vg, manifest, not"),
     ({}, {"stages": ("surject",)}, "Provide resources for fetch, minimap2, manifest, not"),
