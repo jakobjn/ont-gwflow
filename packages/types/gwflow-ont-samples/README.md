@@ -9,6 +9,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `manifest_problems(document)` | The same problems as a list, for a document that may break the schema |
 | `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
+| `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
 | `AlignedSample`, `Callset` | An alignment or a compressed VCF with its index. Each file is a path or a Retained output. |
 
 ## Run manifest
@@ -82,6 +83,15 @@ Raise its `schema_version` with every incompatible change.
 
 `schema.py` checks both schemas, because the frontend environment has no JSON Schema library. It supports only the keywords
 that these schemas use, and stops at any other. For the run manifest, it agreed with `jsonschema` on 974 variations of a manifest.
+
+## Files between Tasks
+
+```python
+SampleReads("S1", {"R1": intake.outputs["reads"]})
+AlignedSample("S1.A3", bam=alignment.outputs["bam"], bai=alignment.outputs["bai"])
+```
+
+An aligner writes one read group for each run, with the sample key in `SM`. The key of an `AlignedSample` also names the arm.
 
 ## Test a checkout
 

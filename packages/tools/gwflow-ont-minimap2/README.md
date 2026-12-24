@@ -1,6 +1,11 @@
 # gwflow-ont-minimap2
 
-`minimap2_index` prepares an uncompressed reference for minimap2 2.31 and samtools 1.25. It retains:
+Two Tasks around minimap2 2.31 and samtools 1.25. `minimap2_index` prepares a reference, and `minimap2_align` aligns the
+filtered reads of one sample to it.
+
+## Index a reference
+
+`minimap2_index` takes an uncompressed reference and retains:
 
 | Output | File |
 | --- | --- |
@@ -9,12 +14,40 @@
 | `versions` | `versions.json`, with the versions that both tools report |
 
 The preset fixes the k-mer and window sizes in the index. minimap2 ignores those of the preset it aligns with, so
-align with the preset that built the index. The default is `lr:hq`, for accurate nanopore reads. `map-ont` is the other choice.
+`minimap2_align` refuses an index that was built with another preset. The default is `lr:hq`, for accurate nanopore reads.
+`map-ont` is the other choice.
 
-The default resources are an estimate for a human genome. This has not been run yet. The tests run both real tools on
-a reference of 1,500 bases, and the reference pipeline runs them on 217 kb.
+## Align a sample
 
-The image also holds what alignment needs: `samtools fastq`, `minimap2`, and `samtools sort`.
+`minimap2_align` takes `SampleReads` of [gwflow-ont-samples](../../types/gwflow-ont-samples): the sample key, and one uBAM file for each
+run. It aligns and sorts every run in a job of its own, and then merges the runs, also when there is only one.
+
+| Output | File |
+| --- | --- |
+| `bam` | `alignment.bam`, sorted by position. It holds the reads that did not align too. |
+| `bai` | `alignment.bam.bai` |
+| `versions` | `versions.json` |
+
+`bam` and `bai` are the files of an `AlignedSample`, which the callers take.
+
+- **Read groups.** Each run has one, which is the first read group in its file with `SM` changed to the sample key. Oxford Nanopore writes
+  the sample ID as `LB`, and the barcode, if there is one, as `SM`, while the callers name a sample by `SM`.
+- **Tags.** Every record of a read carries all the tags of the delivered read, such as `qs`, `MM`, and `ML`. The
+  [specification](https://samtools.github.io/hts-specs/SAMtags.pdf) counts `MM` and `ML` in the direction of sequencing, so they
+  stay the same on the reverse strand. They are valid only beside all the bases of a read. Supplementary records are therefore soft-clipped (`-Y`).
+- **Secondary alignments** are left out, because minimap2 writes them without bases. This does not change the other records.
+- **Runs without reads** are accepted. They keep their read group. A sample without reads gives an alignment with only a header.
+- **Header.** It names the minimap2 command of every run. The `@PG` line of the basecaller is lost on the way through FASTQ, but the
+  read group still names its models.
+
+The read group is an argument of minimap2, so on a shared compute node, other users may see the sample ID (`LB`) in the list of processes.
+
+**Resources.** `AlignResources` applies to each run's job. Sorting takes at most 8 GB of the memory: 2 GB for each of up to 4 threads. The
+defaults of 16 cores, 40 GB, and 24 hours are estimates for a human genome. Oxford Nanopore's
+[wf-human-variation](https://github.com/epi2me-labs/wf-human-variation) gives a similar command 31 GB. Merging uses up to 4 cores and 1 GB.
+
+**Tested** with both real tools on synthetic reads: a few at a time on the example's reference of 1,500 bases. Neither Task has been run
+on a human genome, and the alignment has not been run on real reads.
 
 ## Install for a workflow
 
@@ -23,7 +56,8 @@ a digest-pinned public GHCR image. Set `GWFLOW_IMAGE_CACHE` to an absolute
 directory shared by the submission host and workers. A staged SIF passed
 as `image=` takes precedence. Development builds require that path.
 
-The [example](example/workflow.py) loads [profile.toml](example/profile.toml).
+The [example](example/workflow.py) indexes a small reference and aligns two runs, with the settings in
+[profile.toml](example/profile.toml). [make_reads.py](example/make_reads.py) writes the reads again.
 
 ## Test a checkout
 

@@ -27,13 +27,16 @@ def read_group(run, sample="LAB-1", model=MODEL, modified=MODIFIED, **fields):
     return "\t".join(["@RG", *(f"{name}:{value}" for name, value in fields.items() if value is not None)])
 
 
-def make_reads(seed, count, group, lengths=None):
-    """Reads with random bases, all belonging to the read group of a given header line."""
+def make_reads(seed, count, group, lengths=None, sequences=None):
+    """Reads with random or given bases, all belonging to the read group of a given header line."""
     source = random.Random(f"reads {seed}")
     reads = []
     for number in range(count):
-        length = lengths[number] if lengths else source.randint(20, 60)
-        bases = "".join(source.choices("ACGT", k=length))
+        if sequences:
+            bases = sequences[number]
+        else:
+            bases = "".join(source.choices("ACGT", k=lengths[number] if lengths else source.randint(20, 60)))
+        length = len(bases)
         sites = [index for index in range(length - 1) if bases[index:index + 2] == "CG"]
         cytosines = [index for index in range(length) if bases[index] == "C"]
         ranks = [cytosines.index(site) for site in sites]
