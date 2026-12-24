@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "release": "tiny_1",
+  "files": {
+    "fasta": {
+      "path": "../../files/fasta.c981ddd9/tiny.fa",
+      "source": {
+        "checksum": "sha256:c981ddd9b91017dc97299d83663a81dc5c3c50fd2d5440067dd921d43d0da43b",
+        "version": "GRCh38-GIABv3, chr20:100001-200000 and chrM",
+        "license": "CC0 (NIST data use policy)",
+        "note": "Cut from https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/references/GRCh38/GRCh38_GIABv3_no_alt_analysis_set_maskedGRC_decoys_MAP2K3_KMT2C_KCNJ18.fasta.gz with fixtures/reference/make_fasta.sh"
+      },
+      "size": 220193,
+      "sha256": "04262e0b3e37dc1fb1300ed5bd170367e8e9a6a30b9bc6df9a79c4a3f99b5625"
+    },
+    "minimap2_index": {
+      "path": "../../indexes/tiny_1/genome.mmi",
+      "built_by": {
+        "tool": "minimap2",
+        "parameters": {
+          "preset": "lr:hq"
+        },
+        "from": [
+          "fasta"
+        ],
+        "version": "2.31-r1302"
+      },
+      "size": 427099,
+      "sha256": "0e6dc6d16ea7cb7c3bceb1eb638065df7d61a7850701dff05a7e07dbe5d32b45"
+    },
+    "fai": {
+      "path": "../../indexes/tiny_1/genome.fa.fai",
+      "built_by": {
+        "tool": "samtools",
+        "from": [
+          "fasta"
+        ],
+        "version": "1.25"
+      },
+      "size": 45,
+      "sha256": "5edf92d01021cfe95404980110d75855e9f5d383558dc535118d533d4090e6f5"
+    },
+    "dict": {
+      "path": "../../indexes/tiny_1/genome.dict",
+      "built_by": {
+        "tool": "samtools",
+        "from": [
+          "fasta"
+        ],
+        "version": "1.25"
+      },
+      "size": 165,
+      "sha256": "33a16430c9308cc8660e0c486d6694d8772f2c0e0802b592aa44b99cdbd19161"
+    }
+  },
+  "basecall_models": [
+    {
+      "basecall": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
+      "modified": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2",
+      "caller_models": {
+        "deepvariant": "ONT_R104"
+      }
+    }
+  ]
+}

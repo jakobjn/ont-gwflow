@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "release": "tiny_1",
+  "sources": {
+    "fasta": {
+      "file": "tiny.fa.gz",
+      "decompress": true,
+      "checksum": "sha256:c981ddd9b91017dc97299d83663a81dc5c3c50fd2d5440067dd921d43d0da43b",
+      "version": "GRCh38-GIABv3, chr20:100001-200000 and chrM",
+      "license": "CC0 (NIST data use policy)",
+      "note": "Cut from https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/references/GRCh38/GRCh38_GIABv3_no_alt_analysis_set_maskedGRC_decoys_MAP2K3_KMT2C_KCNJ18.fasta.gz with fixtures/reference/make_fasta.sh"
+    }
+  },
+  "minimap2": {"preset": "lr:hq"},
+  "basecall_models": [
+    {
+      "basecall": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
+      "modified": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2",
+      "caller_models": {"deepvariant": "ONT_R104"}
+    }
+  ]
+}
