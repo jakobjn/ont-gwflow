@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Prepare this worktree's environment, then run a repository command. Try `./dev --help`.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+lock=$repo/conda-linux-64.lock
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/ont-gwflow
+
+# The Conda environment is shared by every worktree with the same lock. Nothing is ever installed into it.
+base=$cache/envs/$(sha256sum "$lock" | cut -c1-16)
+if [[ ! -e $base/.complete ]]; then
+    mkdir -p "$cache/envs"
+    exec 9>"$base.creating"
+    flock 9
+    if [[ ! -e $base/.complete ]]; then
+        echo "Creating the shared environment $base" >&2
+        packages=$(mktemp -d "$cache/packages.XXXXXX")
+        trap 'rm -rf -- "$packages"' EXIT
+        # Check the SHA-256 here, because older conda versions (24.3 for one) reject SHA-256 locks.
+        grep '^https:' "$lock" | while IFS='#' read -r url sha; do
+            echo "$sha  ${url##*/}" >> "$packages/SHA256SUMS"
+            printf 'url = "%s"\nremote-name\n' "$url" >> "$packages/downloads"
+        done
+        (cd "$packages" && curl -fsSL --retry 3 --parallel --config downloads && sha256sum --quiet --check SHA256SUMS)
+        rm -rf -- "$base"
+        "${CONDA_EXE:-conda}" create --yes --quiet --offline --prefix "$base" "$packages"/*.conda >&2
+        rm -rf -- "$packages"
+        touch "$base/.complete"
+    fi
+    exec 9>&-
+fi
+
+# Each worktree installs its own packages into a small overlay on top of the shared environment.
+if [[ $(cat "$repo/.env/base" 2>/dev/null) != "$base $repo" ]]; then
+    rm -rf -- "$repo/.env"
+    "$base/bin/python" -m venv --without-pip "$repo/.env"
+    # A path file, unlike --system-site-packages, keeps the user's own ~/.local packages out.
+    echo "$base/lib/python3.12/site-packages" > "$repo/.env/lib/python3.12/site-packages/shared.pth"
+    printf '#!%s\nimport sys\nfrom gwflow.cli import console_main\nsys.exit(console_main())\n' \
+        "$repo/.env/bin/python" > "$repo/.env/bin/gwflow"
+    chmod +x "$repo/.env/bin/gwflow"
+    echo "$base $repo" > "$repo/.env/base"
+fi
+unset PYTHONPATH
+exec "$repo/.env/bin/python" "$repo/scripts/dev.py" "$@"

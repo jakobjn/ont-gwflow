@@ -1,0 +1,92 @@
+"""Commands for working on this repository. Run them with `./dev`."""
+
+import argparse
+import subprocess
+import sys
+
+from image import runtime_image
+from install import gwflow_origin, install as install_packages, install_gwflow
+from lock import write_lock
+from new_package import new_package
+from workspace import LAYERS, ROOT, layout_problems, packages
+
+
+def package_directory(name):
+    for package in packages():
+        if package.name == name:
+            return package.path
+    raise argparse.ArgumentTypeError(f"no package {name}")
+
+
+def new(args):
+    print(new_package(args.layer, args.name).relative_to(ROOT))
+
+
+def layout(args):
+    problems = layout_problems()
+    print("\n".join(problems) or "The package layers, pins, and locks are in order.", flush=True)
+    return bool(problems)
+
+
+def install(args):
+    changed, removed = install_packages()
+    print(f"Installed {', '.join(changed) or 'nothing'}. Removed {', '.join(removed) or 'nothing'}. "
+          f"Using {gwflow_origin()}.", flush=True)
+
+
+def gwflow(args):
+    install_gwflow(args.source)
+    print(f"Using {gwflow_origin()}. Delete .env to return to the locked version.")
+
+
+def check(args):
+    if layout(args):
+        return 1
+    install(args)
+    return subprocess.run([sys.executable, "-m", "pytest", "--no-header", "-q", "-n", "4", "--dist", "worksteal",
+                           *args.pytest, *args.packages], cwd=ROOT).returncode
+
+
+def image(args):
+    print(runtime_image(args.package))
+
+
+def lock(args):
+    print(write_lock(args.directory))
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="./dev", description=__doc__)
+    commands = parser.add_subparsers(required=True, metavar="COMMAND")
+
+    def command(function, help):
+        subparser = commands.add_parser(function.__name__, help=help, description=help)
+        subparser.set_defaults(function=function)
+        return subparser
+
+    subparser = command(check, "Check the layout, install the packages, and run the tests.")
+    subparser.add_argument("packages", nargs="*", type=package_directory, metavar="PACKAGE",
+                           help="Test only these packages. The default is everything. Options after -- go to pytest.")
+    subparser = command(new, "Generate a package from the gwflow template.")
+    subparser.add_argument("layer", choices=LAYERS)
+    subparser.add_argument("name", help="For example gwflow-ont-minimap2")
+    command(layout, "Check only the package layers, version pins, and locks.")
+    command(install, "Install changed packages into this worktree's .env. `check` does this too.")
+    subparser = command(gwflow, "Install gwflow from a source checkout over the locked one, in this worktree only.")
+    subparser.add_argument("source", metavar="DIRECTORY")
+    subparser = command(image, "Build a package's Apptainer image, or find the earlier build, and print its path.")
+    subparser.add_argument("package", type=package_directory, metavar="PACKAGE")
+    subparser = command(lock, "Solve DIRECTORY/environment.yml and write the explicit lock beside it.")
+    subparser.add_argument("directory", nargs="?", default=ROOT, metavar="DIRECTORY")
+    arguments = sys.argv[1:]
+    end = arguments.index("--") if "--" in arguments else len(arguments)
+    args = parser.parse_args(arguments[:end])
+    args.pytest = arguments[end + 1:]
+    try:
+        return args.function(args)
+    except ValueError as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

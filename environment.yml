@@ -1,0 +1,15 @@
+# Frontend environment for every package. After editing, run `./dev lock` and commit both files.
+name: ont-gwflow
+channels:
+  - MOMA-AUH
+  - gwforg
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - gwflow=1.2.0
+  - gwf=3.0.0
+  - pip
+  - setuptools>=77
+  - pytest
+  - pytest-xdist
