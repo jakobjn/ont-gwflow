@@ -52,7 +52,7 @@ release, because a new version changes the pins of every dependent.
   overrides the site profile. Changing memory or walltime keeps Reuse. Changing cores starts a fresh attempt.
 - **CPU only.** No package accepts a GPU option.
 - **Image.** One Apptainer image for each tool package, from a base pinned by digest and environments pinned by lock.
-  `image-manifest.json` stays `{}` in the source. Only a release fills it in.
+  It must contain Bash, which gwflow needs to start a job. `image-manifest.json` stays `{}` in the source. Only a release fills it in.
 - **Tool version.** Each tool Task also retains the version that the tool reports inside its image.
   The generated sample does not, so add it.
 - **Composites.** They take `resources` keyed by child, where unknown and missing keys are errors, and an optional
@@ -103,8 +103,8 @@ Plan-only tests cover most behavior and take about a second. Execute only a sing
 something. End-to-end runs of a pipeline happen on the HPC.
 
 Run directories go in `/dev/shm`, which uses memory, so keep test files small. Set `ONT_GWFLOW_RUNS` to put them
-elsewhere. gwflow 1.2.0 fails on btrfs with "Attempt record access marker disappeared", and the harness explains
-that when it happens. The harness stops its workers even if the test session is killed, and the next session removes
+elsewhere. The released gwflow 1.2.0 must not be used on btrfs. It fails there with "Attempt record access marker
+disappeared", and the harness explains that when it happens. A [fixed copy](#environment) works. The harness stops its workers even if the test session is killed, and the next session removes
 the directory that was left.
 
 ## Environment
@@ -117,7 +117,7 @@ the directory that was left.
   the changed ones, so a file missing from the built package shows up in the tests.
 - To change the environment, edit `environment.yml`, run `./dev lock`, and commit both. If the lock conflicts in a merge,
   merge `environment.yml`, take either lock, and run `./dev lock` again.
-- To use a fixed gwflow from a source checkout, run `./dev gwflow DIRECTORY` once in the worktree. It is optional, and it
+- The lock holds the released gwflow, which the HPC uses. To use a fixed gwflow from a source checkout, run `./dev gwflow DIRECTORY` once in the worktree. It is optional, and it
   affects only that worktree. Repeat it after the source or the lock changes. Every check prints which gwflow it used.
   Delete `.env/` to return to the locked version.
 - Images are built once for each content of `images/runtime/` and shared in `~/.cache/ont-gwflow/images/`. You can delete them.

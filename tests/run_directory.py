@@ -20,8 +20,9 @@ ROOT_SETTING = "ONT_GWFLOW_RUNS"
 DEFAULT_ROOT = "/dev/shm"
 BTRFS_ERROR = "access marker disappeared"
 BTRFS_HELP = f"""
-gwflow 1.2.0 fails like this when the run directory is on btrfs, whose directory listings can miss a new entry.
-Set {ROOT_SETTING} to a directory on another filesystem, such as {DEFAULT_ROOT}.
+The released gwflow 1.2.0 fails like this when the run directory is on btrfs, whose directory listings can miss
+a new entry. Set {ROOT_SETTING} to a directory on another filesystem, such as {DEFAULT_ROOT}, or install a fixed
+gwflow with `./dev gwflow DIRECTORY`.
 """
 
 

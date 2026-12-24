@@ -21,7 +21,9 @@ class Clone:
             shutil.copytree(ROOT / name, path / name)
 
     def run(self, command, *args):
-        environment = {name: value for name, value in os.environ.items() if not name.startswith("PYTEST_")}
+        # The copy has the locked gwflow, so it needs the default location even if this session uses another one.
+        environment = {name: value for name, value in os.environ.items()
+                       if not name.startswith("PYTEST_") and name != "ONT_GWFLOW_RUNS"}
         return subprocess.run([self.path / command, *args], cwd="/", env=environment, text=True,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
