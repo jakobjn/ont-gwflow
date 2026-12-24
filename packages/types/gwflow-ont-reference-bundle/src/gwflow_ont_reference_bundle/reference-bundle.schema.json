@@ -44,8 +44,8 @@
             "required": ["version", "license", "checksum"],
             "additionalProperties": false,
             "properties": {
-              "version": {"type": "string"},
-              "license": {"type": "string"},
+              "version": {"description": "not empty", "type": "string", "pattern": "[^ ]"},
+              "license": {"description": "not empty. Say so if the publisher states none.", "type": "string", "pattern": "[^ ]"},
               "checksum": {
                 "description": "md5:, sha256:, git-blob:, or s3-etag-Nmib: followed by the checksum in lowercase hexadecimal digits",
                 "type": "string",

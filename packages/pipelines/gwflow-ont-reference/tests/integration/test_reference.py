@@ -103,6 +103,16 @@ def test_every_problem_of_a_definition_is_reported_at_once(example):
         assert problem in result.stderr
 
 
+@pytest.mark.parametrize("field", ["version", "license", "checksum"])
+def test_a_source_needs_its_version_license_and_checksum(example, field):
+    run = example()
+    fasta = run.definition["sources"]["fasta"]
+    for changed in (fasta | {field: ""}, {name: value for name, value in fasta.items() if name != field}):
+        run.write("reference.json", run.definition | {"sources": {"fasta": changed}})
+        status = run.gwflow("status", check=False)
+        assert status.returncode and "sources.fasta" in status.stderr and field in status.stderr
+
+
 def test_a_source_needs_a_url_or_an_explanation(example):
     run = example()
     del run.definition["sources"]["fasta"]["note"]
