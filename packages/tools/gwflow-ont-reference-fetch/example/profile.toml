@@ -1,0 +1,12 @@
+release = "example_1"
+
+[source]
+checksum = "sha256:5163e1bd8e1579a79014c800a0ce8ab2c6e5ab0fea5a8a3026ac80700766977d"
+version = "example"
+license = "MIT, made for this example"
+note = "Fourteen bases written by hand"
+
+[[basecall_models]]
+basecall = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
+modified = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2"
+caller_models = {deepvariant = "ONT_R104"}
