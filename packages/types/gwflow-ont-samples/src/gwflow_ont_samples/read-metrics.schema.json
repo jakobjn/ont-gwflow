@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:read-metrics:1",
+  "title": "Read metrics",
+  "description": "The number, length, and quality of the reads of one sequencing run, before and after the quality filter.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "min_read_quality", "before_filter", "after_filter"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string"},
+    "min_read_quality": {
+      "description": "The filter keeps reads whose mean Q-score is at least this value.",
+      "type": "number",
+      "minimum": 0
+    },
+    "before_filter": {"$ref": "#/$defs/reads"},
+    "after_filter": {"$ref": "#/$defs/reads"}
+  },
+  "$defs": {
+    "reads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reads", "bases", "read_n50", "median_read_quality", "by_length", "by_quality"],
+      "properties": {
+        "reads": {"type": "integer", "minimum": 0},
+        "bases": {"description": "The yield.", "type": "integer", "minimum": 0},
+        "read_n50": {
+          "description": "The greatest length for which the reads of at least that length hold half of the bases. 0 without reads.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "median_read_quality": {
+          "description": "The greatest mean Q-score that at least half of the reads reach, rounded down to 0.1. 0 without reads.",
+          "type": "number",
+          "minimum": 0
+        },
+        "by_length": {
+          "description": "The reads in steps of 100 bases, in ascending order. Empty steps are left out.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/step"}
+        },
+        "by_quality": {
+          "description": "The reads in steps of 0.1 of their mean Q-score, in ascending order. Empty steps are left out.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/step"}
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "reads", "bases"],
+      "properties": {
+        "from": {"description": "The lowest value of this step.", "type": "number", "minimum": 0},
+        "reads": {"type": "integer", "minimum": 1},
+        "bases": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

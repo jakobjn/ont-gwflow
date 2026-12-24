@@ -7,6 +7,8 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `RunManifest`, `Sample`, `Run`, `DeliveredFile`, `Records`, `Referral`, `Consent`, `Family` | The run manifest. `RunManifest.from_json(document)` raises `ManifestError` with every problem. |
 | `SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/run-manifest.schema.json) of the run manifest, version 1 |
 | `manifest_problems(document)` | The same problems as a list, for a document that may break the schema |
+| `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
+| `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `AlignedSample`, `Callset` | An alignment or a compressed VCF with its index. Each file is a path or a Retained output. |
 
 ## Run manifest
@@ -51,8 +53,35 @@ writes it again with absolute paths and the `records` of each run. The workflow 
 - `Run.identity` is the identity of the run's Logical input: run ID, both models, and the count, bases, and digest
   of its records. It is the same for uBAM and uCRAM.
 
-`schema.py` checks the schema, because the frontend environment has no JSON Schema library. It supports only the keywords
-that this schema uses, and stops at any other. It agreed with `jsonschema` on 974 variations of a manifest.
+## Read metrics
+
+[gwflow-ont-read-intake](../../tools/gwflow-ont-read-intake) retains this document for each run. The quality gate reads it.
+Raise its `schema_version` with every incompatible change.
+
+```json
+{
+  "schema_version": 1,
+  "run_id": "e4994c62-93f9-439a-bc8f-d20c95a137a5",
+  "min_read_quality": 9.0,
+  "before_filter": {
+    "reads": 5, "bases": 1500, "read_n50": 400, "median_read_quality": 9.0,
+    "by_length": [{"from": 100, "reads": 1, "bases": 100}, …],
+    "by_quality": [{"from": 5.0, "reads": 1, "bases": 100}, …]
+  },
+  "after_filter": {…}
+}
+```
+
+- `bases` is the yield. `read_n50` is exact. `median_read_quality` is the median of the reads' mean Q-scores, rounded down to 0.1.
+- Without reads, all numbers are 0 and both lists are empty.
+- `by_length` counts reads and bases in steps of 100 bases, and `by_quality` in steps of 0.1. Steps without reads are left out.
+- To describe a sample with several runs, add their steps. The N50 of a sample cannot be calculated from the N50 of each run. From
+  the added steps, it is exact to 100 bases, and the median quality is as exact as for one run.
+
+## Schema checks
+
+`schema.py` checks both schemas, because the frontend environment has no JSON Schema library. It supports only the keywords
+that these schemas use, and stops at any other. For the run manifest, it agreed with `jsonschema` on 974 variations of a manifest.
 
 ## Test a checkout
 

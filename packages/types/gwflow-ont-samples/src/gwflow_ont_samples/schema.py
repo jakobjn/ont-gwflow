@@ -1,4 +1,4 @@
-"""Check a JSON document against a JSON Schema, for the keywords that the run manifest uses.
+"""Check a JSON document against a JSON Schema, for the keywords that the schemas of this package use.
 
 The frontend environment has no JSON Schema library. An unknown keyword is an error, so that a schema
 cannot state a rule that is not checked.
@@ -7,7 +7,8 @@ cannot state a rule that is not checked.
 import json
 import re
 
-TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None), "integer": int}
+TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None), "integer": int,
+         "number": (int, float)}
 ANNOTATIONS = {"$schema", "$id", "$defs", "title", "description", "default"}
 
 
@@ -42,7 +43,7 @@ def schema_problems(value, schema, root=None, path=""):
                 report("must not be empty" if rule == 1 else f"must have at least {rule} characters")
             case "maxLength" if of("string") and len(value) > rule:
                 report(f"has {len(value)} characters, more than the {rule} allowed: {short(value)}")
-            case "minimum" if of("integer") and value < rule:
+            case "minimum" if of("number") and value < rule:
                 report(f"must be at least {rule}, not {value}")
             case "minItems" if of("array") and len(value) < rule:
                 report("must not be empty" if rule == 1 else f"must have at least {rule} entries")
