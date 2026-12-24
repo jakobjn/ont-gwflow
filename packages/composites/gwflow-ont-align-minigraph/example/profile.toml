@@ -1,0 +1,21 @@
+[index]
+contig_prefix = "GRCh38#0#"
+
+[arm]
+preset = "lr"
+projection = true
+
+[resources.index]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.arm.align]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.arm.project]
+cores = 2
+memory = "2g"
+walltime = "00:10:00"

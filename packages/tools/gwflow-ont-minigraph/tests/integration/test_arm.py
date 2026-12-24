@@ -278,6 +278,7 @@ OTHER_REFERENCE = f'{BEFORE}fai="other.fai"{AFTER}'
      "The reference has no contig chr2 of 5000 bases, but the graph does"),
     ("project__S1.A2", {"workflow.py": OTHER_ORDER}, "The GAF was made from other reads, or in another order"),
     ("project__S1.A2", {"reads_2.bam": delivered(1, CHR2[:2000])[2]}, "R2 has the same read group as another run"),
+    ("project__S1.A2", {"reads_2.bam": synthetic.ubam(delivered(2, CHR2[:2000])[1])}, "R2 has no read group"),
 ])
 def test_files_that_do_not_belong_together_are_refused(arm, task, files, message):
     with pytest.raises(AssertionError, match=re.escape(message)):
