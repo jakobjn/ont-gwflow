@@ -51,6 +51,10 @@ def haplotype(sample, number, contig, start=0, stop=None):
     return bases + GENOME[contig][start:stop]
 
 
+def fasta():
+    return "".join(f">{contig}\n{bases}\n" for contig, bases in GENOME.items())
+
+
 def fasta_index():
     """What `samtools faidx` writes for the genome with one line for each contig."""
     lines, offset = [], 0
@@ -85,3 +89,18 @@ def gfa():
             walks.append(f"W\t{sample}\t{number}\t{contig}\t0\t{total}\t" + "".join(f">{step}" for step in walk))
     return "\n".join(["H\tVN:Z:1.1\tRS:Z:GRCh38", *(f"S\t{name}\t{bases}" for name, bases in enumerate(segments, 1)),
                       *(f"L\t{first}\t+\t{second}\t+\t0M" for first, second in sorted(links)), *walks, ""])
+
+
+def vcf():
+    """The variants of the graph, as `vg deconstruct` states them on GRCh38: with the base before each variant, and phased."""
+    samples = sorted({sample for sample, _ in SAMPLES})
+    lines = ["##fileformat=VCFv4.2", *(f"##contig=<ID={contig},length={len(bases)}>" for contig, bases in GENOME.items()),
+             '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
+             "\t".join(["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", *samples])]
+    for contig, variants in VARIANTS.items():
+        for position, length, new, carriers in variants:
+            before = GENOME[contig][position - 1]
+            genotypes = ["|".join("1" if (sample, number) in carriers else "0" for number in (1, 2)) for sample in samples]
+            lines.append("\t".join([contig, str(position), ".", before + GENOME[contig][position:position + length], before + new,
+                                    ".", ".", ".", "GT", *genotypes]))
+    return "\n".join([*lines, ""])
