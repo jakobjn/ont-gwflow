@@ -84,5 +84,5 @@ Edit [environment.yml](images/runtime/envs/runtime/environment.yml), and write i
 ./dev lock packages/tools/gwflow-ont-longcalld/images/runtime/envs/runtime
 ```
 
-`AluY_L1_SVA_cons_noPA.fa` is `anno/AluY_L1_SVA_cons_noPA.fa` from the release of longcallD (MIT license, Copyright (c) 2024-     Dana-Farber Cancer Institute). Take it from the new release when you change the version, and change the version in its
-path in [Apptainer.def](images/runtime/Apptainer.def) and in the Task.
+`AluY_L1_SVA_cons_noPA.fa` is `anno/AluY_L1_SVA_cons_noPA.fa` from the release of longcallD (MIT license, copyright 2024 Dana-Farber Cancer Institute). Take it from the new release when you
+change the version, and change the version in its path in [Apptainer.def](images/runtime/Apptainer.def) and in the Task.
