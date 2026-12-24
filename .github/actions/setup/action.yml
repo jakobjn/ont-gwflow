@@ -1,0 +1,23 @@
+name: Set up ./dev
+description: Restore the shared Conda environment and install the pinned Apptainer.
+inputs:
+  apptainer:
+    description: Install Apptainer, which the tests need
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    # `./dev` creates the environment when it is missing.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.cache/ont-gwflow/envs
+        key: environment-${{ hashFiles('conda-linux-64.lock', 'dev') }}
+    - if: inputs.apptainer == 'true'
+      shell: bash
+      run: |
+        deb="$RUNNER_TEMP/apptainer.deb"
+        curl -fsSL --retry 3 -o "$deb" https://github.com/apptainer/apptainer/releases/download/v1.5.4/apptainer_1.5.4_amd64.deb
+        echo "281cf9bd68f16b6f7c34a3a94d77668bc327b9c09db0412ce7890162734a97f7  $deb" | sha256sum -c -
+        sudo apt-get update -qq
+        sudo apt-get install -y "$deb"
+        test "$(apptainer --version)" = 'apptainer version 1.5.4'

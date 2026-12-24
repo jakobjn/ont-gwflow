@@ -4,6 +4,8 @@ import ast
 import hashlib
 import json
 import re
+import shlex
+import shutil
 import tomllib
 from dataclasses import dataclass
 from functools import cached_property
@@ -73,6 +75,20 @@ def packages(root=ROOT):
     return [Package(path.parent) for path in sorted(root.glob("packages/*/*/pyproject.toml"))]
 
 
+def source_files(directory):
+    """The files below a directory, without the bytecode that Python leaves next to an imported script."""
+    return [path for path in directory.rglob("*") if path.is_file() and path.suffix != ".pyc"]
+
+
+def copy_files(root, paths, destination):
+    """Copy files to the same relative paths in another directory."""
+    for path in paths:
+        copy = destination / path.relative_to(root)
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(path, copy)
+    return destination
+
+
 def tree_digest(root, paths):
     """Identify files by relative path, executable bit, and content."""
     rows = [(path.relative_to(root).as_posix(), path.stat().st_mode & 0o100,
@@ -99,7 +115,24 @@ def layout_problems(root=ROOT):
                 # Never print the line. It can hold an access token.
                 report(lock, "expected a public https://conda.anaconda.org URL with a SHA-256. "
                              "Write locks with `./dev lock`", number)
+    for definition in sorted(root.glob("packages/*/*/images/runtime/Apptainer.def")):
+        check_definition(definition, report)
     return problems
+
+
+def check_definition(definition, report):
+    """An image fingerprint covers images/runtime, so refuse the inputs from elsewhere that could change unnoticed."""
+    section = []
+    for number, line in enumerate(definition.read_text().splitlines(), 1):
+        if base := re.match(r"\s*From:(.*)", line, re.I):
+            if not re.search(r"@sha256:[0-9a-f]{64}\s*$", base[1]):
+                report(definition, "pin the base image with its @sha256: digest", number)
+        elif line.startswith("%"):
+            section = line.split()
+        elif section == ["%files"] and (fields := shlex.split(line, comments=True)):
+            source = Path(fields[0])
+            if source.is_absolute() or ".." in source.parts:
+                report(definition, f"the image can only copy files from images/runtime, not {source}", number)
 
 
 def check_package(package, known, report):

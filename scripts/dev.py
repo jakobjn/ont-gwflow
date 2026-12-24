@@ -1,10 +1,12 @@
 """Commands for working on this repository. Run them with `./dev`."""
 
 import argparse
+import json
 import subprocess
 import sys
 
-from image import runtime_image
+from affected import affected as affected_packages
+from image import fingerprint, runtime_image
 from install import gwflow_origin, install as install_packages, install_gwflow
 from lock import write_lock
 from new_package import new_package
@@ -47,6 +49,11 @@ def check(args):
                            *args.pytest, *args.packages], cwd=ROOT).returncode
 
 
+def affected(args):
+    print(json.dumps([{"package": package.name, "image": fingerprint(package.path)}
+                      for package in affected_packages(args.base)]))
+
+
 def image(args):
     print(runtime_image(args.package))
 
@@ -74,6 +81,8 @@ def main():
     command(install, "Install changed packages into this worktree's .env. `check` does this too.")
     subparser = command(gwflow, "Install gwflow from a source checkout over the locked one, in this worktree only.")
     subparser.add_argument("source", metavar="DIRECTORY")
+    subparser = command(affected, "Print as JSON the packages changed since BASE and everything that depends on them.")
+    subparser.add_argument("base", nargs="?", metavar="BASE", help="A commit or branch. The default selects everything.")
     subparser = command(image, "Build a package's Apptainer image, or find the earlier build, and print its path.")
     subparser.add_argument("package", type=package_directory, metavar="PACKAGE")
     subparser = command(lock, "Solve DIRECTORY/environment.yml and write the explicit lock beside it.")

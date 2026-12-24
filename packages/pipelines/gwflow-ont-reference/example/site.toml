@@ -1,0 +1,22 @@
+# The settings of one cluster. `workflow` goes to gwflow's Workflow, which also accepts work_root, results_root,
+# preparation_defaults, and completion_defaults. These values are for the tiny example on local workers.
+[workflow.defaults]
+walltime = "00:10:00"
+
+[resources.fetch]
+memory = "500m"
+walltime = "00:10:00"
+
+[resources.minimap2]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.manifest]
+memory = "500m"
+walltime = "00:10:00"
+
+# Development builds have no published images. Name local ones by package.
+# [images]
+# fetch = "/shared/images/gwflow-ont-reference-fetch.sif"
+# minimap2 = "/shared/images/gwflow-ont-minimap2.sif"

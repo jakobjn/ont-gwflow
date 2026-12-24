@@ -8,7 +8,7 @@ import tempfile
 from importlib.metadata import version
 from pathlib import Path
 
-from workspace import ROOT, packages, tree_digest
+from workspace import ROOT, copy_files, packages, source_files, tree_digest
 
 ENVIRONMENT = ROOT / ".env"
 LOCAL_GWFLOW = ENVIRONMENT / "local-gwflow"
@@ -28,7 +28,8 @@ def install():
         if changed:
             with tempfile.TemporaryDirectory() as temporary:
                 # Building in the source tree would leave build/ behind, and files deleted later with it.
-                copies = [copy_build_files(package.path, Path(temporary, package.name)) for package in changed]
+                copies = [copy_files(package.path, build_files(package.path), Path(temporary, package.name))
+                          for package in changed]
                 pip("install", "--no-deps", "--no-build-isolation", "--no-index", "--force-reinstall", *copies)
         record.write_text(json.dumps(current, indent=2))
     return [package.name for package in changed], removed
@@ -55,13 +56,4 @@ def pip(command, *args):
 
 def build_files(package):
     """The files that end up in a built package. Tests and examples run from the source tree."""
-    files = [package / name for name in ("pyproject.toml", "README.md", "LICENSE")]
-    return files + [path for path in (package / "src").rglob("*") if path.is_file() and path.suffix != ".pyc"]
-
-
-def copy_build_files(package, destination):
-    for path in build_files(package):
-        copy = destination / path.relative_to(package)
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(path, copy)
-    return destination
+    return [package / name for name in ("pyproject.toml", "README.md", "LICENSE")] + source_files(package / "src")

@@ -1,44 +1,6 @@
 """The layer rules, checked from the command line on small example repositories."""
 
-import shutil
-import subprocess
-import sys
-from pathlib import Path
-
 import pytest
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-class Repository:
-    def __init__(self, path):
-        self.path = path
-        shutil.copytree(ROOT / "scripts", path / "scripts")
-
-    def add(self, layer, name, *, requires=(), recipe=None, source=""):
-        """Add a package. The recipe repeats the requirements unless the test says otherwise."""
-        package = self.path / "packages" / layer / name
-        module = package / "src" / name.replace("-", "_")
-        module.mkdir(parents=True)
-        (module / "__init__.py").write_text(source)
-        (package / "pyproject.toml").write_text(
-            f'[project]\nname = "{name}"\nversion = "0.1.0"\ndependencies = {["gwflow>=1.2.0,<2", *requires]}\n')
-        (package / "conda-recipe").mkdir()
-        (package / "conda-recipe/meta.yaml").write_text("requirements:\n  run:\n    - gwflow >=1.2.0,<2\n" + "".join(
-            f"    - {line}\n" for line in (requires if recipe is None else recipe)))
-        return package
-
-    def dev(self, *args):
-        return subprocess.run([sys.executable, self.path / "scripts/dev.py", *args], text=True, capture_output=True)
-
-
-@pytest.fixture
-def repository(tmp_path):
-    repository = Repository(tmp_path)
-    repository.add("types", "gwflow-ont-records")
-    repository.add("tools", "gwflow-ont-mapper", requires=["gwflow-ont-records==0.1.0"],
-                   source="from gwflow_ont_records import Sample\n")
-    return repository
 
 
 def test_downward_imports_with_exact_pins_pass(repository):
@@ -111,6 +73,41 @@ def test_a_lock_with_a_channel_token_is_refused(repository):
     assert result.returncode == 1
     assert "conda-linux-64.lock:2: expected a public https://conda.anaconda.org URL with a SHA-256" in result.stdout
     assert "secret" not in result.stdout
+
+
+DEFINITION = f"""\
+Bootstrap: docker
+From: example/compiler@sha256:{"a" * 64}
+Stage: compiler
+
+Bootstrap: docker
+From: example/base:1.0@sha256:{"a" * 64}
+
+%files from compiler
+    /usr/bin/tool /usr/bin/tool
+%files
+    # Comments and an apostrophe don't matter.
+    envs /opt/envs
+%post
+    cp /etc/hosts /tmp
+"""
+
+
+@pytest.mark.parametrize("old, new, message", [
+    (f"base:1.0@sha256:{'a' * 64}", "base:1.0", "6: pin the base image with its @sha256: digest"),
+    ("    envs", "    /opt/reference.fa", "12: the image can only copy files from images/runtime, not /opt/reference.fa"),
+    ("    envs", "    ../../src", "12: the image can only copy files from images/runtime, not ../../src"),
+])
+def test_an_image_input_that_its_fingerprint_would_miss_is_refused(repository, old, new, message):
+    definition = repository.path / "packages/tools/gwflow-ont-mapper/images/runtime/Apptainer.def"
+    definition.parent.mkdir(parents=True)
+    definition.write_text(DEFINITION)
+    result = repository.dev("layout")
+    assert result.returncode == 0, result.stdout
+    definition.write_text(DEFINITION.replace(old, new))
+    result = repository.dev("layout")
+    assert result.returncode == 1
+    assert f"gwflow-ont-mapper/images/runtime/Apptainer.def:{message}" in result.stdout
 
 
 def test_every_problem_is_reported_and_stops_the_check(repository):
