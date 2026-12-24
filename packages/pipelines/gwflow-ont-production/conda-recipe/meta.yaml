@@ -22,6 +22,7 @@ requirements:
     - python >=3.12,<3.13
     - gwflow >=1.2.0,<2
     - gwflow-ont-gated-alignment ==0.1.0 py_0
+    - gwflow-ont-longcalld ==0.1.0 py_0
     - gwflow-ont-minimap2 ==0.1.0 py_0
     - gwflow-ont-quality-gate ==0.1.0 py_0
     - gwflow-ont-read-intake ==0.1.0 py_0

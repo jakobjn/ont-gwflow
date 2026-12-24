@@ -1,7 +1,7 @@
 # gwflow-ont-production
 
-The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, and stops
-a sample whose alignment cannot be used.
+The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
+a sample whose alignment cannot be used, and calls the variants of the others.
 
 ## Check a delivery
 
@@ -49,6 +49,7 @@ right size. The intake Task compares the reads with the digest again.
 | --- | --- | --- | --- |
 | `intake` | `S1.R1` | `S1/intake/R1/` | The [filtered reads](../../tools/gwflow-ont-read-intake/README.md#what-the-task-does) of one run, and their metrics |
 | `align` | `S1.A3` | `S1/A3/` | One alignment of all runs of the sample, and the [gate](../../composites/gwflow-ont-gated-alignment) that judges it. It has a Task and a folder for the alignment, for each check, for the `verdict`, and for the `gate`. |
+| `longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets. It runs only after the gate. |
 
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
 has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
@@ -96,10 +97,10 @@ read-quality cut-off. It is part of the package, so it changes only with a relea
 
 - Each stage has one table, whose names are those of the parameter record in the tool package. `science_parameters("intake")` returns it.
 - A value in the `provisional` table of its stage has not been validated by the benchmark. Move it up when it has. The verdict of a sample marks the checks that use
-  such a value. So far, all limits of the gate are provisional. Their sources are in comments.
+  such a value. So far, all limits of the gate and all values of longcallD are provisional. Their sources are in comments.
 - Raise `version` with every change of a value. No Task depends on the version, so only the Tasks that use a changed value run again.
 
 ## Test a checkout
 
 Run `./dev check gwflow-ont-production` from the repository root. The tests use synthetic reads. Most of them only plan Tasks. One runs the
-pipeline from `validate` to the gate with the real tools and this science profile, on two invented samples. See the repository's [contributor instructions](../../../AGENTS.md).
+pipeline from `validate` to the callers with the real tools and this science profile, on two invented samples. See the repository's [contributor instructions](../../../AGENTS.md).

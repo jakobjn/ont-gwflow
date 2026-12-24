@@ -3,18 +3,22 @@
 from dataclasses import fields
 
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
+from gwflow_ont_longcalld import CallParameters as LongcalldParameters
+from gwflow_ont_longcalld import Reference as LongcalldReference
+from gwflow_ont_longcalld import Resources as LongcalldResources
+from gwflow_ont_longcalld import longcalld_call
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
 from gwflow_ont_quality_gate import StatedValues
 from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
-from gwflow_ont_samples import ManifestError, SampleReads
+from gwflow_ont_samples import AlignedSample, ManifestError, SampleReads
 
 from .manifest import accepted_models
 from .science import provisional_parameters, science_parameters
 from .validate import describe
 
-STAGES = "intake", "align"
+STAGES = "intake", "align", "longcalld"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -44,6 +48,10 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
     references = GateReferences(**{field.name: bundle.path(field.name) for field in fields(GateReferences)
                                    if field.name in bundle.files or field.name in ("fasta", "fai")})
 
+    longcalld_reference = LongcalldReference(bundle.path("fasta"), bundle.path("fai"))
+    longcalld_parameters = LongcalldParameters(**science_parameters("longcalld"))
+    longcalld_resources = LongcalldResources(**resources["longcalld"])
+
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
         for run in sample.runs:
@@ -54,7 +62,7 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
             reads[run.key] = intake.outputs["reads"]
             read_metrics[run.key] = intake.outputs["metrics"]
         # Every later Task takes the outputs of this one, so none runs for a sample that is stopped here.
-        workflow.task(
+        gated = workflow.task(
             gated_alignment(
                 reads=SampleReads(sample.key, reads), read_metrics=RunMetrics(read_metrics), index=index, references=references,
                 genotype=sample.genotype,
@@ -62,4 +70,10 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
                 alignment=alignment, parameters=limits, resources=resources["align"], images=images.get("align"),
             ),
             alias="align", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
+        )
+        aligned = AlignedSample(f"{sample.key}.{ARM}", gated.outputs["bam"], gated.outputs["bai"])
+        workflow.task(
+            longcalld_call(alignment=aligned, reference=longcalld_reference, parameters=longcalld_parameters,
+                           resources=longcalld_resources, image=images.get("longcalld")),
+            alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
         )

@@ -1,5 +1,6 @@
-"""Run the pipeline with the real tools and the real science profile, on invented samples: from `validate` to the gate."""
+"""Run the pipeline with the real tools and the real science profile, on invented samples: from `validate` to the callers."""
 
+import gzip
 import hashlib
 import json
 import re
@@ -15,6 +16,7 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 FIXTURE = json.loads((Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json").read_text())
 IMAGES = {"align": "minimap2", "read_qc": "read-qc", "identity": "somalier", "contamination": "verifybamid2", "depth": "mosdepth",
           "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate"}
+STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 PEOPLE = {"S1": Person(GENOME, "a", MALE), "S2": Person(GENOME, "b", MALE)}
 
@@ -62,8 +64,9 @@ def run(run_directory, runtime_image, tmp_path):
     site = (EXAMPLE / "site.toml").read_text()
     for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^cores = .*$", "cores = 1"), (r"^memory = .*$", 'memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
-    site += f'\n[images]\nintake = "{runtime_image("gwflow-ont-read-intake")}"\n[images.align]\n' + "".join(
-        f'{child} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for child, name in IMAGES.items())
+    by_stage, by_child = ("".join(f'{stage} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for stage, name in names.items())
+                          for names in (STAGE_IMAGES, IMAGES))
+    site += f"\n[images]\n{by_stage}[images.align]\n{by_child}"
     path, containers = recording(tmp_path)
     run = run_directory(EXAMPLE, env={"PATH": path}, cores=3, memory="3g",
                         files=files | {"site.toml": site, "delivery.json": {"schema_version": 1, "samples": samples}})
@@ -84,6 +87,10 @@ def test_a_genotype_that_changes_after_validation_fails_its_sample_as_a_technica
     run.wait("align__S2.A3", timeout=300)
     verdict = json.loads((run.results / "S2/A3/verdict/verdict.json").read_text())
     assert verdict["outcome"] == "pass", verdict
+    run.wait("longcalld__S2.A3", timeout=300)
+    calls = gzip.decompress((run.results / "S2/A3/longcalld/small.vcf.gz").read_bytes()).decode().splitlines()
+    assert "\tFORMAT\tS2" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
+    assert not (run.results / "S1/A3/longcalld").exists()
     assert_the_names_of_the_laboratory_stay_private(run, str(failure.value))
 
 
