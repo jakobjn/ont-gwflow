@@ -23,4 +23,5 @@ states CC0, with the NIST data use policy. It asks for acknowledgment of NIST.
    and then its checksum in the example's `reference.json` changes too.
 2. Run `./dev install`, then `.env/bin/python packages/pipelines/gwflow-ont-reference/tests/integration/run_local.py --workdir DIRECTORY`
    with a new directory. It stops at the comparison with the old bundle.
-3. Copy `DIRECTORY/results/` over this directory, and remove what is no longer in it.
+3. Copy `DIRECTORY/results/` over this directory, and remove what is no longer in it. The index is in `indexes/fasta.DIGEST/`. Rename
+   that directory to `indexes/tiny_1/`, and change the three paths in `bundle.json` too. The other tests use this name.

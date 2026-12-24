@@ -1,0 +1,10 @@
+# Tiny resources for the synthetic example. The defaults of the package are guesses for a human genome.
+[count]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[database]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"

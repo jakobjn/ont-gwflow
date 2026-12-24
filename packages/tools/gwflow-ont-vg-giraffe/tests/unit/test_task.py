@@ -40,7 +40,7 @@ class VgTests(unittest.TestCase):
     def test_staged_inputs_and_results(self):
         reads = {"R1.bam": "/reads/R1/reads.bam", "R2.bam": "/reads/R2/reads.bam"}
         expected = {
-            vg_index: ({"graph.gbz": GRAPH.gbz, "genome.fa.fai": GRAPH.fai}, {"haplotype_index", "versions"}),
+            vg_index: ({"graph.gbz": GRAPH.gbz, "genome.fa.fai": GRAPH.fai}, {"haplotype_index", "samples", "versions"}),
             kmc_count: (reads, {"kmers", "versions"}),
             vg_haplotypes: ({"graph.gbz": SAMPLING.gbz, "graph.hapl": SAMPLING.haplotype_index, "kmers.kff": SAMPLING.kmers},
                             {"graph", "versions"}),

@@ -25,12 +25,12 @@ def fingerprint(package):
 
 
 def runtime_image(package):
-    """Return the image of a package directory. All worktrees share the builds. Old ones are safe to delete."""
+    """Return the image of a package directory. Packages with equal inputs share one build, which is safe to delete."""
     package = Path(package)
     key = fingerprint(package)
     if key is None:
         raise ValueError(f"{package.name} has no images/runtime directory")
-    image = CACHE / f"{package.name}-{key[:16]}.sif"
+    image = CACHE / f"{key}.sif"
     CACHE.mkdir(parents=True, exist_ok=True)
     with image.with_suffix(".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

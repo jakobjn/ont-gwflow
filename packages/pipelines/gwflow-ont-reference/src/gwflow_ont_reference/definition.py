@@ -1,12 +1,14 @@
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path, PurePath
 
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
-from . import minigraph, vg
+from . import leave_one_out, locityper, minigraph, vg
 
 BUNDLE = BUNDLE_SCHEMA["properties"]
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
@@ -38,6 +40,7 @@ SCHEMA = {
                                       "description": f"one of {', '.join(PRESETS)}"}},
         },
         "minigraph": minigraph.SECTION,
+        "leave_one_out": leave_one_out.SECTION,
         "basecall_models": BUNDLE["basecall_models"],
     },
 }
@@ -59,6 +62,8 @@ class Source:
     def problem(self):
         if not self.record.keys() & {"url", "note"}:
             return "needs a url, or a note that says where the file comes from"
+        if "clinical_use" in self.record and "note" not in self.record:
+            return "clinical_use needs a note that says why"
         if self.decompress and PurePath(self.file).suffix not in (".gz", ".bgz"):
             return f"cannot decompress {self.file}, because it does not end in .gz or .bgz"
         return None
@@ -74,10 +79,20 @@ class Definition:
     minimap2: Mapping[str, str]
     basecall_models: Sequence[Mapping]
     minigraph: Mapping[str, str] | None = None
+    leave_one_out: Mapping[str, Sequence[str]] | None = None
 
     def download_path(self, source):
         """Where a file goes that is downloaded before the run."""
         return self.path.parent / "downloads" / source.file
+
+    def build_key(self, package, parameters, *names, label=None):
+        """Name what a package builds from sources: the first source, or a label, and a digest of everything that decides the result.
+
+        Releases therefore share a build that would be the same, and otherwise do not replace the files of each other.
+        """
+        checksums = [self.sources[name].record["checksum"] for name in names]
+        recipe = json.dumps([package, version(package), parameters, checksums], sort_keys=True)
+        return f"{label or names[0]}.{hashlib.sha256(recipe.encode()).hexdigest()[:8]}"
 
 
 def load_definition(path):
@@ -93,13 +108,19 @@ def load_definition(path):
                             {key: value for key, value in entry.items() if key not in ("file", "decompress")})
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
-    problems += [f"sources.{name}: the pipeline builds this file itself"
-                 for name in sorted(sources.keys() & (INDEX_FILES.keys() | minigraph.BUILT.keys() | vg.BUILT))]
-    if "minigraph" in document and minigraph.GFA not in sources:
-        problems.append(f"minigraph: needs the source {minigraph.GFA}")
+    built = {*INDEX_FILES, locityper.KMERS}
+    for prefix in leave_one_out.PREFIXES:
+        built |= {prefix + name for name in (*minigraph.BUILT, *vg.BUILT, *locityper.BUILT)}
+    problems += [f"sources.{name}: the pipeline builds this file itself" for name in sorted(sources.keys() & built)]
+    for part, present, source in (("minigraph", "minigraph" in document, minigraph.GFA),
+                                  (f"sources.{locityper.LOCI}", locityper.LOCI in sources, locityper.VCF)):
+        needed = [prefix + source for prefix in leave_one_out.PREFIXES]
+        if present and not sources.keys() & set(needed):
+            problems.append(f"{part}: needs the source {' or '.join(needed)}")
+    problems += leave_one_out.problems(sources, document.get("leave_one_out"))
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):
         problems.append("sources.fasta: needs decompress, because the callers read an uncompressed reference")
     if problems:
         raise BundleError(path, problems)
     return Definition(path, document["release"], sources, document["minimap2"], document["basecall_models"],
-                      document.get("minigraph"))
+                      document.get("minigraph"), document.get("leave_one_out"))

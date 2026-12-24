@@ -19,12 +19,13 @@ class BundleError(ValueError):
 
 @dataclass(frozen=True)
 class BundleFile:
-    """A file of the bundle. `parameters` are those that it was built with, if the reference pipeline built it."""
+    """A file of the bundle. A published file has a `source`, and a file that the reference pipeline built has its `parameters`."""
 
     path: Path
     size: int
     sha256: str
     parameters: Mapping[str, object] = field(default_factory=dict)
+    source: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,8 @@ class ReferenceBundle:
             for name, entry in document["files"].items():
                 path = Path(os.path.normpath(Path(directory, entry["path"])))
                 built_by = entry.get("built_by", {})
-                files[name] = BundleFile(path, entry["size"], entry["sha256"], built_by.get("parameters", {}))
+                files[name] = BundleFile(path, entry["size"], entry["sha256"], built_by.get("parameters", {}),
+                                         entry.get("source", {}))
                 found += [f"document.files.{name}: is built from {origin}, which is not in the bundle"
                           for origin in built_by.get("from", ()) if origin not in document["files"]]
         if found:

@@ -54,6 +54,8 @@ def exercise(work):
         gwflow("wait", "--interval", "1", "--timeout", "600")
         assert reads(work / "results/map/alignment.bam") == reads(work / "reads_1.bam") + reads(work / "reads_2.bam") > 0
         assert (work / "results/map/alignment.bam.bai").read_bytes().startswith(b"BAI\1")
+        samples = (work / "results/index/samples.tsv").read_text().splitlines()
+        assert sorted(samples) == sorted(f"{sample}\t{contig}" for sample in ("GRCh38", "A", "B", "C") for contig in ("chr1", "chr2")), samples
         versions = {"vg": "1.79.0", "kmc": "3.2.4", "samtools": "1.25"}
         for name, tools in {"index": ["vg"], "count": ["kmc", "samtools"], "sample": ["vg"], "map": ["samtools", "vg"]}.items():
             assert json.loads((work / "results" / name / "versions.json").read_text()) == {tool: versions[tool] for tool in tools}

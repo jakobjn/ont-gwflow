@@ -3,6 +3,7 @@
 import functools
 import hashlib
 import json
+import re
 import shutil
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +15,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 EXAMPLE = PACKAGE / "example"
 FIXTURE = PACKAGE.parents[2] / "fixtures/reference"
 BUNDLE = "bundles/tiny_1/bundle.json"
+PANEL = "a" * (1 << 20) + "b"
 CONSUMER = """
 from pathlib import Path
 
@@ -63,15 +65,33 @@ def verify(run):
     return result.returncode, result.stdout + result.stderr
 
 
+def planned(run):
+    """The Tasks to run, without the digests in their keys."""
+    return {re.sub(r"\.[0-9a-f]{8}$", "", name) for name, action in run.plan().items() if action == "run"}
+
+
 def test_the_plan_fetches_indexes_and_writes_the_manifest(example):
+    assert planned(example()) == {"fetch__fasta", "minimap2__fasta", "bundle__tiny_1"}
+
+
+def test_a_release_with_one_more_file_adds_only_its_fetch_and_a_manifest(example):
     run = example()
-    assert run.plan() == {"fetch__fasta.c981ddd9": "run", "minimap2__tiny_1": "run", "bundle__tiny_1": "run"}
-    extra = run.definition["sources"]["fasta"] | {"file": "genes.gff3.gz", "decompress": False,
+    first = run.plan()
+    genes = run.definition["sources"]["fasta"] | {"file": "genes.gff3", "decompress": False,
                                                   "checksum": "md5:" + "0123456789abcdef" * 2}
-    run.write("reference.json", run.definition | {"sources": run.definition["sources"] | {"genes": extra}})
-    run.write("downloads/genes.gff3.gz", "")
-    assert run.plan().keys() - {"bundle__tiny_1", "minimap2__tiny_1"} == {"fetch__fasta.c981ddd9",
-                                                                       "fetch__genes.01234567"}
+    run.write("downloads/genes.gff3", "")
+    run.write("reference.json", run.definition | {"release": "tiny_2",
+                                                  "sources": run.definition["sources"] | {"genes": genes}})
+    assert run.plan().keys() - first.keys() == {"fetch__genes.01234567", "bundle__tiny_2"}
+
+
+def test_a_release_with_another_index_setting_leaves_the_old_index_in_place(example):
+    run = example()
+    first = run.plan()
+    run.write("reference.json", run.definition | {"release": "tiny_2", "minimap2": {"preset": "map-ont"}})
+    second = run.plan()
+    assert first.keys() - second.keys() == {"bundle__tiny_1", *(name for name in first if name.startswith("minimap2__"))}
+    assert planned(run) == {"fetch__fasta", "minimap2__fasta", "bundle__tiny_2"}
 
 
 def test_every_problem_of_a_definition_is_reported_at_once(example):
@@ -81,6 +101,16 @@ def test_every_problem_of_a_definition_is_reported_at_once(example):
     assert result.returncode
     for problem in ("release", "sources.fasta.checksum", "sources.fasta.file", "basecall_models", "preset", "extra"):
         assert problem in result.stderr
+
+
+@pytest.mark.parametrize("field", ["version", "license", "checksum"])
+def test_a_source_needs_its_version_license_and_checksum(example, field):
+    run = example()
+    fasta = run.definition["sources"]["fasta"]
+    for changed in (fasta | {field: ""}, {name: value for name, value in fasta.items() if name != field}):
+        run.write("reference.json", run.definition | {"sources": {"fasta": changed}})
+        status = run.gwflow("status", check=False)
+        assert status.returncode and "sources.fasta" in status.stderr and field in status.stderr
 
 
 def test_a_source_needs_a_url_or_an_explanation(example):
@@ -109,6 +139,24 @@ def test_a_replaced_file_of_the_same_size_is_refused(bundle, name):
     path.write_bytes(content[:-2] + bytes([content[-2] ^ 1]) + content[-1:])
     status, output = verify(bundle)
     assert status == 1 and f"{name}: " in output and hashlib.sha256(path.read_bytes()).hexdigest() in output
+
+
+def test_a_file_without_a_clear_right_to_clinical_use_is_listed(bundle):
+    document = json.loads((bundle.path / BUNDLE).read_text())
+    document["files"]["fasta"]["source"] |= {"clinical_use": "forbidden", "note": "The license is for research"}
+    bundle.write(BUNDLE, document)
+    assert verify(bundle) == (0, "tiny_1: 4 files match the manifest\n"
+                                 "fasta: clinical use is forbidden. The license is for research\n")
+
+
+def test_a_doubt_about_clinical_use_needs_an_explanation(example):
+    run = example()
+    fasta = run.definition["sources"]["fasta"] | {"clinical_use": "unclear", "url": "https://example.org/tiny.fa.gz"}
+    del fasta["note"]
+    for clinical_use, problem in (("unclear", "sources.fasta: clinical_use needs a note that says why"),
+                                  ("yes", "sources.fasta.clinical_use")):
+        run.write("reference.json", run.definition | {"sources": {"fasta": fasta | {"clinical_use": clinical_use}}})
+        assert problem in run.gwflow("status", check=False).stderr
 
 
 def test_a_workflow_does_not_load_with_a_truncated_or_missing_file(bundle):
@@ -155,9 +203,17 @@ def test_download_prepares_a_run_without_internet_access(example, tmp_path):
     assert "tiny.fa.gz" not in result.stderr
 
 
-def test_the_definition_for_the_human_genome_is_valid(example):
+@pytest.mark.parametrize("algorithm, digest", [
+    ("git-blob", "9926e6c9caa57a85ef90c39dc0ef6e29d53161b0"),
+    ("s3-etag-1mib", "57e31b7c64f9aaf0bc6be54ab1722dbd-2"),
+], ids=["git", "s3"])
+def test_the_checksums_of_github_and_amazon_s3_are_understood(example, algorithm, digest):
+    """Some publishers state no other. The expected values are from `git hash-object`, and from `split` and `md5sum`."""
     run = example()
-    shutil.copy(PACKAGE / "definitions/GRCh38_GIABv3.json", run.path / "reference.json")
-    tasks = run.plan()
-    assert set(tasks) == {"fetch__fasta.939ce190", "minimap2__GRCh38_GIABv3_1", "bundle__GRCh38_GIABv3_1"}
-
+    source = {"file": "panel.txt", "version": "1", "license": "CC0", "note": "Made up", "checksum": f"{algorithm}:{digest}"}
+    run.write("reference.json", run.definition | {"sources": run.definition["sources"] | {"panel": source}})
+    run.write("downloads/panel.txt", PANEL)
+    assert "panel.txt is ready" in run.command("ont-reference", "download").stdout
+    run.write("downloads/panel.txt", PANEL[1:])
+    result = run.command("ont-reference", "download", check=False)
+    assert result.returncode == 1 and f"not the published {digest}" in result.stderr

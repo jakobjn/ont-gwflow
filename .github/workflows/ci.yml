@@ -66,7 +66,7 @@ jobs:
         if: matrix.image
         with:
           path: ~/.cache/ont-gwflow/images
-          key: image-${{ matrix.package }}-${{ matrix.image }}
+          key: image-${{ matrix.image }}
       - run: ./dev check "$PACKAGE"
         env:
           PACKAGE: ${{ matrix.package }}
