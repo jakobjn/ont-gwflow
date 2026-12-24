@@ -26,8 +26,7 @@ reads() {
     done
 }
 
-# One record for each read. No arm writes secondary records. vg cuts the bases of supplementary ones, and the methylation tags are
-# valid only beside all the bases of a read.
+# One record for each read. No arm writes secondary records, and vg finds no supplementary ones with this preset.
 alignments() {
     vg giraffe --threads "$cores" --parameter-preset r10 --max-multimaps 1 --no-supplementary --gbz-name sampled.gbz \
         --dist-name sampled.dist --minimizer-name sampled.longread.withzip.min --zipcode-name sampled.longread.zipcodes \

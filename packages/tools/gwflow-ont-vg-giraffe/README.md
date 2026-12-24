@@ -35,10 +35,12 @@ they cannot match its index.
 - **Unaligned reads** stay in the file.
 - **Runs without reads** are accepted, and a sample without any gives an alignment with only a header. vg cannot sample from an empty
   count file, so such a sample gets the counts of one made-up sequence.
-- **One record for each read.** Secondary and supplementary alignments are left out. vg can report supplementary ones, but by its source
-  code it cuts their bases (hard clipping), so `MM` and `ML` would be invalid. In our tests, reads across a translocation or a 20 kb deletion were soft-clipped, without
-  an `SA` tag, and vg's option for supplementary alignments added none. Smaller variants, up to a deletion and a duplication of 3 kb,
-  were in the CIGAR string. **A caller that needs split reads finds none here.**
+- **One record for each read.** Secondary and supplementary alignments are left out. vg 1.79.0 finds no supplementary ones with the preset
+  `r10`: in our tests, `--supplementary` changed nothing in SAM, GAF or GAM output, and `vg surject --supplementary` then had nothing to
+  split. A deletion up to about the length of the read, and a duplication of 3 kb, were in the CIGAR string. Reads across a longer deletion,
+  an inversion or a translocation were soft-clipped, without an `SA` tag. **A caller that needs split reads finds none here.**
+  `--no-align-from-chains` does give supplementary records, with all bases and tags. But it soft-clipped the reads across deletions of 3 to
+  13 kb, with a mapping quality of 3, and it still did not split a read with equal halves on two chromosomes.
 
 `giraffe_surject` maps with the preset `r10`. The two other mapping options only state what vg does by default: one record for each read.
 Mapping and surjection are one step, which gave the same records as a separate `vg surject` of the same reads.
