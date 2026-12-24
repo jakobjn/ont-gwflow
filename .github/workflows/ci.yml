@@ -1,0 +1,85 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.affected.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The merge commit of a pull request and its first parent, the base branch.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          apptainer: 'false'
+      # The selection follows the declared dependencies, so check first that they are complete.
+      - run: ./dev layout
+      - name: Select the changed packages and everything that depends on them
+        id: affected
+        env:
+          # Without a base, everything is selected.
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: |
+          packages=$(./dev affected "$BASE")
+          echo "packages=$packages" | tee -a "$GITHUB_OUTPUT"
+
+  repository:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ont-gwflow/images
+          key: example-image-${{ hashFiles('packages/tools/gwflow-ont-line-count/images/**', 'vendor/**', 'scripts/**') }}
+      - run: ./dev check -- tests
+
+  packages:
+    needs: classify
+    if: needs.classify.outputs.packages != '[]'
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.classify.outputs.packages) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The fingerprint changes only with the image's inputs, so an unchanged image is not built again.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: matrix.image
+        with:
+          path: ~/.cache/ont-gwflow/images
+          key: image-${{ matrix.package }}-${{ matrix.image }}
+      - run: ./dev check "$PACKAGE"
+        env:
+          PACKAGE: ${{ matrix.package }}
+
+  # The one required check. It must need every other job.
+  gwflow-ci:
+    if: always()
+    needs: [classify, repository, packages]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/gate.py
+        env:
+          NEEDS: ${{ toJSON(needs) }}
