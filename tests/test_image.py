@@ -3,6 +3,7 @@
 import json
 import os
 import py_compile
+import shutil
 from pathlib import Path
 
 import pytest
@@ -108,17 +109,19 @@ def builds(tmp_path, monkeypatch):
 
 
 def test_an_image_is_built_once_for_each_fingerprint_from_exactly_its_inputs(repository, context, builds):
-    def build():
-        result = repository.dev("image", "gwflow-ont-mapper")
+    def build(package="gwflow-ont-mapper"):
+        result = repository.dev("image", package)
         assert result.returncode == 0, result.stderr
         return Path(result.stdout.strip())
 
     import_an_image_script(repository, context)
     image = build()
     assert image.read_text().split() == ["./Apptainer.def", "./envs/runtime/conda-linux-64.lock", "./tool.py"]
-    assert fingerprints(repository)["gwflow-ont-mapper"].startswith(image.stem.rpartition("-")[2])
+    assert fingerprints(repository)["gwflow-ont-mapper"] == image.stem
     edit_the_package(repository, context)
     assert build() == image
+    shutil.copytree(context, repository.add("tools", "gwflow-ont-counter") / "images/runtime")
+    assert build("gwflow-ont-counter") == image
     assert builds.read_text().count("build") == 1
     edit_definition(context)
     assert build() != image

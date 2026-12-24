@@ -148,7 +148,8 @@ the directory that was left.
 - The lock holds the released gwflow, which the HPC uses. To use a fixed gwflow from a source checkout, run `./dev gwflow DIRECTORY` once in the worktree. It is optional, and it
   affects only that worktree. Repeat it after the source or the lock changes. Every check prints which gwflow it used.
   Delete `.env/` to return to the locked version.
-- Images are built once for each fingerprint and shared in `~/.cache/ont-gwflow/images/`. You can delete them.
+- Images are built once for each fingerprint and shared in `~/.cache/ont-gwflow/images/`, where the fingerprint is the file name.
+  Packages with the same image inputs share one file. You can delete them.
   gwflow is validated with Apptainer 1.5.4.
 
 ## Departures from the template
