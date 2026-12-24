@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-align-vg"
+version = "0.1.0"
+description = "Align one sample through a personalized vg graph, with positions on GRCh38"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-samples==0.1.0", "gwflow-ont-vg-giraffe==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
