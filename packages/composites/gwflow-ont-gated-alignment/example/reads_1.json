@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "run_id": "a1aee882-5898-2d3a-0b50-8ae7a050c302",
+  "min_read_quality": 9.0,
+  "before_filter": {
+    "reads": 506,
+    "bases": 506000,
+    "read_n50": 0,
+    "median_read_quality": 0,
+    "by_length": [
+      {
+        "from": 1000,
+        "reads": 506,
+        "bases": 506000
+      }
+    ],
+    "by_quality": [
+      {
+        "from": 14.5,
+        "reads": 506,
+        "bases": 506000
+      }
+    ]
+  },
+  "after_filter": {
+    "reads": 506,
+    "bases": 506000,
+    "read_n50": 0,
+    "median_read_quality": 0,
+    "by_length": [
+      {
+        "from": 1000,
+        "reads": 506,
+        "bases": 506000
+      }
+    ],
+    "by_quality": [
+      {
+        "from": 14.5,
+        "reads": 506,
+        "bases": 506000
+      }
+    ]
+  }
+}

@@ -1,7 +1,10 @@
 """Invent a small genome with common variants, people, and their reads, to run the quality-control tools on. Nothing here is real."""
 
 import random
+from collections import Counter
 from dataclasses import dataclass
+
+import synthetic_reads
 
 AUTOSOMES = [f"chr{number}" for number in range(1, 23)]
 FEMALE = dict.fromkeys(AUTOSOMES, 2) | {"chrX": 2}
@@ -55,6 +58,10 @@ class Genome:
             "mu": "".join(f"{v.chromosome}:{v.start + 1}_{v.ref}/{v.alt}\t{2 * v.frequency:.4f}\n" for v in self.variants),
             "bed": "".join(f"{v.chromosome}\t{v.start}\t{v.start + 1}\t{v.ref}\t{v.alt}\n" for v in self.variants),
         }
+
+    def windows(self, start=1000, end=2000, step=500):
+        """A BED file with windows in the middle of every chromosome, where the reads of a `Person` have an even depth."""
+        return "".join(f"{name}\t{left}\t{left + step}\n" for name in self.sequences for left in range(start, end, step))
 
     def vcf(self, person=None, sample="PERSON"):
         """The variants with their allele frequency, or with the genotypes of a person."""
@@ -116,3 +123,18 @@ def mixed(reads, foreign, fraction):
     source = random.Random("mix")
     replaced = set(source.sample(range(len(reads)), round(fraction * len(reads))))
     return [other if number in replaced else own for number, (own, other) in enumerate(zip(reads, foreign, strict=True))]
+
+
+def delivery(reads, run="R1", laboratory_id="LAB-1"):
+    """The filtered uBAM file of a run, and the read metrics that the intake Task retains for it."""
+    group = synthetic_reads.read_group(synthetic_reads.run_id(run), sample=laboratory_id)
+    records = synthetic_reads.make_reads(run, len(reads), group, sequences=[bases for _, _, bases in reads])
+    lengths = Counter(len(bases) // 100 * 100 for _, _, bases in reads)
+    bases = sum(len(bases) for _, _, bases in reads)
+    kept = {
+        "reads": len(reads), "bases": bases, "read_n50": 0, "median_read_quality": 0,  # Nothing reads these two
+        "by_length": [{"from": length, "reads": count, "bases": count * length} for length, count in sorted(lengths.items())],
+        "by_quality": [{"from": 14.5, "reads": len(reads), "bases": bases}] if reads else [],
+    }
+    metrics = {"schema_version": 1, "run_id": synthetic_reads.run_id(run), "min_read_quality": 9.0, "before_filter": kept, "after_filter": kept}
+    return synthetic_reads.ubam([read | {"qualities": [30] * len(read["bases"])} for read in records], group), metrics

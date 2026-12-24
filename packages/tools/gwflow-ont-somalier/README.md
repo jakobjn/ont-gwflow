@@ -45,7 +45,8 @@ a digest-pinned public GHCR image. Set `GWFLOW_IMAGE_CACHE` to an absolute
 directory shared by the submission host and workers. A staged SIF passed
 as `image=` takes precedence. Development builds require that path.
 
-The [example](example/workflow.py) has an invented person, whose reads and genotype agree. Set `WORKFLOW_SIF` to the absolute path of your image when using a development build.
+The [example](example/workflow.py) has an invented person, whose reads and genotype agree. Its files were made
+with [synthetic_sample.py](../../../tests/synthetic_sample.py). Set `WORKFLOW_SIF` to the absolute path of your image when using a development build.
 
 ## Test a checkout
 

@@ -4,6 +4,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -111,6 +112,12 @@ class RunDirectory:
     def plan(self, *selectors):
         """What `gwflow run` would do with each Task, such as run, reuse, or blocked. Submits nothing."""
         return {name: row["next_action"] for name, row in self.status(*selectors).items()}
+
+    def dependencies(self):
+        """The names of the Tasks that each Task depends on directly, from the preview of `gwflow run`. Submits nothing."""
+        preview = self.gwflow("run", "--dry-run").stdout
+        found = re.findall(r"^Task (\S+)(?: depends on (.+))?$", preview.split("\nRun preview")[0], flags=re.MULTILINE)
+        return {name: set(needed.split(", ")) - {""} for name, needed in found}
 
     def submissions(self, *selectors):
         """The latest submission of every job. It stays the same when a run submits nothing."""

@@ -84,9 +84,10 @@ def _align(run, sample, parameters, cores):
     all its bases. So supplementary records are not cut (-Y), and secondary records, which have no bases, are left out.
 
     Every user of a compute node can read the arguments of its processes. So minimap2 is told only the ID of the read group,
-    and the rest, which includes the sample ID, comes from a file.
+    and the rest, which includes the sample ID, comes from a file. Other users cannot read that file or the alignment.
     """
-    return f"""samtools view --header-only reads.bam | awk -F '\\t' -v sample={shlex.quote(sample)} '{READ_GROUP}' > read_group.sam
+    return f"""umask o=
+samtools view --header-only reads.bam | awk -F '\\t' -v sample={shlex.quote(sample)} '{READ_GROUP}' > read_group.sam
 read_group_id=$(sed -E 's/.*\\tID:([^\\t]*).*/\\1/' read_group.sam)
 samtools view --uncompressed --remove-tag RG reads.bam |
 samtools fastq -T '*' - |
@@ -125,7 +126,8 @@ def minimap2_align(
     bams = " ".join(f"{run}.bam" for run in reads.runs)
     merge = task.target("merge", inputs=sorted_runs, outputs=[*ALIGNMENT_FILES.values()], cores=cores, memory="1g", **options)
     # The seed fixes the suffixes that keep the @PG lines of several runs apart.
-    merge << _command(f"""samtools merge -s 1 -@ {cores - 1} --write-index -o alignment.bam##idx##alignment.bam.bai {bams}
+    merge << _command(f"""umask o=
+samtools merge -s 1 -@ {cores - 1} --write-index -o alignment.bam##idx##alignment.bam.bai {bams}
 {VERSIONS}""")
     for name, path in ALIGNMENT_FILES.items():
         task.retain(name, source=merge.output(path), path=path)
