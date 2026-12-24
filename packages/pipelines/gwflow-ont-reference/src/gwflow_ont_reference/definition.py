@@ -6,7 +6,7 @@ from pathlib import Path, PurePath
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
-from . import minigraph
+from . import minigraph, vg
 
 BUNDLE = BUNDLE_SCHEMA["properties"]
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
@@ -94,7 +94,7 @@ def load_definition(path):
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
     problems += [f"sources.{name}: the pipeline builds this file itself"
-                 for name in sorted(sources.keys() & (INDEX_FILES.keys() | minigraph.BUILT.keys()))]
+                 for name in sorted(sources.keys() & (INDEX_FILES.keys() | minigraph.BUILT.keys() | vg.BUILT))]
     if "minigraph" in document and minigraph.GFA not in sources:
         problems.append(f"minigraph: needs the source {minigraph.GFA}")
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):

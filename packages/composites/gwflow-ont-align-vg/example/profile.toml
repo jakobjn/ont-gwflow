@@ -1,0 +1,23 @@
+[sampling]
+num_haplotypes = 16
+
+[index]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.count]
+cores = 2
+memory = "2g"
+walltime = "00:10:00"
+kmc_memory = 2
+
+[resources.sample]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.map]
+cores = 2
+memory = "2g"
+walltime = "00:10:00"

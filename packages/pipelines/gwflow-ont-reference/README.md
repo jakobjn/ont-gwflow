@@ -1,7 +1,7 @@
 # gwflow-ont-reference
 
-The reference pipeline fetches the published files of a release, checks them, indexes the genome, and writes a bundle
-manifest. Production and benchmark read references only through that manifest.
+The reference pipeline fetches the published files of a release, checks them, indexes the genome and up to two optional graphs, and
+writes a bundle manifest. Production and benchmark read references only through that manifest.
 
 ## Build a release
 
@@ -23,6 +23,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | `fetch` | `files/KEY/` | source name and the start of its checksum |
 | `minimap2` | `indexes/RELEASE/` | release |
 | `minigraph` | `minigraph/RELEASE/` | release. Only for a definition with an [SV graph](#add-an-sv-graph) |
+| `vg` | `vg/RELEASE/` | release. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
 | `bundle` | `bundles/RELEASE/` | release |
 
 A later release in the same run directory reuses every unchanged source, and builds its own indexes. The earlier release stays valid.
@@ -57,6 +58,16 @@ make the index for the projection to GRCh38, add a section for it:
 explains the check of the contigs and the files, which the manifest names `minigraph_xg`, `minigraph_segments`, and `minigraph_contigs`.
 `site.toml` then needs `[resources.minigraph]`, and a development build also the image `minigraph`. The tests run on made-up graphs only.
 No definition here has a human graph yet.
+
+### Add a pangenome graph
+
+The vg arm of the benchmark needs a graph in GBZ format. Add it as the source `vg_graph`. The pipeline then also makes the haplotype index,
+which the manifest names `vg_haplotypes`, and fails if the GRCh38 paths of the graph do not fit the FASTA.
+[gwflow-ont-vg-giraffe](../../tools/gwflow-ont-vg-giraffe/README.md#the-graph) states what the graph must look like. `site.toml` needs
+`[resources.vg]`, and a development build also the image `vg`. This has been run with the real vg on a synthetic graph of 39,500 bases,
+but not on a human graph.
+
+A release can have both graphs, one, or none. `site.toml` may keep the settings for a graph that a release lacks.
 
 ## Test a checkout
 
