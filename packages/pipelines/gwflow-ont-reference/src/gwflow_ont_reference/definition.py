@@ -1,6 +1,8 @@
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path, PurePath
 
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
@@ -78,6 +80,15 @@ class Definition:
     def download_path(self, source):
         """Where a file goes that is downloaded before the run."""
         return self.path.parent / "downloads" / source.file
+
+    def build_key(self, package, parameters, *names):
+        """Name what a package builds from sources, after the first source and a digest of everything that decides the result.
+
+        Releases therefore share a build that would be the same, and otherwise do not replace the files of each other.
+        """
+        checksums = [self.sources[name].record["checksum"] for name in names]
+        recipe = json.dumps([package, version(package), parameters, checksums], sort_keys=True)
+        return f"{names[0]}.{hashlib.sha256(recipe.encode()).hexdigest()[:8]}"
 
 
 def load_definition(path):

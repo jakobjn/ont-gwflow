@@ -21,12 +21,19 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | Task | Result directory | Key |
 | --- | --- | --- |
 | `fetch` | `files/KEY/` | source name and the start of its checksum |
-| `minimap2` | `indexes/RELEASE/` | release |
-| `minigraph` | `minigraph/RELEASE/` | release. Only for a definition with an [SV graph](#add-an-sv-graph) |
-| `vg` | `vg/RELEASE/` | release. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
+| `minimap2` | `indexes/KEY/` | `fasta` and a digest |
+| `minigraph` | `minigraph/KEY/` | name of the graph and a digest. Only for a definition with an [SV graph](#add-an-sv-graph) |
+| `vg` | `vg/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
 | `bundle` | `bundles/RELEASE/` | release |
 
-A later release in the same run directory reuses every unchanged source, and builds its own indexes. The earlier release stays valid.
+The digest covers the checksums of the sources, the parameters, and the version of the package that builds the files.
+
+### Extend a release
+
+Change `reference.json`, give it a new name in `release`, and run `gwflow run` in the same run directory. Only a new or changed source
+is fetched, only the builds that read it run again, and the release gets its own manifest. The earlier release stays valid.
+`gwflow run --dry-run --details` shows this before anything is submitted.
+
 To move a bundle, move the whole results directory, because the paths in the manifest are relative.
 
 ## Define a release

@@ -31,7 +31,7 @@ def register_reference(gwf, definition, *, resources, images=None):
 
     files = {}
     for name, source in definition.sources.items():
-        # The checksum in the key lets releases share a file, and keeps a release intact when a later one replaces it.
+        # As in `build_key`, the checksum lets releases share a file, and keeps a release intact when a later one replaces it.
         key = f"{name}.{source.record['checksum'].partition(':')[2][:8]}"
         fetched = gwf.task(
             reference_fetch(
@@ -44,6 +44,7 @@ def register_reference(gwf, definition, *, resources, images=None):
         )
         files[name] = BundledFile(fetched.outputs["file"], f"../../files/{key}/{source.filename}", source=source.record)
 
+    key = definition.build_key("gwflow-ont-minimap2", definition.minimap2, "fasta")
     index = gwf.task(
         minimap2_index(
             reference=ReferenceFasta(files["fasta"].file),
@@ -51,12 +52,12 @@ def register_reference(gwf, definition, *, resources, images=None):
             resources=resources["minimap2"],
             image=images.get("minimap2"),
         ),
-        alias="minimap2", key=definition.release, result_dir=f"indexes/{definition.release}",
+        alias="minimap2", key=key, result_dir=f"indexes/{key}",
     )
     for name, filename in INDEX_FILES.items():
         built_by = ({"tool": "minimap2", "parameters": definition.minimap2} if name == "minimap2_index" else
                     {"tool": "samtools"})
-        files[name] = BundledFile(index.outputs[name], f"../../indexes/{definition.release}/{filename}",
+        files[name] = BundledFile(index.outputs[name], f"../../indexes/{key}/{filename}",
                                   built_by=built_by | {"from": ["fasta"]}, versions=index.outputs["versions"])
     for stage, register in GRAPHS.items():
         if indexed[stage]:

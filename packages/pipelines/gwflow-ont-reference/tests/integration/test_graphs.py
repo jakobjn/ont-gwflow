@@ -1,6 +1,7 @@
 """What the optional graphs of a definition add to the plan of a reference release."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -11,9 +12,9 @@ GRAPH = {"checksum": "md5:" + "0123456789abcdef" * 2, "version": "1", "license":
 SV_GRAPH = {"minigraph_gfa": GRAPH | {"file": "tiny.sv.gfa.gz"}}
 VG_GRAPH = {"vg_graph": GRAPH | {"file": "tiny.gbz"}}
 SECTION = {"contig_prefix": "GRCh38#0#"}
-WITHOUT_GRAPH = {"fetch__fasta.c981ddd9", "minimap2__tiny_1", "bundle__tiny_1"}
-SV_TASKS = {"fetch__minigraph_gfa.01234567", "minigraph__tiny_1"}
-VG_TASKS = {"fetch__vg_graph.01234567", "vg__tiny_1"}
+WITHOUT_GRAPH = {"fetch__fasta", "minimap2__fasta", "bundle__tiny_1"}
+SV_TASKS = {"fetch__minigraph_gfa", "minigraph__minigraph_gfa"}
+VG_TASKS = {"fetch__vg_graph", "vg__vg_graph"}
 
 
 @pytest.fixture
@@ -31,6 +32,11 @@ def example(run_directory):
     return create
 
 
+def planned(run):
+    """The Tasks to run, without the digests in their keys."""
+    return {re.sub(r"\.[0-9a-f]{8}$", "", name) for name, action in run.plan().items() if action == "run"}
+
+
 @pytest.mark.parametrize("graphs, changes, stages, added", [
     ({}, {}, (), set()),
     (SV_GRAPH, {"minigraph": SECTION}, ("minigraph",), SV_TASKS),
@@ -40,12 +46,22 @@ def example(run_directory):
 def test_each_graph_adds_its_file_and_its_index(example, graphs, changes, stages, added):
     """The settings for a graph that the definition lacks may stay in the site profile."""
     for settings in (stages, ("minigraph", "vg")):
-        assert example(graphs, settings, **changes).plan() == dict.fromkeys(WITHOUT_GRAPH | added, "run")
+        assert planned(example(graphs, settings, **changes)) == WITHOUT_GRAPH | added
 
 
 def test_an_sv_graph_without_the_section_is_only_fetched(example):
     """The arm needs the index only for the projection."""
-    assert example(SV_GRAPH).plan().keys() == WITHOUT_GRAPH | {"fetch__minigraph_gfa.01234567"}
+    assert planned(example(SV_GRAPH)) == WITHOUT_GRAPH | {"fetch__minigraph_gfa"}
+
+
+def test_a_release_with_another_graph_keeps_the_genome_and_the_other_graph(example):
+    run = example(SV_GRAPH | VG_GRAPH, minigraph=SECTION)
+    first = run.plan()
+    newer = VG_GRAPH["vg_graph"] | {"file": "tiny.gbz", "checksum": "md5:" + "76543210" * 4}
+    run.write("reference.json", DEFINITION | {"release": "tiny_2", "minigraph": SECTION,
+                                              "sources": DEFINITION["sources"] | SV_GRAPH | {"vg_graph": newer}})
+    added = run.plan().keys() - first.keys()
+    assert {name.partition(".")[0] for name in added} == {"fetch__vg_graph", "vg__vg_graph", "bundle__tiny_2"}
 
 
 @pytest.mark.parametrize("graphs, changes, message", [

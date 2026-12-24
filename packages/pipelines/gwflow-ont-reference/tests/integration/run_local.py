@@ -1,6 +1,7 @@
 """Exercise the same workflow a user runs, against a fresh Conda installation."""
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -46,7 +47,10 @@ def exercise(work):
 
     first = run()
     expected = contents(FIXTURE)
-    results = contents(work / "results")
+    # The digest in the name of the index changes with the version of the package that builds it. The fixture has a fixed name.
+    index = next((work / "results/indexes").iterdir()).name
+    results = {name.replace(index, "tiny_1"): content.replace(index.encode(), b"tiny_1")
+               for name, content in contents(work / "results").items()}
     assert results.keys() == expected.keys() - {"README.md", "make_fasta.sh"}, results.keys()
     different = [name for name in results if results[name] != expected[name]]
     assert not different, f"These files differ from {FIXTURE}: {different}"
@@ -55,12 +59,19 @@ def exercise(work):
     gwflow("clean", "--delete")
     assert run() == first
 
-    # A new release reuses the fetched file, and leaves the old release as it was.
-    definition = work / "reference.json"
-    definition.write_text(definition.read_text().replace("tiny_1", "tiny_2"))
+    # A release with one more file reuses everything else, and leaves the old release as it was.
+    path = work / "reference.json"
+    definition = json.loads(path.read_text())
+    sites = b"chr20\t100000\t100100\n"
+    (work / "downloads/sites.bed").write_bytes(sites)
+    definition["sources"]["sites"] = {"file": "sites.bed", "checksum": f"sha256:{hashlib.sha256(sites).hexdigest()}",
+                                      "version": "1", "license": "CC0", "note": "Made up"}
+    path.write_text(json.dumps(definition | {"release": "tiny_2"}))
     second = run()
-    assert second.keys() - first.keys() == {"minimap2__tiny_2", "bundle__tiny_2"}
-    assert second["fetch__fasta.c981ddd9"] == first["fetch__fasta.c981ddd9"]
+    added = second.keys() - first.keys()
+    assert {name.partition(".")[0] for name in added} == {"fetch__sites", "bundle__tiny_2"}, added
+    assert all(second[name] == first[name] for name in first.keys() & second.keys())
+    assert len(first.keys() & second.keys()) == 2
     for release in ("tiny_1", "tiny_2"):
         load_bundle(work / f"results/bundles/{release}/bundle.json")
     return {"initial_attempts": first, "changed_attempts": second}

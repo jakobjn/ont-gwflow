@@ -15,12 +15,13 @@ SECTION = {
 
 def register_minigraph(gwf, definition, files, *, resources, image=None):
     """Index the graph, and return the new files of the bundle by name. `files` holds those that it already has."""
+    key = definition.build_key("gwflow-ont-minigraph", definition.minigraph, GFA, "fasta")
     index = gwf.task(
         minigraph_index(gfa=files[GFA].file, fai=files["fai"].file, parameters=IndexParameters(**definition.minigraph),
                         resources=resources, image=image),
-        alias="minigraph", key=definition.release, result_dir=f"minigraph/{definition.release}",
+        alias="minigraph", key=key, result_dir=f"minigraph/{key}",
     )
     built_by = {"tool": "vg", "parameters": definition.minigraph, "from": [GFA, "fai"]}
-    return {name: BundledFile(index.outputs[output], f"../../minigraph/{definition.release}/{INDEX_FILES[output]}",
+    return {name: BundledFile(index.outputs[output], f"../../minigraph/{key}/{INDEX_FILES[output]}",
                               built_by=built_by, versions=index.outputs["versions"])
             for name, output in BUILT.items()}

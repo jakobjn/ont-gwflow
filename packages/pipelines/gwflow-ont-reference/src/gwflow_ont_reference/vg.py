@@ -9,10 +9,12 @@ BUILT = {"vg_haplotypes"}
 
 def register_vg(gwf, definition, files, *, resources, image=None):
     """Index the graph, and return the new files of the bundle by name. `files` holds those that it already has."""
+    parameters = {"kmer_length": KMER_LENGTH}
+    key = definition.build_key("gwflow-ont-vg-giraffe", parameters, GBZ, "fasta")
     index = gwf.task(
         vg_index(graph=GraphReference(files[GBZ].file, files["fai"].file), resources=resources, image=image),
-        alias="vg", key=definition.release, result_dir=f"vg/{definition.release}",
+        alias="vg", key=key, result_dir=f"vg/{key}",
     )
-    built_by = {"tool": "vg", "parameters": {"kmer_length": KMER_LENGTH}, "from": [GBZ, "fai"]}
-    return {"vg_haplotypes": BundledFile(index.outputs["haplotype_index"], f"../../vg/{definition.release}/graph.hapl",
+    built_by = {"tool": "vg", "parameters": parameters, "from": [GBZ, "fai"]}
+    return {"vg_haplotypes": BundledFile(index.outputs["haplotype_index"], f"../../vg/{key}/graph.hapl",
                                          built_by=built_by, versions=index.outputs["versions"])}

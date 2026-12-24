@@ -3,6 +3,7 @@
 import functools
 import hashlib
 import json
+import re
 import shutil
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -63,15 +64,33 @@ def verify(run):
     return result.returncode, result.stdout + result.stderr
 
 
+def planned(run):
+    """The Tasks to run, without the digests in their keys."""
+    return {re.sub(r"\.[0-9a-f]{8}$", "", name) for name, action in run.plan().items() if action == "run"}
+
+
 def test_the_plan_fetches_indexes_and_writes_the_manifest(example):
+    assert planned(example()) == {"fetch__fasta", "minimap2__fasta", "bundle__tiny_1"}
+
+
+def test_a_release_with_one_more_file_adds_only_its_fetch_and_a_manifest(example):
     run = example()
-    assert run.plan() == {"fetch__fasta.c981ddd9": "run", "minimap2__tiny_1": "run", "bundle__tiny_1": "run"}
-    extra = run.definition["sources"]["fasta"] | {"file": "genes.gff3.gz", "decompress": False,
+    first = run.plan()
+    genes = run.definition["sources"]["fasta"] | {"file": "genes.gff3", "decompress": False,
                                                   "checksum": "md5:" + "0123456789abcdef" * 2}
-    run.write("reference.json", run.definition | {"sources": run.definition["sources"] | {"genes": extra}})
-    run.write("downloads/genes.gff3.gz", "")
-    assert run.plan().keys() - {"bundle__tiny_1", "minimap2__tiny_1"} == {"fetch__fasta.c981ddd9",
-                                                                       "fetch__genes.01234567"}
+    run.write("downloads/genes.gff3", "")
+    run.write("reference.json", run.definition | {"release": "tiny_2",
+                                                  "sources": run.definition["sources"] | {"genes": genes}})
+    assert run.plan().keys() - first.keys() == {"fetch__genes.01234567", "bundle__tiny_2"}
+
+
+def test_a_release_with_another_index_setting_leaves_the_old_index_in_place(example):
+    run = example()
+    first = run.plan()
+    run.write("reference.json", run.definition | {"release": "tiny_2", "minimap2": {"preset": "map-ont"}})
+    second = run.plan()
+    assert first.keys() - second.keys() == {"bundle__tiny_1", *(name for name in first if name.startswith("minimap2__"))}
+    assert planned(run) == {"fetch__fasta", "minimap2__fasta", "bundle__tiny_2"}
 
 
 def test_every_problem_of_a_definition_is_reported_at_once(example):
@@ -158,6 +177,5 @@ def test_download_prepares_a_run_without_internet_access(example, tmp_path):
 def test_the_definition_for_the_human_genome_is_valid(example):
     run = example()
     shutil.copy(PACKAGE / "definitions/GRCh38_GIABv3.json", run.path / "reference.json")
-    tasks = run.plan()
-    assert set(tasks) == {"fetch__fasta.939ce190", "minimap2__GRCh38_GIABv3_1", "bundle__GRCh38_GIABv3_1"}
+    assert planned(run) == {"fetch__fasta", "minimap2__fasta", "bundle__GRCh38_GIABv3_1"}
 
