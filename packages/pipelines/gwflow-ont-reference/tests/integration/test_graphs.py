@@ -14,18 +14,23 @@ VG_GRAPH = {"vg_graph": GRAPH | {"file": "tiny.gbz"}}
 SECTION = {"contig_prefix": "GRCh38#0#"}
 LOO = GRAPH | {"checksum": "md5:" + "76543210" * 4}
 LOO_GRAPHS = {"loo_minigraph_gfa": LOO | {"file": "eval.sv.gfa.gz"}, "loo_vg_graph": LOO | {"file": "eval.gbz"}}
+LOCI = {"locityper_loci": GRAPH | {"file": "loci.bed"}}
+PANEL = LOCI | {"pangenome_vcf": GRAPH | {"file": "tiny.vcf.gz"}, "loo_pangenome_vcf": LOO | {"file": "eval.vcf.gz"}}
 LEAVE_ONE_OUT = {"samples": ["GRCh38", "HG00097"]}
 WITHOUT_GRAPH = {"fetch__fasta", "minimap2__fasta", "bundle__tiny_1"}
 SV_TASKS = {"fetch__minigraph_gfa", "minigraph__minigraph_gfa"}
 VG_TASKS = {"fetch__vg_graph", "vg__vg_graph"}
 LOO_TASKS = {"fetch__loo_minigraph_gfa", "minigraph__loo_minigraph_gfa", "fetch__loo_vg_graph", "vg__loo_vg_graph",
              "samples__leave_one_out"}
+# The panels share the k-mers of the genome.
+PANEL_TASKS = {"fetch__locityper_loci", "fetch__pangenome_vcf", "fetch__loo_pangenome_vcf", "locityper_kmers__fasta",
+               "locityper_db__pangenome_vcf", "locityper_db__loo_pangenome_vcf", "samples__leave_one_out"}
 
 
 @pytest.fixture
 def example(run_directory):
     """The example with placeholder images, more sources, and settings for the graphs named in `stages`."""
-    def create(graphs, stages=("minigraph", "vg"), **changes):
+    def create(graphs, stages=("minigraph", "vg", "locityper"), **changes):
         run = run_directory(EXAMPLE, files={"reference.json": DEFINITION | {"sources": DEFINITION["sources"] | graphs} | changes,
                                             **{f"downloads/{source['file']}": "" for source in graphs.values()}})
         image = run.placeholder_image()
@@ -50,10 +55,11 @@ def planned(run):
     (SV_GRAPH | VG_GRAPH | LOO_GRAPHS, {"minigraph": SECTION, "leave_one_out": LEAVE_ONE_OUT}, ("minigraph", "vg"),
      SV_TASKS | VG_TASKS | LOO_TASKS),
     (LOO_GRAPHS, {"minigraph": SECTION, "leave_one_out": LEAVE_ONE_OUT}, ("minigraph", "vg"), LOO_TASKS),
-], ids=["none", "minigraph", "vg", "both", "leave-one-out", "only leave-one-out"])
+    (PANEL, {"leave_one_out": LEAVE_ONE_OUT}, ("locityper",), PANEL_TASKS),
+], ids=["none", "minigraph", "vg", "both", "leave-one-out", "only leave-one-out", "panel"])
 def test_each_graph_adds_its_file_and_its_index(example, graphs, changes, stages, added):
     """The settings for a graph that the definition lacks may stay in the site profile."""
-    for settings in (stages, ("minigraph", "vg")):
+    for settings in (stages, ("minigraph", "vg", "locityper")):
         assert planned(example(graphs, settings, **changes)) == WITHOUT_GRAPH | added
 
 
@@ -78,6 +84,8 @@ def test_a_release_with_another_graph_keeps_the_genome_and_the_other_graph(examp
     (SV_GRAPH | {"minigraph_xg": SV_GRAPH["minigraph_gfa"]}, {"minigraph": SECTION},
      "sources.minigraph_xg: the pipeline builds this file itself"),
     ({"vg_haplotypes": VG_GRAPH["vg_graph"]}, {}, "sources.vg_haplotypes: the pipeline builds this file itself"),
+    (LOCI, {}, "locityper_loci: needs the source pangenome_vcf or loo_pangenome_vcf"),
+    (LOCI | {"locityper_db": GRAPH | {"file": "db.tar"}}, {}, "sources.locityper_db: the pipeline builds this file itself"),
     ({"loo_vg_haplotypes": LOO | {"file": "a.hapl"}}, {}, "sources.loo_vg_haplotypes: the pipeline builds this file itself"),
     (SV_GRAPH, {"minigraph": SECTION, "stages": ("vg",)}, "Provide resources for fetch, minimap2, minigraph, manifest, not"),
     (VG_GRAPH, {"stages": ("minigraph",)}, "Provide resources for fetch, minimap2, vg, manifest, not"),

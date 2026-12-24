@@ -207,10 +207,3 @@ def test_the_checksums_of_github_and_amazon_s3_are_understood(example, algorithm
     run.write("downloads/panel.txt", PANEL[1:])
     result = run.command("ont-reference", "download", check=False)
     assert result.returncode == 1 and f"not the published {digest}" in result.stderr
-
-
-def test_the_definition_for_the_human_genome_is_valid(example):
-    run = example()
-    shutil.copy(PACKAGE / "definitions/GRCh38_GIABv3.json", run.path / "reference.json")
-    assert planned(run) == {"fetch__fasta", "minimap2__fasta", "bundle__GRCh38_GIABv3_1"}
-

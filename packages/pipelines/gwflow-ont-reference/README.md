@@ -1,13 +1,15 @@
 # gwflow-ont-reference
 
-The reference pipeline fetches the published files of a release, checks them, indexes the genome and up to two optional graphs, and
-writes a bundle manifest. Production and benchmark read references only through that manifest.
+The reference pipeline fetches the published files of a release, checks them, indexes the genome and the graphs, builds a panel of haplotypes
+at hard loci, and writes a bundle manifest. Everything except the genome is optional. Production and benchmark read references only
+through that manifest.
 
 ## Build a release
 
 1. Make a run directory with the three files of the [example](example): `workflow.py`, `site.toml` with the settings of
    your cluster, and `reference.json`, which defines the release. For the human genome, copy
-   [GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) as `reference.json`. Every release needs its own name in `release`.
+   [GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) as `reference.json`, and see [what it lacks](#the-human-genome).
+   Every release needs its own name in `release`.
 2. If the cluster nodes have no internet access, run `ont-reference download` in the run directory, on a node that has it.
    It puts every source in `downloads/`, and the jobs then use these copies. Skip this step if the nodes have access.
    A source without a `url` is a file that you put in `downloads/` yourself, in both cases.
@@ -24,6 +26,8 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | `minimap2` | `indexes/KEY/` | `fasta` and a digest |
 | `minigraph` | `minigraph/KEY/` | name of the graph and a digest. Only for a definition with an [SV graph](#add-an-sv-graph) |
 | `vg` | `vg/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
+| `locityper_kmers`, `locityper_db` | `locityper/KEY/` | `fasta` or name of the VCF, and a digest. Only for a definition with a [locus panel](#add-a-locus-panel) |
+| `samples` | `samples/KEY/` | `leave_one_out` and a digest. Only for a definition with [files for the benchmark](#add-files-for-the-benchmark) |
 | `bundle` | `bundles/RELEASE/` | release |
 
 The digest covers the checksums of the sources, the parameters, and the version of the package that builds the files.
@@ -51,7 +55,16 @@ Each entry of `sources` gets a name in the manifest. `fasta` is required and mus
 `basecall_models` lists the accepted pairs of basecall and modified-base models, each with the model that every caller uses for
 such reads. Production refuses reads from any other model.
 
-GRCh38-GIABv3 itself has not been fetched or indexed yet. Its checksum is the MD5 that GIAB publishes.
+### The human genome
+
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 57 sources of 70 GB in all: the genome, the graphs of the HPRC, the panels of
+the modules, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
+The files themselves have not been fetched, and no human graph has been indexed yet.
+
+[unconfirmed.json](definitions/unconfirmed.json) lists the sources that are still missing, each with the reason in `unconfirmed`. The pipeline does
+not read it, and refuses such an entry. Once you have the missing facts, add them, remove `unconfirmed`, and move the entry to your `reference.json`.
+
+`ont-reference verify` lists the sources whose license leaves clinical use open. Decide about those before you use them for patients.
 
 ### Add an SV graph
 
@@ -65,19 +78,50 @@ make the index for the projection to GRCh38, add a section for it:
 `contig_prefix` is what the graph puts before the names of the reference contigs. [gwflow-ont-minigraph](../../tools/gwflow-ont-minigraph)
 explains the check of the contigs and the files, which the manifest names `minigraph_xg`, `minigraph_segments`, and `minigraph_contigs`.
 `site.toml` then needs `[resources.minigraph]`, and a development build also the image `minigraph`. The tests run on made-up graphs only.
-No definition here has a human graph yet.
 
 ### Add a pangenome graph
 
 The vg arm of the benchmark needs a graph in GBZ format. Add it as the source `vg_graph`. The pipeline then also makes the haplotype index,
-which the manifest names `vg_haplotypes`, and fails if the GRCh38 paths of the graph do not fit the FASTA.
+which the manifest names `vg_haplotypes`, and the list of its samples, `vg_samples`. It fails if the GRCh38 paths of the graph do not fit the FASTA.
 [gwflow-ont-vg-giraffe](../../tools/gwflow-ont-vg-giraffe/README.md#the-graph) states what the graph must look like. `site.toml` needs
 `[resources.vg]`, and a development build also the image `vg`. This has been run with the real vg on a synthetic graph of 39,500 bases,
 but not on a human graph.
 
-A release can have both graphs, one, or none. `site.toml` may keep the settings for a graph that a release lacks.
+### Add a locus panel
+
+Locityper genotypes hard loci with the haplotypes of a pangenome. Add the variants of the graph as `pangenome_vcf`, and a BED file with the loci as
+`locityper_loci`. The pipeline then makes the panel, `locityper_db`, and the k-mer counts of the genome, `locityper_kmers`.
+[gwflow-ont-locityper](../../tools/gwflow-ont-locityper#the-inputs) states what the files must look like. `site.toml` needs
+`[resources.locityper]`, and a development build also the image `locityper`. This has been run with the real Locityper on a synthetic genome only.
+
+A release can have any of these parts. `site.toml` may keep the settings for a part that a release lacks.
+
+### Add files for the benchmark
+
+A benchmark is too good if its samples are in the graph that their reads are aligned to. So the benchmark reads its own graphs and its own
+panel, which leave those samples out. Their names start with `loo_`, and production must never read a file with such a name.
+
+1. Add `loo_vg_graph`, `loo_minigraph_gfa`, and `loo_pangenome_vcf`, or some of them. The HPRC publishes them as its `-eval` graphs.
+2. List every sample in these files in the section `leave_one_out`, as the files name them, and with the reference genomes.
+
+```json
+"leave_one_out": {"samples": ["GRCh38", "CHM13", "HG00097", "HG00099"]}
+```
+
+The pipeline indexes these files, and builds `loo_locityper_db`, with the same code and settings as for production. There is no other place for a setting.
+It refuses a sample at two points:
+
+- **When gwflow loads the workflow,** it refuses a list with a benchmark sample, or a relative of one.
+  [benchmark_samples.json](src/gwflow_ont_reference/benchmark_samples.json) has their names, and the document that states each relation.
+  It covers HG001 to HG007 and NA19240.
+- **In the Task `samples`,** it reads the samples from the files themselves, and fails if one is not in the list, or if a graph has the Y chromosome of
+  T2T-CHM13v2.0, which is that of HG002. Without this Task there is no manifest. Its result is in the bundle as `loo_samples`.
+
+If the Task names something unexpected that is not a sample, add it to the list after you have made sure what it is.
+Parakit's graph of the RCCX locus has no version without the benchmark samples, so results for them at that locus are too good.
 
 ## Test a checkout
 
 Run `./dev check gwflow-ont-reference` from the repository root. `run_local.py` executes the example with the real tools and
-compares the results with [fixtures/reference](../../../fixtures/reference). The other tests only plan.
+compares the results with [fixtures/reference](../../../fixtures/reference). `test_leave_one_out.py` runs the real tools on a synthetic
+pangenome of three samples. The other tests only plan.

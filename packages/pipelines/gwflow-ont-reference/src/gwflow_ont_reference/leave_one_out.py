@@ -6,12 +6,13 @@ from importlib.resources import files
 
 from gwflow_ont_reference_fetch import BundledFile, SampledFile, reference_samples
 
-from . import minigraph, vg
+from . import locityper, minigraph, vg
 
 PREFIX = "loo_"
 PREFIXES = ("", PREFIX)  # Production has the names without a prefix.
 # The sources, each with the file of the bundle that names its samples, and the format of that file
-SOURCES = {PREFIX + vg.GBZ: (f"{PREFIX}vg_samples", "table"), PREFIX + minigraph.GFA: (PREFIX + minigraph.GFA, "gfa")}
+SOURCES = {PREFIX + vg.GBZ: (f"{PREFIX}vg_samples", "table"), PREFIX + minigraph.GFA: (PREFIX + minigraph.GFA, "gfa"),
+           PREFIX + locityper.VCF: (PREFIX + locityper.VCF, "vcf")}
 SECTION = {
     "type": "object",
     "required": ["samples"],

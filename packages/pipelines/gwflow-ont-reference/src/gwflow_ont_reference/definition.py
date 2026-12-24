@@ -8,7 +8,7 @@ from pathlib import Path, PurePath
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
-from . import leave_one_out, minigraph, vg
+from . import leave_one_out, locityper, minigraph, vg
 
 BUNDLE = BUNDLE_SCHEMA["properties"]
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
@@ -108,12 +108,15 @@ def load_definition(path):
                             {key: value for key, value in entry.items() if key not in ("file", "decompress")})
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
-    built = INDEX_FILES.keys() | {prefix + name for prefix in leave_one_out.PREFIXES
-                                  for name in minigraph.BUILT.keys() | vg.BUILT.keys()}
+    built = {*INDEX_FILES, locityper.KMERS}
+    for prefix in leave_one_out.PREFIXES:
+        built |= {prefix + name for name in (*minigraph.BUILT, *vg.BUILT, *locityper.BUILT)}
     problems += [f"sources.{name}: the pipeline builds this file itself" for name in sorted(sources.keys() & built)]
-    graphs = [prefix + minigraph.GFA for prefix in leave_one_out.PREFIXES]
-    if "minigraph" in document and not sources.keys() & set(graphs):
-        problems.append(f"minigraph: needs the source {' or '.join(graphs)}")
+    for part, present, source in (("minigraph", "minigraph" in document, minigraph.GFA),
+                                  (f"sources.{locityper.LOCI}", locityper.LOCI in sources, locityper.VCF)):
+        needed = [prefix + source for prefix in leave_one_out.PREFIXES]
+        if present and not sources.keys() & set(needed):
+            problems.append(f"{part}: needs the source {' or '.join(needed)}")
     problems += leave_one_out.problems(sources, document.get("leave_one_out"))
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):
         problems.append("sources.fasta: needs decompress, because the callers read an uncompressed reference")

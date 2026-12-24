@@ -1,0 +1,34 @@
+{
+  "sources": {
+    "locityper_loci": {
+      "file": "locityper_loci.bed",
+      "unconfirmed": "The laboratory must choose the loci. The authors of Locityper publish a finished database, but no list of loci. Without this file no panel is built."
+    },
+    "vep_cache": {
+      "file": "homo_sapiens_vep_116_GRCh38.tar.gz",
+      "url": "https://ftp.ensembl.org/pub/release-116/variation/indexed_vep_cache/homo_sapiens_vep_116_GRCh38.tar.gz",
+      "version": "Ensembl 116",
+      "license": "No restrictions by Ensembl. Data of third parties may have some (https://www.ensembl.org/info/about/legal/disclaimer.html)",
+      "unconfirmed": "Ensembl publishes only the output of `sum` (56036 26996736), which has 16 bits and identifies no file."
+    },
+    "annotsv_annotations": {
+      "file": "Annotations_Human_3.5.tar.gz",
+      "url": "https://cstb-icube.fr/~geoffroy/Annotations/Annotations_Human_3.5.tar.gz",
+      "version": "AnnotSV 3.5",
+      "license": "Not stated",
+      "clinical_use": "unclear",
+      "note": "The license of AnnotSV itself is GPL-3.0. Nothing found states one for the annotations, which come from several databases.",
+      "unconfirmed": "No checksum is published. The URL is from the Makefile of AnnotSV v3.5.11."
+    },
+    "pathstr_controls": {
+      "file": "pathstr_controls",
+      "clinical_use": "unclear",
+      "note": "See https://github.com/wdecoster/pathSTR",
+      "unconfirmed": "No download of the database, checksum, or license for it was found."
+    },
+    "methylation_controls": {
+      "file": "methylation_controls",
+      "unconfirmed": "The laboratory must make this panel from its own runs, with the accepted basecall models."
+    }
+  }
+}
