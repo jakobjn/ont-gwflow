@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-production"
+version = "0.1.0"
+description = "Clinical ONT production pipeline for gwflow"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-read-intake==0.1.0", "gwflow-ont-samples==0.1.0"]
+
+[project.scripts]
+gwflow-ont-production = "gwflow_ont_production.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

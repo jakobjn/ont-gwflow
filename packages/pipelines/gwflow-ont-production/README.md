@@ -1,0 +1,47 @@
+# gwflow-ont-production
+
+The clinical production pipeline. So far it checks a delivery, and plans the intake Task of each run.
+
+## Check a delivery
+
+Write a [run manifest](../../types/gwflow-ont-samples/README.md#run-manifest) for the samples, and check it in the run directory.
+
+```bash
+gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --image /path/to/read-intake.sif --jobs 8
+```
+
+- `--bundle` names the manifest of the reference bundle. Only its accepted basecall models are read here.
+- `--image` is the image of [gwflow-ont-read-intake](../../tools/gwflow-ont-read-intake). Only uCRAM files need it.
+- `--jobs` is the number of files to read at the same time. Every file is read once from start to end, so submit this as a Slurm
+  job for full-size samples. One process needs an estimated 15 to 45 minutes for 100 gigabases. Read names go to `TMPDIR`.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The delivery is accepted. `run.json` holds the normalised manifest. |
+| 1 | The delivery is refused. Every problem is one line on the error output, as soon as it is found. No manifest is written, and an earlier `run.json` stays as it was. |
+| 2 | The command was used wrongly, for example with uCRAM files but no image. |
+
+| Refused | Reason |
+| --- | --- |
+| POD5, FAST5, FASTQ, and SAM files | The pipeline starts from basecalled uBAM or uCRAM. |
+| Aligned BAM and CRAM files, and unaligned reads taken from them | The delivery must be what the sequencer wrote. |
+| Files that are missing, damaged, cut off, or different from their checksum | A partial transfer must never be analyzed. |
+| A read group with another sample, run, or model than the manifest, or a model that is not accepted | The callers were validated on the accepted models only. |
+| Different barcodes or different models within one sample | They point to mixed samples, or to a configuration that was not validated. |
+| Reads without a read group, or without `MM` and `ML` although the read group names a modified-base model | The file was changed after basecalling. |
+| A read ID that occurs twice anywhere in the manifest | The same data was delivered twice, or under two samples. |
+| Everything that the manifest's schema forbids, such as long Instance keys | See the [schema](../../types/gwflow-ont-samples/src/gwflow_ont_samples/run-manifest.schema.json). |
+
+An aligned file or a file in another format is not read further, so its checksum is not compared.
+
+## Run
+
+Copy [workflow.py](example/workflow.py) into the run directory, beside `run.json`. gwflow loads it on every command, so it checks
+only the manifest's schema, and that `validate` has read every open sample. The intake Task compares the reads with the digest again.
+
+To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
+
+## Test a checkout
+
+Run `./dev check gwflow-ont-production` from the repository root. The tests use synthetic reads. They plan Tasks, but do not run the
+pipeline. See the repository's [contributor instructions](../../../AGENTS.md).

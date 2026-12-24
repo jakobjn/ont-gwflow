@@ -1,0 +1,351 @@
+"""What an operator sees when `validate` checks a delivery in a run directory, and what gwflow then plans."""
+
+import copy
+import gzip
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import synthetic_reads as synthetic
+from gwflow_ont_read_intake import samtools_command
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "example"
+RUN = synthetic.run_id(1)
+GROUP = synthetic.read_group(RUN)
+READS = synthetic.make_reads(1, 6, GROUP)
+BUNDLE = {"basecall_models": [{"basecall": synthetic.MODEL, "modified": synthetic.MODIFIED, "caller_models": {}}]}
+
+
+def sample(files, key="S1", run=RUN, format="uBAM", **fields):
+    """A manifest entry for one sample with one run. `files` maps each file name to its content."""
+    return {
+        "key": key,
+        "sample_id": "LAB-1",
+        "referral": {"specimen_type": "blood", "sex": "female", "affected": True, "hpo_terms": ["HP:0001250"],
+                     "gene_panel": None, "consent": dict.fromkeys(["secondary_findings", "reanalysis", "data_reuse"], False)},
+        "runs": [{"key": "R1", "run_id": run, "sequencer_software": "MinKNOW 25.09.16",
+                  "basecall_model": synthetic.MODEL, "modified_base_model": synthetic.MODIFIED,
+                  "files": [{"path": name, "format": format, "sha256": hashlib.sha256(content).hexdigest()}
+                            for name, content in files.items()]}],
+    } | fields
+
+
+@pytest.fixture
+def deliver(run_directory):
+    """Write files and their manifest into a new run directory, and return a function that validates them."""
+    def deliver(files, *samples, families=(), **options):
+        manifest = {"schema_version": 1, "samples": list(samples) or [sample(files, **options)], "families": list(families)}
+        run = run_directory(EXAMPLE, files={"bundle.json": BUNDLE, "delivery.json": manifest, **files})
+        return run
+    return deliver
+
+
+def validate(run, *options):
+    return run.command("gwflow-ont-production", "validate", "delivery.json", "--bundle", "bundle.json", *options, check=False)
+
+
+def accepted(run, *options):
+    result = validate(run, *options)
+    assert result.returncode == 0, result.stderr
+    return json.loads((run.path / "run.json").read_text())
+
+
+def refused(run, *options):
+    """The problems that validate reports, one for each line."""
+    result = validate(run, *options)
+    assert result.returncode == 1, (result.returncode, result.stderr)
+    assert not (run.path / "run.json").exists()
+    *problems, summary = result.stderr.splitlines()
+    assert summary.startswith(f"Refused with {len(problems)} problem"), result.stderr
+    return problems
+
+
+def test_a_good_delivery_gives_a_normalised_manifest(deliver):
+    run = deliver({"reads.bam": synthetic.ubam(READS, GROUP)})
+    delivered = json.loads((run.path / "delivery.json").read_text())
+    normalised = accepted(run)
+    records = normalised["samples"][0]["runs"][0].pop("records")
+    assert records["count"] == 6 and records["bases"] == sum(len(read["bases"]) for read in READS)
+    expected = copy.deepcopy(delivered)
+    expected["samples"][0]["closed"] = False
+    expected["samples"][0]["runs"][0]["files"][0]["path"] = str(run.path / "reads.bam")
+    assert normalised == expected
+
+
+def test_the_digest_does_not_depend_on_how_reads_are_divided_or_ordered(deliver):
+    one = accepted(deliver({"all.bam": synthetic.ubam(READS, GROUP)}))
+    two = accepted(deliver({"b.bam": synthetic.ubam(READS[4:], GROUP), "a.bam": synthetic.ubam(READS[:4], GROUP)}), "--jobs", 2)
+    assert records(two) == records(one)
+
+
+def test_the_digest_does_not_depend_on_how_a_number_is_stored(deliver):
+    wider = [read | {"tags": [(name, "I" if kind in "CSi" else kind, value) for name, kind, value in read["tags"]]} for read in READS]
+    files = [{"reads.bam": synthetic.ubam(reads, GROUP)} for reads in (READS, wider)]
+    first, second = (accepted(deliver(file)) for file in files)
+    assert files[0] != files[1] and records(first) == records(second)
+
+
+@pytest.mark.parametrize("changed", [
+    READS[0] | {"name": READS[0]["name"][:-1] + "x"},
+    READS[0] | {"bases": "A" + READS[0]["bases"][1:] if READS[0]["bases"][0] != "A" else "C" + READS[0]["bases"][1:]},
+    READS[0] | {"qualities": [READS[0]["qualities"][0] + 1, *READS[0]["qualities"][1:]]},
+    READS[0] | {"tags": [("ns", "i", 1) if tag[0] == "ns" else tag for tag in READS[0]["tags"]]},
+], ids=["name", "base", "quality", "tag"])
+def test_the_digest_changes_with_any_part_of_a_read(deliver, changed):
+    before = accepted(deliver({"reads.bam": synthetic.ubam(READS, GROUP)}))
+    after = accepted(deliver({"reads.bam": synthetic.ubam([changed, *READS[1:]], GROUP)}))
+    assert records(after)["digest"] != records(before)["digest"]
+
+
+def records(manifest):
+    return manifest["samples"][0]["runs"][0]["records"]
+
+
+GOOD = synthetic.ubam(READS, GROUP)
+CHR1 = [("chr1", 1000)]
+OTHER_RUN = synthetic.run_id(2)
+OTHER_MODEL = "dna_r10.4.1_e8.2_400bps_hac@v5.2.0"
+
+
+def with_group(**fields):
+    """A file whose read group differs from the manifest."""
+    group = synthetic.read_group(**{"run": RUN} | fields)
+    return synthetic.ubam(synthetic.make_reads(1, 6, group), group)
+
+
+@pytest.mark.parametrize("content, reason", [
+    (b"\x8bPOD\r\n\x1a\n" + bytes(100), "is a POD5 file"),
+    (b"@read1 runid=x\nACGT\n+\nIIII\n", "is a FASTQ file"),
+    (gzip.compress(b"@read1 runid=x\nACGT\n+\nIIII\n"), "is a FASTQ file"),
+    (b"", "is empty"),
+    (b"not a sequence file", "is not in a known format"),
+    (synthetic.ubam(READS, GROUP, references=CHR1, aligned=True), "is an aligned file: its header lists reference sequences"),
+    (synthetic.ubam(READS, GROUP, references=CHR1), "is an aligned file: its header lists reference sequences"),
+    (synthetic.ubam(READS, GROUP, aligned=True), "is an aligned file: read .* is not marked as unaligned"),
+    (GOOD[:len(GOOD) // 2], "is damaged or cut off"),
+    (GOOD[:-28], "is cut off: the end-of-file marker is missing"),
+    (with_group(sample="LAB-2"), "holds reads of sample LAB-2, but the manifest says LAB-1"),
+    (with_group(sample=None), "does not state the sample of its reads"),
+    (with_group(run=OTHER_RUN), f"holds reads of run {OTHER_RUN}, but the manifest says {RUN}"),
+    (with_group(model=OTHER_MODEL), f"was basecalled with {OTHER_MODEL} with .*, which is not accepted"),
+    (with_group(modified=None), ".* with no modified-base model, which is not accepted"),
+    (synthetic.ubam(READS), "has no read groups"),
+    (synthetic.ubam([synthetic.without_tags(READS[0], "RG"), *READS[1:]], GROUP), "has no read group .* for read"),
+    (synthetic.ubam([synthetic.without_tags(READS[0], "MM", "ML"), *READS[1:]], GROUP), "lacks the methylation tags .* on read"),
+    (synthetic.ubam([synthetic.without_tags(read, "ML") for read in READS], GROUP), "lacks the methylation tags .* on 6 reads"),
+    (synthetic.ubam([*READS, READS[2]], GROUP), f"has 1 read ID more than once, for example {READS[2]['name']}"),
+], ids=["POD5", "FASTQ", "gzipped FASTQ", "empty", "unknown", "aligned",
+        "unaligned reads of an alignment", "aligned without references", "cut in the middle", "cut between blocks",
+        "other sample", "no sample", "other run", "other model", "no modified-base model", "no read groups", "read without group",
+        "one read without methylation", "all reads without ML", "duplicate read"])
+def test_a_file_is_refused_with_its_reason(deliver, content, reason):
+    problem, = refused(deliver({"reads.bam": content}))
+    assert re.fullmatch(rf"S1\.R1 reads\.bam {reason}.*", problem), problem
+
+
+def test_a_missing_file_is_refused(deliver):
+    run = deliver({"reads.bam": GOOD})
+    (run.path / "reads.bam").unlink()
+    assert refused(run) == ["S1.R1 reads.bam cannot be read: No such file or directory"]
+
+
+def test_a_checksum_mismatch_is_refused(deliver):
+    run = deliver({"reads.bam": GOOD})
+    changed = synthetic.ubam(READS[:5], GROUP)
+    run.write("reads.bam", changed)
+    problem, = refused(run)
+    assert problem == (f"S1.R1 reads.bam has the SHA-256 checksum {hashlib.sha256(changed).hexdigest()}, "
+                       f"but the manifest says {hashlib.sha256(GOOD).hexdigest()}")
+
+
+def test_a_model_outside_the_accepted_list_is_refused_by_name(deliver):
+    group = synthetic.read_group(RUN, model=OTHER_MODEL)
+    files = {"reads.bam": synthetic.ubam(synthetic.make_reads(1, 6, group), group)}
+    entry = sample(files)
+    entry["runs"][0]["basecall_model"] = OTHER_MODEL
+    problem, = refused(deliver(files, entry))
+    assert problem.startswith(f"S1.R1: {OTHER_MODEL} with {synthetic.MODIFIED} is not accepted. Accepted: {synthetic.MODEL}")
+
+
+def test_a_run_delivered_twice_is_refused(deliver):
+    files = {"first.bam": GOOD, "again.bam": synthetic.ubam(READS[::-1], GROUP)}
+    problem, = refused(deliver(files), "--jobs", 2)
+    assert problem.startswith("S1.R1 again.bam has 6 read IDs that S1.R1 first.bam also has, for example ")
+
+
+def test_mixed_barcodes_are_refused(deliver):
+    groups = [synthetic.read_group(RUN, SM=barcode) for barcode in ("barcode01", "barcode02")]
+    files = {f"{number}.bam": synthetic.ubam(synthetic.make_reads(number, 2, group), group) for number, group in enumerate(groups)}
+    assert refused(deliver(files)) == ["S1: the files come from different barcodes: barcode01, barcode02"]
+
+
+def test_every_problem_is_reported_in_one_pass(deliver):
+    first = sample({"pod.bam": b"\x8bPOD\r\n\x1a\n", "good.bam": GOOD, "cut.bam": GOOD[:-28]})
+    del first["runs"][0]["sequencer_software"]
+    group = synthetic.read_group(OTHER_RUN, sample="LAB-3")
+    other = synthetic.ubam([*synthetic.make_reads(2, 3, group), READS[0]], group, GROUP)
+    second = sample({"other.bam": other}, key="S 2", run=OTHER_RUN, sample_id="LAB-2")
+    run = deliver({"pod.bam": b"\x8bPOD\r\n\x1a\n", "good.bam": GOOD, "cut.bam": GOOD[:-28], "other.bam": other}, first, second)
+    problems = refused(run, "--jobs", 2)
+    expected = [
+        r"samples\[0\]\.runs\[0\] lacks sequencer_software",
+        r"samples\[1\]\.key has the invalid value \"S 2\"\. An Instance key .*",
+        r"S1\.R1 pod\.bam is a POD5 file, .*",
+        r"S1\.R1 cut\.bam is cut off: the end-of-file marker is missing",
+        r"S 2\.R1 other\.bam holds reads of sample LAB-3, but the manifest says LAB-2",
+        rf"S 2\.R1 other\.bam holds reads of sample LAB-1, but the manifest says LAB-2",
+        rf"S 2\.R1 other\.bam holds reads of run {RUN}, but the manifest says {OTHER_RUN}",
+        r"S1\.R1 cut\.bam has 6 read IDs that S1\.R1 good\.bam also has, .*",
+        r"S 2\.R1 other\.bam has 1 read ID that S1\.R1 good\.bam also has, .*",
+    ]
+    assert len(problems) == len(expected) and all(map(re.fullmatch, expected, problems)), "\n".join(problems)
+
+
+def changed(entry, **fields):
+    return copy.deepcopy(entry) | fields
+
+
+ENTRY = sample({"reads.bam": GOOD})
+RUN_ENTRY = ENTRY["runs"][0]
+FILE_ENTRY = RUN_ENTRY["files"][0]
+
+
+@pytest.mark.parametrize("manifest, reason", [
+    ({"samples": [ENTRY]}, "The document lacks schema_version"),
+    ({"schema_version": 2, "samples": [ENTRY]}, "schema_version must be 1, not 2"),
+    ([], "The document must be of type object, not []"),
+    ({"schema_version": 1, "samples": []}, "samples must not be empty"),
+    ([changed(ENTRY, key="S" * 25)], "samples[0].key has 25 characters, more than the 24 allowed"),
+    ([changed(ENTRY, key="S1.A3")], 'samples[0].key has the invalid value "S1.A3"'),
+    ([changed(ENTRY, key="S1\n")], 'samples[0].key has the invalid value "S1\\n"'),
+    ([changed(ENTRY, runs=[changed(RUN_ENTRY, key="R12345678")])], "samples[0].runs[0].key has 9 characters, more than the 8"),
+    ([changed(ENTRY, closed="yes")], 'samples[0].closed must be of type boolean, not "yes"'),
+    ([changed(ENTRY, note="x")], "samples[0] has the unknown field note"),
+    ([changed(ENTRY, referral=changed(ENTRY["referral"], hpo_terms=["HP:1"]))], 'samples[0].referral.hpo_terms[0] has the invalid'),
+    ([changed(ENTRY, runs=[changed(RUN_ENTRY, files=[changed(FILE_ENTRY, format="POD5")])])],
+     "samples[0].runs[0].files[0].format must be one of uBAM, uCRAM"),
+    ([ENTRY, changed(ENTRY, sample_id="LAB-2", runs=[changed(RUN_ENTRY, run_id=OTHER_RUN, files=[changed(FILE_ENTRY, path="b.bam")])])],
+     "The sample key S1 is used 2 times"),
+    ([ENTRY, changed(ENTRY, key="S2")], "The sample ID LAB-1 is used 2 times"),
+    ([changed(ENTRY, runs=[RUN_ENTRY, changed(RUN_ENTRY, key="R2")])], f"The run ID {RUN} is used 2 times"),
+    ([changed(ENTRY, runs=[changed(RUN_ENTRY, files=[FILE_ENTRY, FILE_ENTRY])])], "The file path reads.bam is used 2 times"),
+    ([changed(ENTRY, runs=[RUN_ENTRY, changed(RUN_ENTRY, key="R2", basecall_model=OTHER_MODEL)])], "Sample S1 has runs with different"),
+    ({"schema_version": 1, "samples": [ENTRY], "families": [{"key": "F1", "proband": "S1", "mother": "S9"}]},
+     "Family F1 names S9, which is not the key of a sample"),
+    ({"schema_version": 1, "samples": [ENTRY], "families": [{"key": "F1", "proband": "S1"}]},
+     "Family F1 needs a proband and at least one parent"),
+    ("{", "delivery.json is not valid JSON"),
+], ids=["no version", "other version", "not an object", "no samples", "long key", "key with a dot", "key with a line break", "long run key",
+        "closed", "unknown field", "HPO term", "format", "sample key twice", "sample ID twice", "run twice", "file twice",
+        "mixed models", "unknown family member", "family without parents", "not JSON"])
+def test_a_wrong_manifest_is_refused_with_its_reason(deliver, manifest, reason):
+    run = deliver({"reads.bam": GOOD})
+    is_samples = isinstance(manifest, list) and manifest
+    run.write("delivery.json", {"schema_version": 1, "samples": manifest} if is_samples else
+              manifest if isinstance(manifest, str) else json.dumps(manifest))
+    problems = refused(run)
+    assert any(problem.startswith(reason) for problem in problems), "\n".join(problems)
+
+
+def test_a_refusal_leaves_an_earlier_manifest_unchanged(deliver):
+    run = deliver({"reads.bam": GOOD})
+    before = accepted(run)
+    run.write("reads.bam", GOOD[:-28])
+    result = validate(run)
+    assert result.returncode == 1 and "run.json from an earlier check was not changed" in result.stderr
+    assert json.loads((run.path / "run.json").read_text()) == before
+
+
+def test_closed_samples_are_not_read(deliver):
+    second = sample({"gone.bam": b""}, key="S2", run=OTHER_RUN, sample_id="LAB-2", closed=True)
+    run = deliver({"reads.bam": GOOD}, ENTRY, second)
+    normalised = accepted(run)
+    assert normalised["samples"][1]["closed"] and "records" not in normalised["samples"][1]["runs"][0]
+
+
+def test_wrong_use_is_not_reported_as_a_refusal(deliver):
+    run = deliver({"reads.bam": GOOD})
+    assert run.command("gwflow-ont-production", "validate", "delivery.json", check=False).returncode == 2
+    run.write("bundle.json", {})
+    result = validate(run)
+    assert result.returncode == 2 and "does not list the accepted basecall models" in result.stderr
+
+
+def test_only_the_open_samples_of_an_accepted_delivery_are_planned(deliver):
+    second = sample({"gone.bam": b""}, key="S2", run=OTHER_RUN, sample_id="LAB-2", closed=True)
+    run = deliver({"reads.bam": GOOD}, ENTRY, second)
+    run.env["WORKFLOW_SIF"] = str(run.placeholder_image())
+    accepted(run)
+    assert run.plan() == {"intake__S1.R1": "run"}
+
+
+def test_nothing_is_planned_after_a_refusal(deliver):
+    run = deliver({"reads.bam": GOOD[:-28]})
+    run.env["WORKFLOW_SIF"] = str(run.placeholder_image())
+    refused(run)
+    assert run.gwflow("run", "--dry-run", check=False).returncode != 0
+
+
+def test_a_manifest_that_was_not_validated_is_not_planned(deliver):
+    run = deliver({"reads.bam": GOOD})
+    run.write("run.json", run.path / "delivery.json")
+    result = run.gwflow("status", check=False)
+    assert result.returncode != 0 and "S1.R1: not checked yet" in result.stdout + result.stderr
+
+
+def test_the_longest_accepted_keys_fit_in_the_job_names_of_nested_composites(deliver):
+    entry = changed(ENTRY, key="S" * 24, runs=[changed(RUN_ENTRY, key="R" * 8)])
+    run = deliver({"reads.bam": GOOD}, entry)
+    accepted(run)
+    run.write("workflow.py", Path(__file__).with_name("deepest_names.py"))
+    plan = run.plan()
+    assert set(plan.values()) == {"run"} and len(plan) == 3
+    run.gwflow("run", "--dry-run")
+
+
+@pytest.fixture
+def image(runtime_image):
+    return runtime_image("gwflow-ont-read-intake")
+
+
+def ucram(image, content, *options):
+    """Convert a BAM file with the real samtools."""
+    return subprocess.run([*samtools_command(image), "view", "--cram", "--no-PG", *options, "-"],
+                          input=content, stdout=subprocess.PIPE, check=True).stdout
+
+
+def test_a_run_has_the_same_digest_as_ubam_and_as_ucram(deliver, image):
+    as_ubam = accepted(deliver({"a.bam": synthetic.ubam(READS[:2], GROUP), "b.bam": synthetic.ubam(READS[2:], GROUP)}))
+    for options in ([], ["--output-fmt-option", "version=3.0"], ["--output-fmt-option", "archive"]):
+        files = {"reads.cram": ucram(image, synthetic.ubam(READS[::-1], GROUP), *options)}
+        as_ucram = accepted(deliver(files, format="uCRAM"), "--image", image)
+        assert records(as_ucram) == records(as_ubam)
+    fewer = {"reads.cram": ucram(image, synthetic.ubam(READS[1:], GROUP))}
+    assert records(accepted(deliver(fewer, format="uCRAM"), "--image", image)) != records(as_ubam)
+
+
+def test_a_bad_ucram_is_refused_with_its_reason(deliver, image):
+    good = ucram(image, GOOD)
+    aligned = ucram(image, synthetic.ubam(READS, GROUP, references=CHR1, aligned=True), "--output-fmt-option", "no_ref=1")
+    files = {"good.cram": good, "aligned.cram": aligned, "half.cram": good[:len(good) // 2], "end.cram": good[:-38],
+             "in fact.bam": GOOD}
+    problems = refused(deliver(files, format="uCRAM"), "--image", image)
+    reasons = [line.removeprefix("S1.R1 ") for line in problems if " also has, " not in line]
+    expected = [r"aligned\.cram is an aligned file: its header lists reference sequences\..*",
+                r"half\.cram is damaged or cut off: samtools stopped with .*",
+                r"end\.cram is cut off: the end-of-file marker is missing",
+                r"in fact\.bam is a uBAM file, but the manifest says uCRAM"]
+    assert len(reasons) == len(expected) and all(map(re.fullmatch, expected, reasons)), "\n".join(problems)
+
+
+def test_ucram_files_need_the_image(deliver):
+    run = deliver({"reads.cram": b"CRAM"}, format="uCRAM")
+    result = validate(run)
+    assert result.returncode == 2 and "Pass --image" in result.stderr
+
+
+def test_ucram_declared_as_ubam_is_refused_without_the_image(deliver):
+    assert refused(deliver({"reads.bam": b"CRAM\3\1"})) == ["S1.R1 reads.bam is a uCRAM file, but the manifest says uBAM"]
