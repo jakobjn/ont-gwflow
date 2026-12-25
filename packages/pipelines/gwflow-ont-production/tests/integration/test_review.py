@@ -15,7 +15,7 @@ from gwflow_ont_clinical_report import Acceptance, Release
 from gwflow_ont_production.release import read_acceptance
 
 BUNDLE = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json"
-VERSION = tomllib.loads(files("gwflow_ont_production").joinpath("science-profile.toml").read_text())["version"]
+VERSION = tomllib.loads(files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text())["version"]
 CALLS = """##fileformat=VCFv4.2
 #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
 chr20\t100123\t.\tA\tG\t50\tPASS\t.\tGT\t0/1

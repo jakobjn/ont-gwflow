@@ -32,6 +32,7 @@ requirements:
     - gwflow-ont-reference-bundle ==0.1.0 py_0
     - gwflow-ont-reference-fetch ==0.1.0 py_0
     - gwflow-ont-samples ==0.1.0 py_0
+    - gwflow-ont-science-profile ==0.1.0 py_0
     - gwflow-ont-sv-evidence ==0.1.0 py_0
 
 test:
@@ -39,7 +40,6 @@ test:
     - gwflow_ont_production
   commands:
     - "gwflow-ont-production validate --help"
-    - python -c "from gwflow_ont_production.science import science_parameters; science_parameters('intake')"
 
 about:
   summary: {{ project["description"] }}

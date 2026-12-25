@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:scores:1",
+  "title": "Scores",
+  "description": "How well one callset of a benchmark genome matches the truth, in every stratum.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "genome", "purpose", "callset", "truth", "scorer", "unit", "min_sv_length", "input", "rows", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "genome": {"type": "string", "minLength": 1},
+    "purpose": {
+      "description": "Use scores with the purpose test only to measure rules that are already fixed, never to choose them.",
+      "type": "string",
+      "enum": ["fit", "test"]
+    },
+    "callset": {"description": "The Instance key: genome, arm, and caller or merge stage, such as HG002.A3.deepvariant.", "type": "string", "minLength": 1},
+    "truth": {"description": "The version of the truth set.", "type": "string", "minLength": 1},
+    "scorer": {"type": "string", "minLength": 1},
+    "unit": {
+      "description": "What the counts count. A homozygous variant is one variant, but two alleles.",
+      "type": "string",
+      "enum": ["variants", "alleles"]
+    },
+    "min_sv_length": {"description": "Variants whose length changes by this or more were left out of the truth and the calls.", "type": "integer", "minimum": 1},
+    "input": {
+      "description": "What was taken from the truth and from the calls, and what was left out or changed first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["truth", "calls"],
+      "properties": {
+        "truth": {"$ref": "#/$defs/prepared"},
+        "calls": {"$ref": "#/$defs/prepared"}
+      }
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stratum", "type", "confident_bases", "truth_tp", "truth_fn", "calls_tp", "calls_fp", "wrong_genotype", "outside_confident",
+                     "phase_dependent_fn", "phase_dependent_fp", "recall", "precision"],
+        "properties": {
+          "stratum": {"description": "The name of a stratum, or `all` for all confident regions.", "type": "string", "minLength": 1},
+          "type": {"type": "string", "enum": ["SNP", "INDEL"]},
+          "confident_bases": {"description": "The size of the stratum within the confident regions.", "type": "integer", "minimum": 0},
+          "truth_tp": {"type": "integer", "minimum": 0},
+          "truth_fn": {"type": "integer", "minimum": 0},
+          "calls_tp": {"type": "integer", "minimum": 0},
+          "calls_fp": {"type": "integer", "minimum": 0},
+          "wrong_genotype": {"description": "Those of calls_fp whose allele is true. Null if the scorer does not tell.", "type": ["integer", "null"], "minimum": 0},
+          "outside_confident": {"description": "Calls that no truth can judge. Null if the scorer does not count them.", "type": ["integer", "null"], "minimum": 0},
+          "phase_dependent_fn": {"description": "Those of truth_fn that another phase could remove. Null if the scorer ignores phase.", "type": ["integer", "null"], "minimum": 0},
+          "phase_dependent_fp": {"description": "Those of calls_fp that another phase could remove. Null if the scorer ignores phase.", "type": ["integer", "null"], "minimum": 0},
+          "recall": {"$ref": "#/$defs/ratio"},
+          "precision": {"$ref": "#/$defs/ratio"}
+        }
+      }
+    },
+    "limitations": {"description": "What these scores cannot show. Whoever shows a score must show them too.", "type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "$defs": {
+    "prepared": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["records", "not_pass", "no_alternative", "symbolic", "large", "scored", "haploid", "half_missing", "spanning_deletion", "unphased"],
+      "properties": {
+        "records": {"description": "All records of the file. The next four are left out.", "type": "integer", "minimum": 0},
+        "not_pass": {"type": "integer", "minimum": 0},
+        "no_alternative": {"type": "integer", "minimum": 0},
+        "symbolic": {"type": "integer", "minimum": 0},
+        "large": {"type": "integer", "minimum": 0},
+        "scored": {"description": "The records that the scorer gets. The next four count those of them that were changed.", "type": "integer", "minimum": 0},
+        "haploid": {"type": "integer", "minimum": 0},
+        "half_missing": {"type": "integer", "minimum": 0},
+        "spanning_deletion": {"type": "integer", "minimum": 0},
+        "unphased": {"type": "integer", "minimum": 0}
+      }
+    },
+    "ratio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "reason"],
+      "properties": {
+        "value": {"description": "Null if there is nothing to divide by.", "type": ["number", "null"], "minimum": 0},
+        "reason": {"description": "Why there is no value. Null if there is one.", "type": ["string", "null"], "minLength": 1}
+      }
+    }
+  }
+}

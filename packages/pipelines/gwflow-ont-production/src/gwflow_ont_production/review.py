@@ -8,9 +8,9 @@ from pathlib import Path
 
 from gwflow_ont_clinical_report import Acceptance, ReportParameters, Resources, ReviewedCallset, SignedReview, clinical_report, unsigned_review
 from gwflow_ont_samples import review_problems
+from gwflow_ont_science_profile import provisional_values
 
 from .release import current_release, read_acceptance
-from .science import provisional_values
 
 # The callsets from which the reviewers can report a variant, and how the report describes them. A new caller adds its own here.
 CALLSETS = {

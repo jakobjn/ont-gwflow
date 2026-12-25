@@ -31,7 +31,8 @@ gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --ima
 | Refused | Reason |
 | --- | --- |
 | POD5, FAST5, FASTQ, and SAM files | The pipeline starts from basecalled uBAM or uCRAM. |
-| Aligned BAM and CRAM files, and unaligned reads taken from them | The delivery must be what the sequencer wrote. |
+| Aligned BAM and CRAM files, and unaligned reads taken from them, for example with `samtools reset` | The delivery must be what the sequencer wrote. |
+| The public reads of the GIAB genomes, by their run ID | Only the benchmark uses them. A GIAB genome that the laboratory sequences itself is a sample like any other. |
 | Files that are missing, damaged, cut off, or different from their checksum | A partial transfer must never be analyzed. |
 | A read group with another sample, run, or model than the manifest, or a model that is not accepted | The callers were validated on the accepted models only. |
 | Different barcodes or different models within one sample | They point to mixed samples, or to a configuration that was not validated. |
@@ -141,17 +142,15 @@ of the pipeline holds the sample ID.
 
 ## Science profile
 
-[science-profile.toml](src/gwflow_ont_production/science-profile.toml) holds the parameters that decide results, such as the
-read-quality cut-off. It is part of the package, so it changes only with a release, and a run directory cannot override it.
+The parameters that decide results, such as the read-quality cut-off, are in [gwflow-ont-science-profile](../../types/gwflow-ont-science-profile), which the benchmark uses too.
+They change only with a release, and a run directory cannot override them.
 
-- Each stage has one table, whose names are those of the parameter record in the tool package. `science_parameters("intake")` returns it.
-- A value in the `provisional` table of its stage has not been validated by the benchmark. Move it up when it has. The verdict of a sample marks the checks that use
-  such a value. So far, all limits of the gate and all values of longcallD and of the stages `sv` and `cnv` are provisional. Their sources are in comments.
+- The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of the gate and all values of longcallD and of
+  the stages `sv` and `cnv` are provisional.
 - The model of a caller is not in the profile. The reference bundle names it for each basecall model, in `caller_models`. Production refuses a bundle that names none.
 - **cuteSV, SVPG, and longcallD need a fixed number of supporting reads**, so these values fit only some depths. They are the defaults of the tools, until a depth is chosen. Sniffles2 finds the number from the depth.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If
   you switch it on, Spectre uses the small variants of DeepVariant.
-- Raise `version` with every change of a value. No Task depends on the version, so only the Tasks that use a changed value run again.
 
 ## Test a checkout
 

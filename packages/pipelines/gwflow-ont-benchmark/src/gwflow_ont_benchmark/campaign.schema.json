@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:benchmark-campaign:1",
+  "title": "Benchmark campaign",
+  "description": "Which genomes are scored, for what, and at which depth.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "purpose", "depth", "seed", "genomes"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "purpose": {
+      "description": "Use fit to choose rules, thresholds, or an arm, and test to measure rules that are already fixed",
+      "type": "string",
+      "enum": ["fit", "test"]
+    },
+    "depth": {
+      "description": "It is the depth to downsample the reads of each genome to, and has no default. Use the depth of the laboratory's samples",
+      "type": "number"
+    },
+    "seed": {"description": "Give any whole number from 0. The same seed gives the same reads", "type": "integer", "minimum": 0},
+    "genomes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "runs"],
+        "properties": {
+          "key": {"description": "Use the name of a GIAB genome, such as HG002", "type": "string", "pattern": "^HG00[1-7]$"},
+          "runs": {
+            "description": "The flow cells. Their reads count together for the depth",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "run_id", "path", "checksum"],
+              "properties": {
+                "key": {"description": "Use a short name, such as R1", "type": "string", "pattern": "^[A-Za-z0-9]{1,20}$"},
+                "run_id": {"description": "Use the run ID in the read groups", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+                "path": {"description": "The BAM file. A relative path starts at the directory of this manifest", "type": "string", "minLength": 1},
+                "checksum": {
+                  "description": "Use the checksum that the publisher states: md5: or sha256:, and the digits",
+                  "type": "string",
+                  "pattern": "^(md5:[0-9a-f]{32}|sha256:[0-9a-f]{64})$"
+                },
+                "basecall_model": {"description": "Only validate writes this", "type": "string", "minLength": 1},
+                "modified_base_model": {"description": "Only validate writes this", "type": "string", "minLength": 1}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

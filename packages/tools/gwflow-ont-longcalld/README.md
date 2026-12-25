@@ -28,6 +28,7 @@ and its index, and `versions.json`.
 - **It finds no long deletions.** With invented reads of 10,000 and of 25,000 bases, it called one of 9,000 bases, and none of 12,000 or more. minimap2 probably causes this: with the preset `lr:hq`, it
   splits the alignment of a read at a gap of more than 10,000 bases.
 - It calls no mosaic insertion or deletion shorter than `caller_min_sv_length`.
+- **It drops variants whose reads all have the same strand.** Of 198 variants in invented reads of one strand, it found 179 at 10x, but only 9 at 40x. With the same reads on both strands, it found 196 at 40x.
 - Half of a genotype can be missing, such as `.|1`.
 
 Germline genotypes are phased: `|` in `GT`, and the phase set in `PS`. longcallD can also write the alignment with haplotype tags, a refined alignment, and the names of the reads behind each

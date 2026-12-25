@@ -23,6 +23,7 @@ dependencies = [
     "gwflow-ont-reference-bundle==0.1.0",
     "gwflow-ont-reference-fetch==0.1.0",
     "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-science-profile==0.1.0",
     "gwflow-ont-sv-evidence==0.1.0",
 ]
 
@@ -31,6 +32,3 @@ gwflow-ont-production = "gwflow_ont_production.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.setuptools.package-data]
-gwflow_ont_production = ["science-profile.toml"]

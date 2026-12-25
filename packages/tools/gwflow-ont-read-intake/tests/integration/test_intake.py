@@ -144,3 +144,16 @@ def test_the_task_fails_when_the_reads_are_not_the_validated_ones(intake):
     with pytest.raises(AssertionError, match="The delivered reads are not the ones that were validated"):
         run.wait()
     assert not (run.results / "intake").exists()
+
+
+def test_the_reads_of_another_task_are_filtered_like_delivered_ones(intake, run_directory, runtime_image):
+    """The benchmark makes its reads in a Task, so `validate` cannot have seen them."""
+    content = synthetic.ubam(reads_with_qualities(14.5, 8.99, 9.0), GROUP)
+    prepared = run_directory(Path(__file__).with_name("prepared.py"), files={"reads.bam": content},
+                             env={"WORKFLOW_SIF": runtime_image("gwflow-ont-read-intake")})
+    delivered = finished(intake({"reads.bam": content}))
+    results = finished(prepared)
+    assert (results / "reads.bam").read_bytes() == (delivered / "reads.bam").read_bytes()
+    assert (results / "records.json").read_bytes() == (delivered / "records.json").read_bytes()
+    metrics = [json.loads((path / "metrics.json").read_text()) for path in (results, delivered)]
+    assert metrics[0] == metrics[1] | {"run_id": "run-1"}

@@ -13,6 +13,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `REVIEW_SCHEMA`, `review_problems(document)` | The JSON Schema of the [review record](#review-record), version 1, and one line for each reason why a record cannot be used |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
+| `PUBLIC_RUNS` | The [public reads](#public-reads) of the GIAB genomes by run ID, each a `PublicRun` |
 | `AlignedSample`, `Callset` | An alignment or a compressed VCF with its index. Each file is a path or a Retained output. |
 
 ## Run manifest
@@ -174,6 +175,15 @@ Each caller of copy-number variants retains this document: [Spectre](../../tools
 - **`callers` is not a number of votes.** All of them read the depth of the same alignment, so they make the same errors. `error_mode` says this. Count the callset as one kind of evidence.
 - `calls` has the positions and copies of each caller. One caller can have several calls in one variant.
 - `not_assessed` lists the callers that did not run. `regions` has the regions of those that did.
+
+## Public reads
+
+[public-reads.json](src/gwflow_ont_samples/public-reads.json) describes the 14 alignments of HG001 to HG007 that Oxford Nanopore published in January 2025, with two flow cells for each genome:
+the URL, the publisher's MD5 checksum, the run ID, the version, and the license. Production refuses these runs, and the benchmark checks its files against them. They are not in a definition of
+[gwflow-ont-reference](../../pipelines/gwflow-ont-reference), because each reference release would then fetch 2 TB of reads.
+
+[The registry of open data on AWS](https://github.com/awslabs/open-data-registry/blob/main/datasets/ont-open-data.yaml) states the license: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/),
+which excludes commercial use. **A person must decide whether the validation of a clinical pipeline is allowed under it**, before anybody downloads the reads for that.
 
 ## Review record
 

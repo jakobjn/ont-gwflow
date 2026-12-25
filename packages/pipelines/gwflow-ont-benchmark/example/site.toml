@@ -1,0 +1,69 @@
+# The settings of one cluster. `workflow` goes to gwflow's Workflow. All times and sizes are estimates for one genome.
+[workflow.defaults]
+walltime = "01:00:00"
+
+# Copies the results from the work directory.
+[workflow.completion_defaults]
+walltime = "06:00:00"
+
+# The bundle of the human release, which has the truth sets and the strata.
+[reference]
+bundle = "/shared/reference/results/bundles/GRCh38_GIABv3/bundle.json"
+
+[resources.reset]
+cores = 8
+memory = "4g"
+walltime = "24:00:00"
+
+# The stages up to `longcalld` are those of production.
+[resources.intake]
+cores = 4
+memory = "2g"
+walltime = "06:00:00"
+
+[resources.align]
+cores = 16
+memory = "40g"
+walltime = "24:00:00"
+
+[resources.depth]
+cores = 4
+memory = "4g"
+walltime = "02:00:00"
+
+[resources.karyotype]
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.deepvariant]
+cores = 16
+memory = "64g"
+walltime = "12:00:00"
+gather_memory = "2g"
+gather_walltime = "02:00:00"
+
+[resources.longcalld]
+cores = 16
+memory = "64g"
+walltime = "12:00:00"
+
+# The truth sets and the callsets are brought into one form before they are compared.
+[resources.prepare]
+cores = 1
+memory = "2g"
+walltime = "02:00:00"
+
+[resources.happy]
+cores = 8
+memory = "48g"
+walltime = "12:00:00"
+
+[resources.vcfdist]
+cores = 8
+memory = "48g"
+walltime = "12:00:00"
+
+# Development builds have no published images. Name local ones by stage.
+# [images]
+# reset = "/shared/images/gwflow-ont-giab-reset.sif"
+# prepare = "/shared/images/gwflow-ont-score-small.sif"

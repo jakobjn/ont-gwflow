@@ -5,7 +5,7 @@ from pathlib import Path
 
 from gwflow import Task, task_template
 
-from .inputs import Run
+from .inputs import PreparedRun, Run
 from .parameters import FilterParameters
 from .resources import Resources
 
@@ -34,20 +34,28 @@ def samtools_command(image=None):
 @task_template
 def read_intake(
     *,
-    run: Run,
+    run: Run | PreparedRun,
     parameters: FilterParameters,
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
     """Retain the reads of a run that reach the quality cut-off, after checking that the files hold what `validate` saw."""
-    if not isinstance(run, Run) or not isinstance(parameters, FilterParameters) or not isinstance(resources, Resources):
-        raise TypeError("Expected Run, FilterParameters, and Resources")
-    task = Task(inputs=[])
-    delivered = task.logical_input("run", identity=run.identity, metadata={},
-                                   files={str(number): file.path for number, file in enumerate(run.files)})
+    if not isinstance(run, (Run, PreparedRun)) or not isinstance(parameters, FilterParameters) or not isinstance(resources, Resources):
+        raise TypeError("Expected Run or PreparedRun, FilterParameters, and Resources")
+    if isinstance(run, PreparedRun):
+        task = Task(inputs=[run.reads])
+        delivered, staged = run.reads, {"prepared.bam": run.reads}
+        # The document that gwflow writes for a Logical input
+        describe = [f"printf '%s\\n' {shlex.quote(json.dumps({'identity': run.identity, 'files': {'0': 'prepared.bam'}}))} > run.json"]
+    else:
+        task = Task(inputs=[])
+        delivered = task.logical_input("run", identity=run.identity, metadata={},
+                                       files={str(number): file.path for number, file in enumerate(run.files)})
+        staged, describe = None, []
     target = task.target(
         "filter",
         inputs=[delivered],
+        stage_as=staged,
         outputs=[*RETAINED.values()],
         cores=resources.cores,
         memory=resources.memory,
@@ -58,6 +66,7 @@ def read_intake(
     program = files(__package__).joinpath("records.py").read_text()
     arguments = ["run.json", str(float(parameters.min_read_quality)), str(resources.cores - 1)]
     target << "\n".join([
+        *describe,
         f"samtools=$({shlex.join([*RUNTIME, 'samtools', '--version-only'])})",
         f"python=$({shlex.join([*RUNTIME, 'python', '-c', 'import platform; print(platform.python_version())'])})",
         """printf '{"python": "%s", "samtools": "%s"}\\n' "$python" "${samtools%%+*}" > versions.json""",

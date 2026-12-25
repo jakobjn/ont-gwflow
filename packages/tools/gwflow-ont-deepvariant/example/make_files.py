@@ -15,7 +15,8 @@ from workspace import ROOT
 HERE = Path(__file__).resolve().parent
 CONTIGS = {"chr1": 4000, "chr2": 2000, "chrX": 4000, "chrY": 3000, "chrM": 600}
 # The number of the 30 reads that have another base than the reference, by position.
-VARIANTS = {("chr1", 1500): 15, ("chr1", 2500): 30, ("chrX", 500): 15, ("chrX", 2500): 21, ("chrY", 2000): 30, ("chrM", 300): 15}
+VARIANTS = {("chr1", 1500): 15, ("chr1", 2500): 30, ("chrX", 500): 15, ("chrX", 1700): 6, ("chrX", 2500): 24, ("chrX", 3500): 15,
+            ("chrY", 2000): 30, ("chrM", 300): 15}
 OTHER_BASE = dict(zip("ACGT", "GTAC", strict=True))
 
 source = random.Random("small variants")
