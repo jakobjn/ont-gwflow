@@ -31,7 +31,7 @@ A message names the result or the number of the candidate, but never a person or
 | --- | --- |
 | Reported variants | The variants that the reviewers decided to report |
 | Quality of the sample | Every check of every verdict, first the flags and the checks that were not assessed, each with its reason |
-| What was not assessed, and the limits of this report | The pipeline does not verify the identity of the sample. No minimum depth is set, unless a verdict has a check of `mean_depth`. Checks that were not assessed, and those with provisional limits. |
+| What was not assessed, and the limits of this report | The `limitations` of every verdict, such as that nobody verified the identity of the sample. Checks that were not assessed, and those with provisional limits. What the pipeline does not look for. |
 | How the results were made | The releases, the models of each run, the callsets, and the settings without validation |
 | Review | Who signed, as the record says |
 

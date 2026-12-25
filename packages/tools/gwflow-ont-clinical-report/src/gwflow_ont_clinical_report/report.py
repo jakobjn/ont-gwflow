@@ -223,17 +223,13 @@ def reason(check):
 def write_limits(page, verdicts, request):
     section = page.section("What was not assessed, and the limits of this report")
     checks = [check for verdict in verdicts for check in verdict["checks"]]
-    measured = {entry["metric"]: entry for verdict in verdicts for entry in verdict["information"]}
-    texts = ["This pipeline does not verify the identity of the sample. The reads can belong to another person without any sign of it in this report."]
-    if not any(check["metric"] == "mean_depth" for check in checks):
-        depth = measured.get("mean_depth", {"value": None, "reason": None})
-        texts.append(f"No minimum depth is set, so a low depth neither stops nor flags a sample. Mean depth: {shown(depth['value'], depth['reason'])}.")
+    # The gates say what they never check, such as the identity of the sample. So this text changes with the gates.
+    texts = list(dict.fromkeys(text for verdict in verdicts for text in verdict["limitations"]))
     texts += [f"The check of {spaced(check['metric'])} was not assessed. {check['reason']}" for check in checks if check["outcome"] == "not_assessed"]
     if provisional := [spaced(check["metric"]) for check in checks if check["provisional"]]:
         texts.append(f"These checks use provisional limits, which have not been validated: {', '.join(provisional)}.")
     texts += [f"Not assessed: {text}" for text in request["not_assessed"]]
     texts.append("Variants were called only for the callsets in the next section. Every other kind of variant was not assessed.")
-    texts += dict.fromkeys(text for verdict in verdicts for text in verdict["limitations"])
     items = add(section, "ul")
     for text in texts:
         add(items, "li", text)

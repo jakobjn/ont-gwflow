@@ -182,6 +182,7 @@ class ReportTests(unittest.TestCase):
                                                                {"metric": "yield_bases", "value": 38000000000, "reason": None}],
                          limitations=["The gate checks no relatives."])
         page = self.page(verdicts={"align/verdict": judged})
+        self.assertIn(["mean depth", "12.5"], page.rows)
         rows = {row[1]: row for row in page.rows if row[0] in ("Flag", "Not assessed", "Passed")}
         self.assertEqual(rows["contamination"], ["Flag", "contamination", "0.015", "flag above 0.01; stop above 0.02",
                                                  "The value is outside the limits.", "Confirm the variants."])
@@ -191,13 +192,9 @@ class ReportTests(unittest.TestCase):
         self.assertIn("(not validated)", rows["read N50"][3])
         self.assertNotIn("Every check passed", page.sections["Quality of the sample"])
         limits = page.sections["What was not assessed, and the limits of this report"]
-        for text in ("does not verify the identity of the sample", "No minimum depth is set", "Mean depth: 12.5", "The gate checks no relatives.",
-                     "The check of mapping was not assessed. The bundle has no panel.", "have not been validated: read N50."):
+        for text in ("The gate checks no relatives.", "The check of mapping was not assessed. The bundle has no panel.",
+                     "have not been validated: read N50."):
             self.assertIn(text, limits)
-
-    def test_a_minimum_depth_is_not_denied_once_there_is_one(self):
-        limits = self.page(verdicts={"align/verdict": verdict(check("mean_depth", value=31))}).sections
-        self.assertNotIn("No minimum depth", " ".join(limits.values()))
 
     def test_what_the_pipeline_does_not_look_for_and_the_provisional_settings_are_listed(self):
         page = self.page(not_assessed=["the mitochondrial genome"], provisional={"intake": {"min_read_quality": 9.0}, "align": {"preset": "lr:hq"}})
