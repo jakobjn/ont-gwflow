@@ -1,0 +1,18 @@
+# What the report says of the release. Add an acceptance record to see the report without the mark.
+not_assessed = ["the mitochondrial genome"]
+
+[release]
+pipeline = "0.1.0"
+science_profile = 1
+reference_bundle = "example_1"
+
+# [acceptance]
+# record = "ACC-1"
+# accepted_on = "2027-01-31"
+
+[provisional.align]
+preset = "lr:hq"
+
+[resources]
+memory = "1g"
+walltime = "00:10:00"
