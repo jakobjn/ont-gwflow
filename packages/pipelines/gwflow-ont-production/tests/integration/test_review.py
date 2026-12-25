@@ -22,7 +22,7 @@ CALLS = """##fileformat=VCFv4.2
 #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
 chr20\t100123\t.\tA\tG\t50\tcheck\tCALLERS=longcalld;MERGE=one_caller;ERROR_MODES=phased_consensus\tGT\t0/1
 """
-VARIANT = {"callset": "backbone/tiers_vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G", "decision": "report",
+VARIANT = {"callset": "backbone/resolve_vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G", "decision": "report",
            "comment": ""}
 
 
@@ -137,7 +137,7 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     run.wait("review__S1.A3")
     actions, (message,) = planned(run)
     assert actions == set()
-    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: backbone/tiers_mosaic_vcf, backbone/tiers_vcf, cnv/cnvs")
+    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: backbone/resolve_mosaic_vcf, backbone/resolve_vcf, cnv/cnvs")
     assert not (run.results / "S1/A3/report/report.html").exists()
 
 
@@ -156,13 +156,13 @@ REFUSED = {
     "a removed run": (lambda record: record | {"runs": record["runs"] | {"R2": "a" * 64}},
                       "these sequencing runs were added, removed, or changed after the review: R2"),
     "a callset that the report cannot show": (lambda record: record | {"candidates": [VARIANT | {"callset": "cnv/cnvs"}]},
-                                              "candidate 1 is from the callset cnv/cnvs, but the callsets are backbone/tiers_vcf, "),
+                                              "candidate 1 is from the callset cnv/cnvs, but the callsets are backbone/resolve_vcf, "),
     "another release": (lambda record: record | {"release": record["release"] | {"science_profile": 0}},
                         f"it was signed for the science profile 0, and the current one is {VERSION}"),
     "the callset of a single caller": (lambda record: record | {"candidates": [VARIANT | {"callset": "longcalld/sv_vcf"}]},
-                                      "candidate 1 is from the callset longcalld/sv_vcf, but the callsets are backbone/tiers_vcf, "),
-    "a changed result": (lambda record: record | {"results": record["results"] | {"backbone/tiers_vcf": "c" * 64}},
-                         "these results changed after the review: backbone/tiers_vcf"),
+                                      "candidate 1 is from the callset longcalld/sv_vcf, but the callsets are backbone/resolve_vcf, "),
+    "a changed result": (lambda record: record | {"results": record["results"] | {"backbone/resolve_vcf": "c" * 64}},
+                         "these results changed after the review: backbone/resolve_vcf"),
     "a new result": (lambda record: record | {"results": {name: value for name, value in record["results"].items() if name != "align/verdict"}},
                      "these results changed after the review: align/verdict"),
     "a removed flag": (lambda record: record | {"quality": record["quality"][:1]}, "its part `quality` is not what the pipeline wrote"),

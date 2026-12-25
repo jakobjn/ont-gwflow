@@ -2,7 +2,7 @@
 
 from dataclasses import fields
 
-from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, backbone
+from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, PangenomeIndex, backbone
 from gwflow_ont_backbone import Reference as MergeReference
 from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters
@@ -73,6 +73,8 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     call_limits = CallGateParameters(**science_parameters("calls_gate"), provisional=provisional_parameters("calls_gate"))
 
     merge_reference = MergeReference(fasta, fai, bundle.path("tandem_repeats_bed"), par_regions)
+    # Every release must have the graph. A run without the second look would leave more calls to people, and nobody would know why.
+    graph = PangenomeIndex(*(bundle.path(name) for name in ("vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes")))
     merge_parameters = BackboneParameters.from_profile(science_parameters("backbone"))
 
     for sample in manifest.open_samples:
@@ -92,10 +94,11 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             ),
             alias="align", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
         ).outputs
+        aligned_sample = AlignedSample(f"{sample.key}.{ARM}", aligned["bam"], aligned["bai"])
         # The second gate. A Task that reads a callset has to take it from here, so that it waits for the gate.
         called = workflow.task(
             gated_calls(
-                sample=sample.key, alignment=AlignedSample(f"{sample.key}.{ARM}", aligned["bam"], aligned["bai"]), karyotype=aligned["karyotype"],
+                sample=sample.key, alignment=aligned_sample, karyotype=aligned["karyotype"],
                 references=call_references, callers=callers[sample.key], parameters=call_limits,
                 resources=_for_calls(resources), images=_for_calls(images),
             ),
@@ -103,7 +106,8 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
         ).outputs
         merged = workflow.task(
             backbone(
-                calls=_all_calls(f"{sample.key}.{ARM}", called), karyotype=aligned["karyotype"], reference=merge_reference, parameters=merge_parameters,
+                sample=sample.key, calls=_all_calls(f"{sample.key}.{ARM}", called), alignment=aligned_sample, karyotype=aligned["karyotype"],
+                reference=merge_reference, contigs=call_references.deepvariant.contigs, graph=graph, parameters=merge_parameters,
                 resources=resources["backbone"], images=images.get("backbone"),
             ),
             alias="backbone", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/backbone",
