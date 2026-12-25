@@ -2,27 +2,27 @@
 
 from dataclasses import fields
 
-from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences, cnv_evidence
-from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters, deepvariant
-from gwflow_ont_deepvariant import Resources as DeepVariantResources
+from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences
+from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
+from gwflow_ont_gated_calls import CallerParameters, CallReferences, gated_calls
+from gwflow_ont_gated_calls import GateParameters as CallGateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longcalld import Reference as LongcalldReference
-from gwflow_ont_longcalld import Resources as LongcalldResources
-from gwflow_ont_longcalld import longcalld_call
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
 from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
-from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
+from gwflow_ont_samples import AlignedSample, ManifestError, SampleReads
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
-from gwflow_ont_sv_evidence import SvParameters, SvReferences, sv_evidence
+from gwflow_ont_sv_evidence import SvParameters, SvReferences
 
 from .manifest import accepted_models, caller_model
 from .review import Reviews
 from .validate import describe
 
-STAGES = "intake", "align", "deepvariant", "longcalld", "sv", "cnv", "review", "report"
+CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
+STAGES = "intake", "align", *CALLERS, "calls", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -51,23 +51,22 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     # The checks whose files a bundle lacks are not assessed, and the verdict says so.
     references = _references(GateReferences, bundle)
 
+    fasta, fai = bundle.path("fasta"), bundle.path("fai")
     par_regions = bundle.path("par_regions") if "par_regions" in bundle.files else None  # Refused if the reference has chrX or chrY
-    calling_reference = CallingReference.from_index(bundle.path("fasta"), bundle.path("fai"), par_regions)
-    deepvariant_parameters = {sample.key: DeepVariantParameters(caller_model(bundle, "deepvariant", sample), **science_parameters("deepvariant"))
-                              for sample in manifest.open_samples}
-    deepvariant_resources = DeepVariantResources(**resources["deepvariant"])
-
-    longcalld_reference = LongcalldReference(bundle.path("fasta"), bundle.path("fai"))
-    longcalld_parameters = LongcalldParameters(**science_parameters("longcalld"))
-    longcalld_resources = LongcalldResources(**resources["longcalld"])
-
-    # Every release must have these files. Without a caller, a sample would look as if it had none of its variants.
-    sv_references = SvReferences(bundle.path("fasta"), bundle.path("fai"), tandem_repeats=bundle.path("tandem_repeats_bed"),
-                                 graph=bundle.path("minigraph_gfa"), par_regions=par_regions)
-    sv_parameters = SvParameters.from_profile(science_parameters("sv"))
-
-    cnv_references = _references(CnvReferences, bundle)  # The callset names the callers whose files a bundle lacks.
-    cnv_parameters = CnvParameters.from_profile(science_parameters("cnv"))
+    call_references = CallReferences(
+        deepvariant=CallingReference.from_index(fasta, fai, par_regions),
+        longcalld=LongcalldReference(fasta, fai),
+        # Every release must have these files. Without a caller, a sample would look as if it had none of its variants.
+        sv=SvReferences(fasta, fai, tandem_repeats=bundle.path("tandem_repeats_bed"), graph=bundle.path("minigraph_gfa"), par_regions=par_regions),
+        cnv=_references(CnvReferences, bundle),  # The callset names the callers whose files a bundle lacks.
+    )
+    callers = {sample.key: CallerParameters(
+        deepvariant=DeepVariantParameters(caller_model(bundle, "deepvariant", sample), **science_parameters("deepvariant")),
+        longcalld=LongcalldParameters(**science_parameters("longcalld")),
+        sv=SvParameters.from_profile(science_parameters("sv")),
+        cnv=CnvParameters.from_profile(science_parameters("cnv")),
+    ) for sample in manifest.open_samples}
+    call_limits = CallGateParameters(**science_parameters("calls_gate"), provisional=provisional_parameters("calls_gate"))
 
     reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
 
@@ -81,38 +80,36 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             reads[run.key] = intake.outputs["reads"]
             read_metrics[run.key] = intake.outputs["metrics"]
         # Every later Task takes the outputs of this one, so none runs for a sample that is stopped here.
-        gated = workflow.task(
+        aligned = workflow.task(
             gated_alignment(
                 reads=SampleReads(sample.key, reads), read_metrics=RunMetrics(read_metrics), index=index, references=references,
                 alignment=alignment, parameters=limits, resources=resources["align"], images=images.get("align"),
             ),
             alias="align", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
-        )
-        tasks = {"align": gated}  # The reviewers see the results of all Tasks in here, so a new caller belongs here too.
-        aligned = AlignedSample(f"{sample.key}.{ARM}", gated.outputs["bam"], gated.outputs["bai"])
-        tasks["deepvariant"] = workflow.task(
-            deepvariant(alignment=aligned, reference=calling_reference, karyotype=gated.outputs["karyotype"],
-                        parameters=deepvariant_parameters[sample.key], resources=deepvariant_resources, image=images.get("deepvariant")),
-            alias="deepvariant", key=aligned.key, result_dir=f"{sample.key}/{ARM}/deepvariant",
-        )
-        tasks["longcalld"] = workflow.task(
-            longcalld_call(alignment=aligned, reference=longcalld_reference, parameters=longcalld_parameters,
-                           resources=longcalld_resources, image=images.get("longcalld")),
-            alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
-        )
-        tasks["sv"] = workflow.task(
-            sv_evidence(alignment=aligned, longcalld=Callset(aligned.key, tasks["longcalld"].outputs["sv_vcf"], tasks["longcalld"].outputs["sv_tbi"]),
-                        karyotype=gated.outputs["karyotype"], references=sv_references, parameters=sv_parameters,
-                        resources=resources["sv"], images=images.get("sv")),
-            alias="sv", key=aligned.key, result_dir=f"{sample.key}/{ARM}/sv",
-        )
-        tasks["cnv"] = workflow.task(
-            cnv_evidence(alignment=aligned, karyotype=gated.outputs["karyotype"], references=cnv_references, parameters=cnv_parameters,
-                         small_variants=Callset(aligned.key, tasks["deepvariant"].outputs["vcf"], tasks["deepvariant"].outputs["tbi"]),
-                         resources=resources["cnv"], images=images.get("cnv")),
-            alias="cnv", key=aligned.key, result_dir=f"{sample.key}/{ARM}/cnv",
-        )
-        reviews.register(workflow, sample, ARM, tasks)
+        ).outputs
+        # The second gate. A Task that reads a callset has to take it from here, so that it waits for the gate.
+        called = workflow.task(
+            gated_calls(
+                sample=sample.key, alignment=AlignedSample(f"{sample.key}.{ARM}", aligned["bam"], aligned["bai"]), karyotype=aligned["karyotype"],
+                references=call_references, callers=callers[sample.key], parameters=call_limits,
+                resources=_for_calls(resources), images=_for_calls(images),
+            ),
+            alias="calls", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
+        ).outputs
+        # The reviewers see all results in here, so those of a new Task belong here too.
+        results = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
+        reviews.register(workflow, sample, ARM, results)
+
+
+def _for_calls(settings):
+    """The settings of the callers, and of the checks in `calls`, by child of the Composite Task."""
+    return {stage: settings[stage] for stage in CALLERS if stage in settings} | settings.get("calls", {})
+
+
+def _result(name):
+    """The name of a result of `calls` by its stage: sv/consensus_vcf for sv_consensus_vcf, and calls/verdict for verdict."""
+    stage, _, output = name.partition("_")
+    return f"{stage}/{output}" if stage in CALLERS else f"calls/{name}"
 
 
 def _references(record, bundle):

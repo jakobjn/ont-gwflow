@@ -20,7 +20,7 @@ composite.task(quality_gate(verdict=verdict.outputs["verdict"]), alias="gate")
 composite.retain("verdict", source=verdict.outputs["verdict"])
 ```
 
-[gwflow-ont-gated-alignment](../../composites/gwflow-ont-gated-alignment) is a complete example.
+[gwflow-ont-gated-alignment](../../composites/gwflow-ont-gated-alignment) and [gwflow-ont-gated-calls](../../composites/gwflow-ont-gated-calls) are complete examples.
 
 ## Rules
 

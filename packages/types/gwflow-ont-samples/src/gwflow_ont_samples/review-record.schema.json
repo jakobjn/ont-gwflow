@@ -5,7 +5,7 @@
   "description": "What two people reviewed for one sample, what they decided, and their signatures. It is a text file, so it does not prove who wrote it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "sample", "sample_id", "runs", "release", "results", "candidates", "signatures"],
+  "required": ["schema_version", "sample", "sample_id", "runs", "release", "results", "quality", "candidates", "signatures"],
   "properties": {
     "schema_version": {"const": 1},
     "sample": {"description": "The Instance key of the sample.", "type": "string", "minLength": 1},
@@ -17,6 +17,11 @@
     "runs": {"description": "The identity of each sequencing run by its key. The pipeline writes it.", "type": "object"},
     "release": {"description": "The release that made the results. The pipeline writes it.", "type": "object"},
     "results": {"description": "The SHA-256 checksum of each reviewed result by its name. The pipeline writes it.", "type": "object"},
+    "quality": {
+      "description": "For each quality gate, its checks that did not pass or were not assessed, and what it cannot see. The pipeline writes it.",
+      "type": "array",
+      "items": {"type": "object"}
+    },
     "candidates": {
       "description": "The variants that the reviewers looked at, with their decisions. It can be empty.",
       "type": "array",

@@ -4,7 +4,7 @@ Prepares the review of a sample, and writes its report after two people signed. 
 
 | Name | What it does |
 | --- | --- |
-| `unsigned_review(sample=, runs=, release=, results=, resources=, image=)` | Retains a review record that lacks only what the reviewers add. It has the SHA-256 checksum of every result, so it reads each file once, also the alignment. |
+| `unsigned_review(sample=, runs=, release=, results=, verdicts=, resources=, image=)` | Retains a review record that lacks only what the reviewers add. It has the SHA-256 checksum of every result, so it reads each file once, also the alignment. It lists the flags of every verdict and the checks that were not assessed. |
 | `clinical_report(review=, unsigned=, verdicts=, callsets=, parameters=, resources=, image=)` | Retains the report as one HTML file |
 | `SignedReview` | The file of the signed record, its checksum, and what the run manifest says of the sample |
 | `ReviewedCallset` | A compressed VCF file from which a variant can be reported, and its description |
@@ -18,7 +18,7 @@ uses the same names. [gwflow-ont-production](../../pipelines/gwflow-ont-producti
 The workflow checks a record before it plans the report. The job checks again what can change until it runs:
 
 - The record is still the one that the workflow checked.
-- The record names the checksums of the current results, and the files that the job reads have these checksums.
+- The record names the checksums of the current results, and the files that the job reads have these checksums. Its list of flags is the one that the pipeline wrote.
 - No verdict says stop.
 - Each variant to report is in its callset, and the sample carries it. The filter and the genotype in the report come from the callset, so
   nobody types them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.

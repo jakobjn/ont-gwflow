@@ -66,7 +66,7 @@ def run(target, work, arguments=()):
 def review(work, results):
     """The unsigned review of results, which are given as bytes by name."""
     task = unsigned_review(sample="S1", runs={"R1": "a" * 64}, release=RELEASE, results={name: f"/results/{name}" for name in results},
-                           image=IMAGE)
+                           verdicts=[name for name in results if name.endswith("/verdict")], image=IMAGE)
     target = task.targets["review"]
     for staged, source in target.stage_as.items():
         Path(work, staged).parent.mkdir(parents=True, exist_ok=True)
@@ -78,14 +78,34 @@ def review(work, results):
 
 class UnsignedReviewTests(unittest.TestCase):
     def test_it_names_what_is_reviewed_and_lacks_only_what_the_reviewers_add(self):
+        judged = json.dumps(verdict()).encode()
         with tempfile.TemporaryDirectory() as work:
-            record = review(work, {"align/verdict": b"one", "small/vcf": b"two"})
+            record = review(work, {"align/verdict": judged, "small/vcf": b"two"})
             self.assertTrue(json.loads(Path(work, "versions.json").read_text())["python"].startswith("3.12."))
-        self.assertEqual(record["results"], {"align/verdict": hashlib.sha256(b"one").hexdigest(), "small/vcf": hashlib.sha256(b"two").hexdigest()})
+        self.assertEqual(record["results"], {"align/verdict": hashlib.sha256(judged).hexdigest(), "small/vcf": hashlib.sha256(b"two").hexdigest()})
         self.assertEqual((record["sample"], record["runs"]), ("S1", {"R1": "a" * 64}))
         self.assertEqual(record["release"], {"pipeline": "1.2.0", "science_profile": 7, "reference_bundle": "GRCh38_test"})
         self.assertTrue(review_problems(record))
         self.assertEqual(review_problems(record | {"sample_id": "LAB-1", "signatures": SIGNATURES}), [])
+
+
+    def test_the_reviewers_read_the_flags_of_every_gate_and_what_was_not_assessed(self):
+        """Two of the four checks passed. The record names only the others."""
+        first = verdict(check("read_n50"), check("karyotype", "flag", "47,XX,+21", action="Read karyotype.json."), outcome="flag",
+                        limitations=["Nobody verified the identity."])
+        second = verdict(check("snvs"), check("ti_tv_ratio", "not_assessed", None, reason="Too few variants"), outcome="flag") | {"gate": "variant calling"}
+        with tempfile.TemporaryDirectory() as work:
+            record = review(work, {"calls/verdict": json.dumps(second).encode(), "align/verdict": json.dumps(first).encode()})
+        self.assertEqual(record["quality"], [
+            {"gate": "alignment", "outcome": "flag", "limitations": ["Nobody verified the identity."], "not_passed": [
+                {"metric": "karyotype", "value": "47,XX,+21", "outcome": "flag", "reason": None, "action": "Read karyotype.json."}]},
+            {"gate": "variant calling", "outcome": "flag", "limitations": [], "not_passed": [
+                {"metric": "ti_tv_ratio", "value": None, "outcome": "not_assessed", "reason": "Too few variants", "action": None}]}])
+
+    def test_a_review_without_a_verdict_is_refused(self):
+        for verdicts in ([], ["calls/verdict"]):
+            with self.subTest(verdicts=verdicts), self.assertRaises(ValueError):
+                unsigned_review(sample="S1", runs={}, release=RELEASE, results={"align/verdict": "/v"}, verdicts=verdicts, image=IMAGE)
 
 
 class Page(HTMLParser):
@@ -274,6 +294,7 @@ class ReportTests(unittest.TestCase):
         self.assert_refused("not the ones that were reviewed: align/bam. Review the sample again", change=another_review)
         self.assert_refused("The review record changed after this report was planned", change=another_record)
         self.assert_refused("signed for another sample, other sequencing runs, or another release", record_fields={"runs": {"R1": "c" * 64}})
+        self.assert_refused("`quality` of the review record is not what the pipeline wrote", record_fields={"quality": []})
 
     def test_a_stopped_sample_gets_no_report(self):
         for outcome in ("stop", "unknown"):
@@ -324,7 +345,7 @@ class RecordTests(unittest.TestCase):
     """What `validate` of a signed record finds. The pipeline does this before it plans a report."""
 
     def problems(self, **fields):
-        return review_problems({"schema_version": 1, "sample": "S1", "sample_id": "LAB-1", "runs": {}, "release": {}, "results": {},
+        return review_problems({"schema_version": 1, "sample": "S1", "sample_id": "LAB-1", "runs": {}, "release": {}, "results": {}, "quality": [],
                                 "candidates": [], "signatures": SIGNATURES} | fields)
 
     def test_two_different_people_have_to_sign(self):

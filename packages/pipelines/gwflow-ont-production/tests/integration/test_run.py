@@ -23,6 +23,7 @@ IMAGES = {"align": "minimap2", "read_qc": "read-qc", "contamination": "verifybam
           "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate"}
 SV_IMAGES = {"sniffles2": "sniffles2", "cutesv": "cutesv", "svpg": "svpg", "consensus": "sv-consensus"}
 CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"}
+CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-gate"}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
@@ -74,11 +75,11 @@ def run(run_directory, runtime_image, stand_in, tmp_path):
     site = (EXAMPLE / "site.toml").read_text()
     for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^cores = .*$", "cores = 1"), (r"^memory = .*$", 'memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
-    by_stage, by_child, by_sv_caller, by_cnv_caller = (
-        "".join(f'{stage} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for stage, name in names.items())
-        for names in (STAGE_IMAGES, IMAGES, SV_IMAGES, CNV_IMAGES))
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
-    site += f'\n[images]\ndeepvariant = "{deepvariant}"\n{by_stage}[images.align]\n{by_child}[images.sv]\n{by_sv_caller}[images.cnv]\n{by_cnv_caller}'
+    site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'
+    for heading, names in {"": STAGE_IMAGES, "[images.align]\n": IMAGES, "[images.sv]\n": SV_IMAGES, "[images.cnv]\n": CNV_IMAGES,
+                           "[images.calls]\n": CALL_IMAGES}.items():
+        site += heading + "".join(f'{child} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for child, name in names.items())
     path, containers = recording(tmp_path)
     run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
                         files=files | {"site.toml": site, "delivery.json": {"schema_version": 1, "samples": samples}})
@@ -91,7 +92,7 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     run.run()
     with pytest.raises(AssertionError, match="QUALITY STOP: Sample S3 did not pass the alignment gate"):
         run.wait("align__S3.A3", timeout=300)
-    run.wait(*(f"{caller}__{key}.A3" for caller in ("deepvariant", "longcalld", "sv", "cnv") for key in ("S1", "S2")), timeout=600)
+    run.wait("calls__S1.A3", "calls__S2.A3", timeout=600)
 
     verdicts = {key: json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text()) for key in SAMPLES}
     assert {key: verdict["outcome"] for key, verdict in verdicts.items()} == {"S1": "pass", "S2": "flag", "S3": "stop"}
@@ -99,6 +100,14 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     assert [check["metric"] for check in verdicts["S3"]["checks"] if check["outcome"] == "stop"] == ["aligned_reads"]
     # A sample without a flag must not look as if its identity had been checked.
     assert all("does not verify the identity of the sample" in " ".join(verdict["limitations"]) for verdict in verdicts.values())
+
+    # The people have too few variants for a ratio. The second gate says so, and stops nobody for it.
+    for key in ("S1", "S2"):
+        judged = json.loads((run.results / f"{key}/A3/calls/verdict/verdict.json").read_text())
+        outcomes = {check["metric"]: check["outcome"] for check in judged["checks"]}
+        assert (judged["outcome"], judged["gate"], outcomes) == ("flag", "variant calling", {
+            "snvs": "pass", "ti_tv_ratio": "not_assessed", "het_hom_ratio": "not_assessed", "chrx_difference_from_karyotype": "not_assessed"}), judged
+    assert not (run.results / "S3/A3/calls").exists()
 
     for name in ("deepvariant/calls.vcf.gz", "longcalld/small.vcf.gz"):
         for key in ("S1", "S2"):
@@ -122,7 +131,7 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
 
     report = report_after_two_signatures(run, "S2", closed="S3")
     for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
-                 "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
+                 "Checks after the variant calling", "The check of ti tv ratio was not assessed.", "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
                  "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
                  "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs."):
         assert text in report, text
@@ -145,7 +154,7 @@ def assert_only_settings_in_use_are_listed(report, planned):
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
     listed = {row[0] for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {
-        (stage, name) for stage, name in children if f"{stage}__S2.A3/{name}" in planned}
+        (stage, name) for stage, name in children if f"calls__S2.A3/{stage}/{name}" in planned}
     assert "{" not in "".join(cell for row in rows for cell in row), "A table of settings was written as text"
 
 
@@ -158,6 +167,9 @@ def report_after_two_signatures(run, key, closed):
     run.write("run.json", manifest)
     record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
     assert record["results"].keys() >= CALLSETS.keys() | NOT_SHOWN.keys()
+    # Whoever reviews the sample reads the flags of both gates in the record, before any variant.
+    assert {gate["gate"]: [check["metric"] for check in gate["not_passed"]] for gate in record["quality"]} == {
+        "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"]}
     signatures = [{"name": name, "staff_id": name, "signed_on": "2026-12-20", "comment": ""} for name in ("Ada", "Bo")]
     run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures})
     assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}

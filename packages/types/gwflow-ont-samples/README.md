@@ -196,6 +196,11 @@ Two people sign this document before a sample gets a report. The pipeline writes
   "runs": {"R1": "…"},
   "release": {"pipeline": "0.1.0", "science_profile": 5, "reference_bundle": "GRCh38_GIABv3"},
   "results": {"align/bam": "…", "align/verdict": "…", "deepvariant/vcf": "…"},
+  "quality": [{
+    "gate": "variant calling", "outcome": "flag",
+    "not_passed": [{"metric": "het_hom_ratio", "value": 0.71, "outcome": "flag", "reason": null, "action": "…"}],
+    "limitations": ["…"]
+  }],
   "sample_id": "LAB-2026-0001",
   "candidates": [{
     "callset": "deepvariant/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
@@ -210,6 +215,8 @@ Two people sign this document before a sample gets a report. The pipeline writes
 
 - `runs` has a SHA-256 checksum for each sequencing run, of its `Run.identity` as JSON with sorted keys and without spaces. `results` has the checksum of every
   result of the sample. So a record counts only for the reads and the results that the reviewers saw.
+- **Read `quality` before the variants.** For each gate, it has the checks of the [verdict](#verdict) that did not pass or were not assessed, and what the gate cannot see. A
+  changed `quality` makes the record invalid, so nobody can remove a flag.
 - `sample_id` is copied from the referral by a person, and must be the one in the run manifest.
 - `decision` is `report` or `leave_out`. `candidates` can be empty.
 - **Two signers are different people** if both their staff IDs and their names differ. Case, accents, punctuation, spaces, and the order of the words in a name do not

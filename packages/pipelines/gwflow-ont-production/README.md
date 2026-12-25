@@ -1,7 +1,7 @@
 # gwflow-ont-production
 
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
-a sample whose alignment cannot be used, and calls the variants of the others. Two people review the results, and a second run writes the report.
+a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. Two people review the results, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
@@ -54,10 +54,11 @@ right size. The intake Task compares the reads with the digest again.
 | --- | --- | --- | --- |
 | `intake` | `S1.R1` | `S1/intake/R1/` | The [filtered reads](../../tools/gwflow-ont-read-intake/README.md#what-the-task-does) of one run, and their metrics |
 | `align` | `S1.A3` | `S1/A3/` | One alignment of all runs of the sample, and the [gate](../../composites/gwflow-ont-gated-alignment) that judges it. It has a Task and a folder for the alignment, for each check, for the `verdict`, and for the `gate`. |
-| `deepvariant` | `S1.A3` | `S1/A3/deepvariant/` | The [small variants](../../tools/gwflow-ont-deepvariant) as VCF and gVCF, with one copy of chrX and chrY if the karyotype is clearly XY. It runs only after the gate. |
-| `longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets. It runs only after the gate. |
-| `sv` | `S1.A3` | `S1/A3/sv/` | The [structural variants](../../composites/gwflow-ont-sv-evidence) of Sniffles2, cuteSV, and SVPG, each in a folder, and one callset with those of longcallD in `consensus`. It names the callers of each variant, and has genotypes of kanpig. It runs only after the gate. |
-| `cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run. It runs only after the gate. |
+| `calls` | `S1.A3` | `S1/A3/calls/` | Everything that calls variants, and the [second gate](../../composites/gwflow-ont-gated-calls), which judges all callsets together. The next four rows are Tasks in it. The folder has the counts, the `verdict`, and the `gate`. It runs only after the gate of `align`. |
+| `calls/deepvariant` | `S1.A3` | `S1/A3/deepvariant/` | The [small variants](../../tools/gwflow-ont-deepvariant) as VCF and gVCF, with one copy of chrX and chrY if the karyotype is clearly XY |
+| `calls/longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets |
+| `calls/sv` | `S1.A3` | `S1/A3/sv/` | The [structural variants](../../composites/gwflow-ont-sv-evidence) of Sniffles2, cuteSV, and SVPG, each in a folder, and one callset with those of longcallD in `consensus`. It names the callers of each variant, and has genotypes of kanpig. |
+| `calls/cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
@@ -74,7 +75,8 @@ To close a sample, set `"closed": true` in `run.json`. The other samples do not 
    mkdir -p reviews && install -m 660 results/S1/A3/review/unsigned.json reviews/S1.json
    ```
 
-2. Two people review the results. In `reviews/S1.json`, they enter `sample_id` from the referral, the `candidates` with their decisions, and one signature each. See the
+2. Two people review the results. **They read `quality` in the record first.** It has the flags of both [gates](#when-a-sample-stops), the checks that were not assessed, and what the gates
+   cannot see. In `reviews/S1.json`, they enter `sample_id` from the referral, the `candidates` with their decisions, and one signature each. See the
    [review record](../../types/gwflow-ont-samples/README.md#review-record), and what it does not prove.
 3. Run `gwflow run` again. It plans only the report, `S1/A3/report/report.html`. The report needs no network, so the file can be copied anywhere.
 
@@ -88,6 +90,7 @@ No report for S1: reviews/S1.json: these results changed after the review: deepv
 | --- | --- |
 | The record breaks its schema, or two signatures are of the same person | Correct the record. |
 | It is for another sample, or its sample ID is not the one in the run manifest | Find out which sample was reviewed. |
+| Its part `quality` was changed | Restore it from `unsigned.json`. A flag stays in the record, and a signature can have a comment on it. |
 | Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review | Review the sample again, from step 1. |
 | The pipeline has not finished the results | Wait, or look for a failed job. |
 | A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
@@ -112,16 +115,33 @@ No report for S1: reviews/S1.json: these results changed after the review: deepv
 
 ## When a sample stops
 
-If the alignment of a sample cannot be used, the job `gate` of `align__S1.A3` fails with a message that starts with `QUALITY STOP`. Nothing after it runs for that sample, and the other
-samples continue. Any other failure is a technical one.
+Two gates judge each sample. A stop fails a job with a message that starts with `QUALITY STOP`. Nothing after it runs for that sample, and the other samples continue. Any other failure
+is a technical one.
 
-1. Read `S1/A3/verdict/verdict.json`. It lists every metric with its value, limits, outcome, and what to do. The job log shows only a part, because other users can often read it.
-2. If more reads can save the sample, add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
-3. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way.
+| Gate | Job | Verdict | It stops a sample if |
+| --- | --- | --- | --- |
+| [Alignment](../../composites/gwflow-ont-gated-alignment/README.md#checks) | `gate` of `align__S1.A3` | `S1/A3/verdict/verdict.json` | the reads or the alignment cannot be used, for example because of DNA of another person |
+| [Variant calling](../../composites/gwflow-ont-gated-calls/README.md#checks) | `gate` of `calls__S1.A3` | `S1/A3/calls/verdict/verdict.json` | the calls cannot be from a usable human sample: no SNV, far too many, or an impossible ratio of transitions to transversions |
 
-A **flag** does not stop a sample. Someone has to look at it before the report. An abnormal karyotype is a flag. So is a check that could not run, for example because the
-reference bundle lacks its files. The names in the bundle are `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. See the
-[checks of the gate](../../composites/gwflow-ont-gated-alignment/README.md#checks). A sample is not a flag because its identity was not verified, as that holds for every sample.
+1. Read the verdict. It lists every metric with its value, limits, outcome, and what to do. The job log shows only a part, or nothing after the second gate, because other users can often read it.
+2. If the alignment stopped, more reads can save the sample. Add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
+3. If the calls stopped, more of the same reads rarely help. All callsets are in the folders above, and `gwflow clean` keeps them. Find the cause with them and with the
+   first verdict:
+   - Too many variants, or a ratio near that of random errors: look at the read quality and the contamination, and at the basecall model of the run. Then repeat the sequencing, or
+     prepare the library again.
+   - No variant at all: this is an error of the pipeline or of the reference bundle, and not of the sample. Report it to whoever maintains the pipeline, and leave the sample open.
+4. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way. **Nobody can turn a stop into a pass in a run directory.** The limits change only
+   with a [release](#science-profile). Until then, a wrong stop means that the sample needs another way to a result, so report that too.
+
+A **flag** does not stop a sample. The reviewers find the flags of both gates in the [review record](#review-and-report), and the report shows them. A check that could not run is a flag
+too, for example because the reference bundle lacks its files. The names in the bundle are `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. A sample
+is not a flag because its identity was not verified, as that holds for every sample.
+
+- An abnormal karyotype is a flag.
+- **Related parents and ancestry can cause a flag of the second gate.** They change the ratio of heterozygous to homozygous variants, and the number of variants. This is a finding about the
+  family, so handle the verdict like the referral. The [table of causes](../../composites/gwflow-ont-gated-calls/README.md#what-else-can-cause-a-value) lists the others.
+- **Without `depth_regions`, no karyotype is confident.** Then the second gate cannot compare it with chrX, and says so. The heterozygosity of chrX is still in the verdict.
+- The second gate has no limit for a low number of variants, because that depends on the depth.
 
 **The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
 file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)
@@ -137,15 +157,15 @@ of the pipeline holds the sample ID.
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
 | `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. Only its `acceptance` is read: an object with `outcome` (`accepted`), `release` (as in a review record), `record` (the name of the acceptance record), and `accepted_on`. |
-| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, and `cnv`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, and by Task within `align`, `sv`, and `cnv`, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, and `calls`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, and `calls`, for development builds without published images |
 
 ## Science profile
 
 The parameters that decide results, such as the read-quality cut-off, are in [gwflow-ont-science-profile](../../types/gwflow-ont-science-profile), which the benchmark uses too.
 They change only with a release, and a run directory cannot override them.
 
-- The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of the gate and all values of longcallD and of
+- The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
   the stages `sv` and `cnv` are provisional.
 - The model of a caller is not in the profile. The reference bundle names it for each basecall model, in `caller_models`. Production refuses a bundle that names none.
 - **cuteSV, SVPG, and longcallD need a fixed number of supporting reads**, so these values fit only some depths. They are the defaults of the tools, until a depth is chosen. Sniffles2 finds the number from the depth.
