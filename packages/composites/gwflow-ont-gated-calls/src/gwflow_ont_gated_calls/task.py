@@ -59,8 +59,8 @@ def gated_calls(
 
     calls = SampleCalls(deepvariant_vcf=small["vcf"], deepvariant_gvcf=small["gvcf"], longcalld_small_vcf=phased["small_vcf"],
                         longcalld_mosaic_vcf=phased["mosaic_vcf"], sv_vcf=structural["consensus_vcf"], cnvs=copies["cnvs"])
-    counted = add("counts", count_calls, calls=calls, karyotype=karyotype, par_regions=references.deepvariant.par_regions,
-                  parameters=parameters.counting)
+    counted = add("counts", count_calls, calls=calls, karyotype=karyotype, fai=references.deepvariant.fai,
+                  par_regions=references.deepvariant.par_regions, parameters=parameters.counting)
     judged = add("verdict", quality_verdict, sample=sample, gate="variant calling", metrics=[counted["metrics"]], rules=call_rules(parameters),
                  limitations=LIMITATIONS)
     # A flag can show that the parents are related, so the job log names none.

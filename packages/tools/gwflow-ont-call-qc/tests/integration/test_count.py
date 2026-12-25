@@ -11,6 +11,8 @@ ENTRY = Path(__file__).with_name("samples.py")
 # chrX starts with 100 bases that it shares with chrY.
 PAR = "chrX\t0\t100\nchrY\t0\t100\n"
 REGION = {"caller": "qdnaseq", "chromosome": "chr1", "start": 0, "end": 900_000, "expected_copies": 2, "reason": None}
+# The reference has only three autosomes, so nothing is expected on the others.
+INDEX = "".join(f"{contig}\t1000\t0\t60\t61\n" for contig in ("chr1", "chr2", "chr22", "chrX", "chrY", "chrM", "chr3_random"))
 COUNTS = ["snvs", "small_insertions", "small_deletions", "longcalld_snvs", "longcalld_small_insertions", "longcalld_small_deletions",
           "mosaic_variants", "sv_deletions", "sv_insertions", "sv_duplications", "sv_inversions", "sv_breakends"]
 
@@ -52,7 +54,7 @@ EMPTY = {"deepvariant.vcf.gz": vcf(), "deepvariant.g.vcf.gz": vcf(), "longcalld.
 def start(run_directory, runtime_image):
     """A run directory with samples. Each is given by the files in which it differs from the empty one."""
     def start(samples, without_par=()):
-        files = {"samples.json": {key: key not in without_par for key in samples}, "par.bed": PAR}
+        files = {"samples.json": {key: key not in without_par for key in samples}, "par.bed": PAR, "genome.fa.fai": INDEX}
         for key, changed in samples.items():
             files |= {f"{key}/{name}": content for name, content in (EMPTY | changed).items()}
         run = run_directory(ENTRY, files=files, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-call-qc")}, cores=4)
@@ -123,6 +125,21 @@ def test_a_ratio_without_enough_variants_or_without_a_denominator_is_not_measure
     assert found["transitions"]["het_hom_ratio"] == (1.0, None)
     assert found["heterozygous"]["het_hom_ratio"] == (None, "There is no homozygous SNV to compare with.")
     assert found["homozygous"]["het_hom_ratio"] == (0.0, None)  # A real value: the parents of this person can be related.
+
+
+def test_an_autosome_of_the_reference_without_any_snv_is_counted(count):
+    """The callset cannot name a chromosome that it lost, so the names come from the index of the reference."""
+    whole = [*snvs("chr1", "0/1"), *snvs("chr2", "0/1"), *snvs("chr22", "1/1")]  # A child of related parents can have only homozygous SNVs somewhere.
+    no_snv = [
+        ("chr2", 100, "A", "AT", "0/1", "PASS"), ("chr2", 200, "A", "G", "0/1", "LowQual"), ("chr2", 300, "A", "G", "0/0", "RefCall"),
+        ("chr2", 400, "AT", "A,*", "1/2", "PASS"), ("chr2", 500, "A", "G", "0/0", "PASS")]
+    cases = {"whole": whole, "lost": whole[:2], "no_snv": [whole[0], *no_snv, whole[2]], "chrx": snvs("chrX", "0/1"), "no_records": []}
+    found = count({f"{caller}_{case}": {f"{caller}.vcf.gz": vcf(*records)} for case, records in cases.items() for caller in ("deepvariant", "longcalld")})
+    expected = {"whole": 0, "lost": 1, "no_snv": 1, "chrx": 3, "no_records": 3}
+    for case, number in expected.items():
+        # The other caller has no record at all in these samples.
+        assert values(found[f"deepvariant_{case}"], "autosomes_without_snvs", "longcalld_autosomes_without_snvs") == [number, 3], case
+        assert values(found[f"longcalld_{case}"], "autosomes_without_snvs", "longcalld_autosomes_without_snvs") == [3, number], case
 
 
 def test_the_callable_fraction_counts_each_base_once(count):

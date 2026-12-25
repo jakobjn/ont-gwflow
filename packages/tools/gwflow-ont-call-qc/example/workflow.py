@@ -18,6 +18,7 @@ gwf.task(
             cnvs="cnvs.json",
         ),
         karyotype="karyotype.json",
+        fai="genome.fa.fai",
         par_regions="par.bed",
         parameters=CountParameters(**profile["count"]),
         image=os.environ.get("WORKFLOW_SIF"),

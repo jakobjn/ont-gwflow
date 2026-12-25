@@ -121,7 +121,7 @@ is a technical one.
 | Gate | Job | Verdict | It stops a sample if |
 | --- | --- | --- | --- |
 | [Alignment](../../composites/gwflow-ont-gated-alignment/README.md#checks) | `gate` of `align__S1.A3` | `S1/A3/verdict/verdict.json` | the reads or the alignment cannot be used, for example because of DNA of another person |
-| [Variant calling](../../composites/gwflow-ont-gated-calls/README.md#checks) | `gate` of `calls__S1.A3` | `S1/A3/calls/verdict/verdict.json` | the calls cannot be from a usable human sample: no SNV, far too many, or an impossible ratio of transitions to transversions |
+| [Variant calling](../../composites/gwflow-ont-gated-calls/README.md#checks) | `gate` of `calls__S1.A3` | `S1/A3/calls/verdict/verdict.json` | the calls cannot be from a usable human sample: no SNV at all or on one of chr1 to chr22, far too many, or an impossible ratio of transitions to transversions |
 
 1. Read the verdict. It lists every metric with its value, limits, outcome, and what to do. The job log shows only a part, or nothing after the second gate, because other users can often read it.
 2. If the first gate stopped the sample, more reads can save it. Add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
@@ -129,6 +129,8 @@ is a technical one.
    them. Read them together with the first verdict:
    - Too many variants, or a ratio near that of random errors: look at the read quality and the contamination, and at the basecall model of the run. Then sequence again, if needed
      with a new library.
+   - A chromosome without any SNV: data were lost. The verdict says for each of DeepVariant and longcallD how many chromosomes are missing, and where to look.
+     Compare the size of the delivered files with the sequencer, and look at the reads on that chromosome. Report it to whoever maintains the pipeline if the reads are there.
    - No variant at all: this is an error of the pipeline or of the reference bundle, and not of the sample. Report it to whoever maintains the pipeline, and leave the sample open.
 4. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way. **Nobody can turn a stop into a pass in a run directory.** The limits change only
    with a [release](#science-profile). Until then, a wrong stop means that the sample needs another way to a result, so report that too.
@@ -141,7 +143,7 @@ is not a flag because its identity was not verified, as that holds for every sam
 - **Related parents and ancestry can cause a flag of the second gate.** They change the ratio of heterozygous to homozygous variants, and the number of variants. This is a finding about the
   family, so handle the verdict like the referral. The [table of causes](../../composites/gwflow-ont-gated-calls/README.md#what-else-can-cause-a-value) lists the others.
 - **Without `depth_regions`, no karyotype is confident.** Then the second gate cannot compare it with chrX, and says so. The heterozygosity of chrX is still in the verdict.
-- The second gate has no limit for a low number of variants, because that depends on the depth.
+- The second gate has no limit for a low number of variants, because that depends on the depth. A chromosome that lost most of its variants, but not all, passes.
 
 **The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
 file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)

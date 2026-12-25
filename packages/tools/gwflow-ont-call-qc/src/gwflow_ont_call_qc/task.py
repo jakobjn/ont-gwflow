@@ -35,6 +35,7 @@ def count_calls(
     *,
     calls: SampleCalls,
     karyotype: object,
+    fai: object,
     par_regions: object | None = None,
     parameters: CountParameters,
     resources: Resources = Resources(),
@@ -42,13 +43,14 @@ def count_calls(
 ) -> Task:
     """Retain a QC metrics document with the counts and ratios of all callsets of a sample. The README defines each metric.
 
-    `karyotype` is a karyotype document. Without `par_regions`, a BED file with the pseudoautosomal regions, nothing is measured on chrX.
+    `karyotype` is a karyotype document, and `fai` the index of the reference, which names the chromosomes that need SNVs. Without
+    `par_regions`, a BED file with the pseudoautosomal regions, nothing is measured on chrX.
     """
     if not isinstance(calls, SampleCalls) or not isinstance(parameters, CountParameters) or not isinstance(resources, Resources):
         raise TypeError("Expected SampleCalls, CountParameters, and Resources")
-    if not karyotype:
-        raise ValueError("Provide the karyotype document of the sample")
-    staged = {name: getattr(calls, field) for field, name in STAGED.items()} | {"karyotype.json": karyotype}
+    if not karyotype or not fai:
+        raise ValueError("Provide the karyotype document of the sample, and the index of the reference")
+    staged = {name: getattr(calls, field) for field, name in STAGED.items()} | {"karyotype.json": karyotype, "genome.fa.fai": fai}
     if par_regions:
         staged["par.bed"] = par_regions
     task = Task(inputs=[*staged.values()])

@@ -36,7 +36,7 @@ ONE = {"memory": "1g", "walltime": "00:10:00"}
 RESOURCES = {"deepvariant": ONE, "longcalld": ONE, "sv": dict.fromkeys(["sniffles2", "cutesv", "svpg", "consensus"], ONE),
              "cnv": dict.fromkeys(["qdnaseq", "cnvpytor", "merge"], ONE), "counts": ONE, "verdict": ONE, "gate": ONE}
 IMAGES = {child: dict.fromkeys(options, "/local/a.sif") if child in ("sv", "cnv") else "/local/a.sif" for child, options in RESOURCES.items()}
-GOOD = {"snvs": 500, "ti_tv_ratio": 1.8, "het_hom_ratio": 1.5, "chrx_difference_from_karyotype": 0.1}
+GOOD = {"snvs": 500, "autosomes_without_snvs": 0, "longcalld_autosomes_without_snvs": 0, "ti_tv_ratio": 1.8, "het_hom_ratio": 1.5, "chrx_difference_from_karyotype": 0.1}
 
 
 def build(**options):
@@ -89,7 +89,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.judged({}), ("pass", {}))
 
     def test_calls_that_no_usable_sample_can_have_stop(self):
-        for changes in ({"snvs": 0}, {"snvs": 801}, {"ti_tv_ratio": 1.19}, {"ti_tv_ratio": 3.01}):
+        for changes in ({"snvs": 0}, {"snvs": 801}, {"autosomes_without_snvs": 1}, {"longcalld_autosomes_without_snvs": 22}, {"ti_tv_ratio": 1.19}, {"ti_tv_ratio": 3.01}):
             with self.subTest(changes):
                 self.assertEqual(self.judged(changes), ("stop", dict.fromkeys(changes, "stop")))
 
@@ -111,6 +111,14 @@ class RuleTests(unittest.TestCase):
                 self.assertEqual(self.judged({"snvs": 1, name: 0}), ("pass", {}))
                 self.assertEqual(self.verdict["information"], [metric(name, 0)])
 
+    def test_a_lost_chromosome_stops_a_sample_whose_other_numbers_are_good(self):
+        """Whoever decides has to learn how to find the chromosome, and which caller lost it."""
+        self.judged({"autosomes_without_snvs": 1})
+        check = next(check for check in self.verdict["checks"] if check["outcome"] == "stop")
+        self.assertEqual((check["value"], check["provisional"]), (1, False))
+        for text in ("related parents", "deepvariant/calls.vcf.gz", "longcalld_autosomes_without_snvs"):
+            self.assertIn(text, check["action"])
+
     def test_a_check_that_did_not_run_is_not_a_pass(self):
         for name in ("ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"):
             with self.subTest(name):
@@ -123,4 +131,5 @@ class RuleTests(unittest.TestCase):
 
         self.assertEqual(provisional(), set())
         self.assertEqual(provisional("min_snvs_for_ratios"), {"ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"})
-        self.assertEqual(provisional(*(name for name in LIMITS.__dataclass_fields__ if name != "provisional")), set(GOOD))
+        self.assertEqual(provisional(*(name for name in LIMITS.__dataclass_fields__ if name != "provisional")),
+                         set(GOOD) - {"autosomes_without_snvs", "longcalld_autosomes_without_snvs"})

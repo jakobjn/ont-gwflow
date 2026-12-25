@@ -7,7 +7,8 @@ from gwflow_ont_science_profile import provisional_parameters, science_parameter
 from judged import judge, metric
 
 # HG003, as DeepVariant 1.10.0 called him from nanopore reads
-GOOD = {"snvs": 4_400_475, "ti_tv_ratio": 1.744, "het_hom_ratio": 1.118, "chrx_difference_from_karyotype": 0.034}
+LOST = "autosomes_without_snvs", "longcalld_autosomes_without_snvs"
+GOOD = dict.fromkeys(LOST, 0) | {"snvs": 4_400_475, "ti_tv_ratio": 1.744, "het_hom_ratio": 1.118, "chrx_difference_from_karyotype": 0.034}
 
 
 def outcomes(**changes):
@@ -16,11 +17,13 @@ def outcomes(**changes):
     metrics = [metric(name, value, None if value is not None else "Not measured") for name, value in (GOOD | changes).items()]
     written, verdict, _ = judge(call_rules(parameters), metrics, private=True)
     assert written.returncode == 0, written.stderr
-    assert all(check["provisional"] for check in verdict["checks"]), "The benchmark has validated no limit yet"
+    # The benchmark has validated no limit yet. A lost chromosome is an error by definition, so its limit is no value of the profile.
+    assert {check["metric"] for check in verdict["checks"] if not check["provisional"]} == {*LOST}
     return {check["metric"]: check["outcome"] for check in verdict["checks"] if check["outcome"] != "pass"}
 
 
 @pytest.mark.parametrize("name, value, outcome", [
+    ("autosomes_without_snvs", 1, "stop"), ("longcalld_autosomes_without_snvs", 1, "stop"),
     ("snvs", 0, "stop"), ("snvs", 1, None), ("snvs", 5_700_000, None), ("snvs", 5_700_001, "flag"), ("snvs", 8_000_000, "flag"), ("snvs", 8_000_001, "stop"),
     ("ti_tv_ratio", 1.1999, "stop"), ("ti_tv_ratio", 1.2, "flag"), ("ti_tv_ratio", 1.5999, "flag"), ("ti_tv_ratio", 1.6, None),
     ("ti_tv_ratio", 2.3, None), ("ti_tv_ratio", 2.3001, "flag"), ("ti_tv_ratio", 3.0, "flag"), ("ti_tv_ratio", 3.0001, "stop"),

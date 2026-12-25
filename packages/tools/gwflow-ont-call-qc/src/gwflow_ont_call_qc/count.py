@@ -1,7 +1,7 @@
 """Count the calls of one sample, and compare them with each other. The Task carries this text in its command, so it uses only the standard library.
 
-Usage: count.py PARAMETERS, where PARAMETERS is a JSON object. It reads the callsets, karyotype.json, and par.bed, if there is one. Every
-file is read once from its start to its end, because the gVCF file of a human genome has more than 100 million records.
+Usage: count.py PARAMETERS, where PARAMETERS is a JSON object. It reads the callsets, karyotype.json, genome.fa.fai, and par.bed, if there
+is one. Every file is read once from its start to its end, because the gVCF file of a human genome has more than 100 million records.
 """
 
 import json
@@ -23,16 +23,19 @@ def main():
     parameters = json.loads(sys.argv[1])
     needed = parameters["min_snvs_for_ratios"]
     karyotype = json.loads(Path("karyotype.json").read_text())
+    autosomes = AUTOSOMES & {line.split("\t")[0] for line in Path("genome.fa.fai").read_text().splitlines()}
     par = Path("par.bed")
     shared = regions(par, "chrX") if par.exists() else None
 
     called = count_small("deepvariant.vcf.gz")
     diploid = count_small("longcalld.vcf.gz", shared)
     metrics = {name: called[name] for name in ("snvs", "small_insertions", "small_deletions")}
+    metrics["autosomes_without_snvs"] = without_snvs(called, autosomes)
     metrics["ti_tv_ratio"] = ratio(called, "transitions", "transversions", needed, "There is no transversion to compare with.")
     metrics["het_hom_ratio"] = ratio(called, "het", "hom", needed, "There is no homozygous SNV to compare with.")
     metrics["callable_fraction"] = callable_fraction("deepvariant.g.vcf.gz", parameters["min_callable_genotype_quality"])
     metrics |= {f"longcalld_{name}": diploid[name] for name in ("snvs", "small_insertions", "small_deletions")}
+    metrics["longcalld_autosomes_without_snvs"] = without_snvs(diploid, autosomes)
     metrics["mosaic_variants"] = sum(1 for _ in records("mosaic.vcf.gz", AUTOSOMES))
     metrics |= count_structural("sv.vcf.gz")
     metrics |= count_copy_numbers(json.loads(Path("cnvs.json").read_text()))
@@ -69,7 +72,10 @@ def records(path, contigs):
 
 
 def count_small(path, shared=None):
-    """Count the small variants with the filter PASS on the autosomes by class, and the genotypes of SNVs, also on chrX outside `shared`."""
+    """Count the small variants with the filter PASS on the autosomes by class, and the genotypes of SNVs, also on chrX outside `shared`.
+
+    The SNVs of each autosome are counted by its name too.
+    """
     counts = Counter()
     for contig, position, _, reference, alternatives, _, passed, _, _, values, *_ in records(path, AUTOSOMES | {"chrX"}):
         if passed != "PASS":
@@ -87,6 +93,7 @@ def count_small(path, shared=None):
             if fits_snv(reference, allele):
                 changes = [(old, new) for old, new in zip(reference.upper(), allele.upper(), strict=True) if old != new]
                 counts["snvs"] += len(changes)
+                counts[contig] += len(changes)
                 counts["transitions"] += sum(change in TRANSITIONS for change in changes)
             elif re.fullmatch("[A-Za-z]+", allele):  # Not the * of a deletion that has a record of its own
                 counts["small_insertions" if len(allele) > len(reference) else "small_deletions"] += 1
@@ -104,6 +111,13 @@ def snv_zygosity(reference, genotype):
 def fits_snv(reference, allele):
     """Whether an allele has the length of the reference, as the reference itself does."""
     return len(allele) == len(reference) and allele != "*"
+
+
+def without_snvs(counts, autosomes):
+    """The number of autosomes without a single SNV. They come from the reference, because a callset does not name a chromosome that it lost."""
+    if not autosomes:
+        return "The reference has none of chr1 to chr22."
+    return sum(counts[name] == 0 for name in autosomes)
 
 
 def ratio(counts, above, below, needed, without):

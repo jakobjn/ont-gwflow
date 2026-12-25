@@ -18,8 +18,8 @@ IMAGES = {
 GENOME = Genome.invent(5, length=30000, spacing=150, chromosomes=("chr1", "chr2", "chrX", "chrY"), varied=("chr1", "chr2", "chrX"))
 MALE = {"chr1": 2, "chr2": 2, "chrX": 1, "chrY": 1}
 MAN = Person(GENOME, "man", MALE)
-# The genome of the reference itself, without a single variant
-NOBODY = Person(Genome(GENOME.sequences, []), "nobody", MALE)
+# The same man, but the callers find nothing on chr2, as after a loss of data
+LOST = Person(Genome(GENOME.sequences, [variant for variant in GENOME.variants if variant.chromosome != "chr2"]), "man", MALE)
 FILES = {"genome.fa": GENOME.fasta(), "genome.fa.fai": GENOME.fai(), "graph.gfa": GENOME.graph(), "repeats.bed": "chr1\t5000\t5100\n",
          "par.bed": "chrX\t0\t1000\nchrY\t0\t1000\n", "profile.toml": PROFILE}
 RAW = ["deepvariant/calls.vcf.gz", "deepvariant/calls.g.vcf.gz", "longcalld/small.vcf.gz", "longcalld/sv.vcf.gz", "longcalld/mosaic.vcf.gz",
@@ -64,10 +64,10 @@ def gate_log(run, key):
 
 
 def test_a_stop_blocks_its_own_sample_only_and_keeps_every_callset(register):
-    run = register({"man": (MAN, "XY"), "wrong": (MAN, "XX"), "nobody": (NOBODY, "XY")})
+    run = register({"man": (MAN, "XY"), "wrong": (MAN, "XX"), "lost": (LOST, "XY")})
     run.run()
-    with pytest.raises(AssertionError, match="QUALITY STOP: Sample nobody did not pass the variant calling gate"):
-        run.wait("calls__nobody.A3", timeout=600)
+    with pytest.raises(AssertionError, match="QUALITY STOP: Sample lost did not pass the variant calling gate"):
+        run.wait("calls__lost.A3", timeout=600)
     run.wait("use__man", "use__wrong", timeout=600)
 
     outcome, checks, information = verdict(run, "man")
@@ -75,19 +75,19 @@ def test_a_stop_blocks_its_own_sample_only_and_keeps_every_callset(register):
     assert information["chrx_relative_heterozygosity"] == 0 and information["longcalld_snvs"] > 100
     # DeepVariant believes the karyotype. The check does not, because the calls of longcallD do not depend on it.
     assert verdict(run, "wrong")[:2] == ("flag", {"chrx_difference_from_karyotype": "flag"})
-    outcome, checks, _ = verdict(run, "nobody")
-    assert outcome == "stop" and checks == {"snvs": "stop"} | dict.fromkeys(["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"], "not_assessed")
+    # Every other check passes, so only this one can see that a chromosome is missing.
+    assert verdict(run, "lost")[:2] == ("stop", {"autosomes_without_snvs": "stop", "longcalld_autosomes_without_snvs": "stop"})
 
     def kept():
         return {key: {str(path.relative_to(run.results / key)) for path in (run.results / key).rglob("*") if path.is_file()}
-                for key in ("man", "nobody")}
+                for key in ("man", "lost")}
 
     before = kept()
-    assert {f"A3/{path}" for path in RAW} <= before["nobody"]
-    assert before["man"] - before["nobody"] == {"A3/calls/gate/versions.json", "use/used.txt"} and not before["nobody"] - before["man"]
+    assert {f"A3/{path}" for path in RAW} <= before["lost"]
+    assert before["man"] - before["lost"] == {"A3/calls/gate/versions.json", "use/used.txt"} and not before["lost"] - before["man"]
     run.gwflow("clean", "--delete")
     assert kept() == before, "A clean-up removed results of a child, because the composite does not retain them"
-    assert not (run.results / "nobody/use").exists()
+    assert not (run.results / "lost/use").exists()
 
     # A flag is a finding too, so the job log is the same for a sample with one and a sample without.
     assert gate_log(run, "man") and gate_log(run, "man") == gate_log(run, "wrong")

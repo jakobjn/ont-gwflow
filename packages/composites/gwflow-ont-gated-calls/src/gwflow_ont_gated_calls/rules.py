@@ -6,7 +6,8 @@ from gwflow_ont_quality_gate import Rule
 LIMITATIONS = (
     "The gate after the variant calling has no limit for the callable fraction, for a low number of SNVs, or for the numbers of insertions, deletions, "
     "structural, mosaic, and copy-number variants. All of them change with the depth of the sample, and this version of the pipeline sets no depth. "
-    "So a callset that lacks many variants can pass. The verdict shows the values.",
+    "So a callset that lacks many variants can pass, also if most calls of one chromosome are lost. Only one of chr1 to chr22 without any SNV is a "
+    "stop. The verdict shows the values.",
     "The gate after the variant calling cannot rule out DNA of another person. The check of the contamination after the alignment looks for that.",
     "The check of chrX compares one copy with more than one. It cannot tell two copies from three, and it says nothing about chrY.",
 )
@@ -28,6 +29,8 @@ def call_rules(parameters):
                    "After a flag, look at the contamination in the verdict on the alignment. DNA of another person, three sets of chromosomes, and false "
                    "calls all raise the number. The ancestry changes it too, and it is highest for African ancestry.",
         ),
+        "autosomes_without_snvs": _lost_chromosome("DeepVariant", "deepvariant/calls.vcf.gz", "longcalld_autosomes_without_snvs"),
+        "longcalld_autosomes_without_snvs": _lost_chromosome("longcallD", "longcalld/small.vcf.gz", "autosomes_without_snvs"),
         "ti_tv_ratio": Rule(
             stop_below=parameters.stop_low_ti_tv, flag_below=parameters.flag_low_ti_tv,
             flag_above=parameters.flag_high_ti_tv, stop_above=parameters.stop_high_ti_tv,
@@ -49,3 +52,14 @@ def call_rules(parameters):
                    "another person change it too. Confirm the copies of chrX with another method before a variant on chrX or chrY is reported.",
         ),
     }
+
+
+def _lost_chromosome(caller, callset, other):
+    """One autosome without any SNV is an error by definition, so this limit is no value of a science profile."""
+    return Rule(
+        stop_above=0,
+        action=f"Use no callset of this sample, because data were lost. Everyone has SNVs on each of chr1 to chr22, also a child of related parents and a "
+               f"person with both copies from one parent, because their homozygous differences from the reference are SNVs too. Count the SNVs of each "
+               f"chromosome in {callset} to find the one without any. If {other} is 0, {caller} lost it: look at its jobs, and at the size of its files. "
+               f"If not, look for reads on that chromosome in the alignment, and compare the alignment with the delivered files.",
+    )

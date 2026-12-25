@@ -40,7 +40,7 @@ def exercise(work):
         return row["attempt_id"], {metric["metric"]: metric["value"] for metric in document["metrics"]}
 
     # Counted by hand: 6 transitions and 3 transversions, 6 heterozygous and 3 homozygous sites. All 6 sites on chrX are homozygous.
-    expected = {"snvs": 9, "small_insertions": 1, "small_deletions": 1, "ti_tv_ratio": 2.0, "het_hom_ratio": 2.0, "callable_fraction": 0.75,
+    expected = {"snvs": 9, "autosomes_without_snvs": 0, "longcalld_autosomes_without_snvs": 0, "small_insertions": 1, "small_deletions": 1, "ti_tv_ratio": 2.0, "het_hom_ratio": 2.0, "callable_fraction": 0.75,
                 "mosaic_variants": 1, "sv_deletions": 2, "sv_insertions": 1, "cnv_deletions": 0,
                 "chrx_relative_heterozygosity": 0.0, "chrx_difference_from_karyotype": 0.0}
     first, metrics = run()

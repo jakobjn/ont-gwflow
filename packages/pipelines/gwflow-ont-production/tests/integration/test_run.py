@@ -106,7 +106,8 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
         judged = json.loads((run.results / f"{key}/A3/calls/verdict/verdict.json").read_text())
         outcomes = {check["metric"]: check["outcome"] for check in judged["checks"]}
         assert (judged["outcome"], judged["gate"], outcomes) == ("flag", "variant calling", {
-            "snvs": "pass", "ti_tv_ratio": "not_assessed", "het_hom_ratio": "not_assessed", "chrx_difference_from_karyotype": "not_assessed"}), judged
+            "snvs": "pass", "autosomes_without_snvs": "pass", "longcalld_autosomes_without_snvs": "pass",
+            "ti_tv_ratio": "not_assessed", "het_hom_ratio": "not_assessed", "chrx_difference_from_karyotype": "not_assessed"}), judged
     assert not (run.results / "S3/A3/calls").exists()
 
     for name in ("deepvariant/calls.vcf.gz", "longcalld/small.vcf.gz"):

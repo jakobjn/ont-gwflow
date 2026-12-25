@@ -2,7 +2,7 @@
 
 Counts the calls of one sample in every callset, and compares them with each other. It judges nothing. Python 3.12 and HTSlib 1.25.
 
-`count_calls(calls=SampleCalls(...), karyotype=, par_regions=, parameters=CountParameters(min_callable_genotype_quality=, min_snvs_for_ratios=), resources=, image=)`
+`count_calls(calls=SampleCalls(...), karyotype=, fai=, par_regions=, parameters=CountParameters(min_callable_genotype_quality=, min_snvs_for_ratios=), resources=, image=)`
 retains
 
 | Output | File | Content |
@@ -19,10 +19,12 @@ retains
 | Metric | Callset | Definition |
 | --- | --- | --- |
 | `snvs`, `small_insertions`, `small_deletions` | DeepVariant, `FILTER` `PASS` | The alternative alleles that the genotype carries |
+| `autosomes_without_snvs` | The same | How many of chr1 to chr22 add nothing to `snvs`. The chromosomes come from `fai`, the index of the reference, because a callset does not name a chromosome that it lost. |
 | `ti_tv_ratio` | The same | Transitions (A and G, or C and T) divided by all other SNVs |
 | `het_hom_ratio` | The same | Sites with two different alleles divided by sites with two copies of one alternative allele. Only SNVs count. |
 | `callable_fraction` | The gVCF file of DeepVariant | The bases with a full genotype of at least `min_callable_genotype_quality`, divided by all bases that the file covers. DeepVariant writes nothing for an N in the reference. |
 | `longcalld_snvs`, `longcalld_small_insertions`, `longcalld_small_deletions` | The small variants of longcallD, `PASS` | As for DeepVariant |
+| `longcalld_autosomes_without_snvs` | The same | As for DeepVariant, from `longcalld_snvs` |
 | `mosaic_variants` | The mosaic variants of longcallD | All records |
 | `sv_deletions`, `sv_insertions`, `sv_duplications`, `sv_inversions`, `sv_breakends` | The consensus of the callers of structural variants | All records by `SVTYPE`, also those without a genotype. A translocation has up to two records. |
 | `cnv_deletions`, `cnv_duplications` | The CNV callset | All records by type |
@@ -45,6 +47,7 @@ A metric without a value has a reason instead. It is never 0 or infinite because
 | --- | --- |
 | Both ratios, and both metrics of chrX | There are fewer than `min_snvs_for_ratios` SNVs, or sites with a genotype, to divide. For the metrics of chrX, both chrX and the other chromosomes need enough of them. Or the denominator is 0. |
 | `callable_fraction` | The gVCF file covers no base. |
+| `autosomes_without_snvs`, `longcalld_autosomes_without_snvs` | The reference has none of chr1 to chr22. |
 | `cnv_deletions`, `cnv_duplications` | No caller judged the read depth of chr1 to chr22. |
 | Both metrics of chrX | There is no `par_regions`. |
 | `chrx_difference_from_karyotype` | The karyotype is `not_confident`. The heterozygosity itself is still there. |
