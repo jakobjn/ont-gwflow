@@ -108,6 +108,10 @@ something. End-to-end runs of a pipeline happen on the HPC.
 Tests that need a reference use the finished bundle in [fixtures/reference](fixtures/reference/README.md). It has 100 kb of
 chr20 at its GRCh38 coordinates and all of chrM.
 
+An image that is too large for every check is never built by one. Its package has a `tests/stand_in/` directory: a program that stands in for the tool, and
+`stand_in.toml` with the package whose small image it runs in. The example then uses both, and a test gets them from the fixture `stand_in`. The
+program must refuse options that the real tool does not have. [gwflow-ont-deepvariant](packages/tools/gwflow-ont-deepvariant/README.md#test-a-checkout) is the only one so far.
+
 Run directories go in `/dev/shm`, which uses memory, so keep test files small. Set `ONT_GWFLOW_RUNS` to put them
 elsewhere. The released gwflow 1.2.0 must not be used on btrfs. It fails there with "Attempt record access marker
 disappeared", and the harness explains that when it happens. A [fixed copy](#environment) works. The harness stops its workers even if the test session is killed, and the next session removes

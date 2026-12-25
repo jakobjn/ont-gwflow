@@ -7,6 +7,7 @@ import sys
 import pytest
 from image import runtime_image as build_runtime_image
 from run_directory import RunDirectory, environment, supervised, temporary_directory
+from stand_in import image_and_environment
 from workspace import ROOT
 
 
@@ -21,6 +22,12 @@ def run_directory():
 def runtime_image():
     """Get the built image of a package with `runtime_image("gwflow-ont-line-count")`."""
     return lambda name: build_runtime_image(next(ROOT.glob(f"packages/tools/{name}")))
+
+
+@pytest.fixture(scope="session")
+def stand_in():
+    """Get the image and the `env` for a package that has tests/stand_in. See tests/stand_in.py."""
+    return lambda name: image_and_environment(next(ROOT.glob(f"packages/tools/{name}")))
 
 
 def pytest_collect_file(file_path, parent):
@@ -38,10 +45,13 @@ class Example(pytest.Item):
 
     def runtest(self):
         package = self.path.parents[2]
-        options = ["--image", build_runtime_image(package)] if (package / "images").is_dir() else []
+        options, extra = [], {}
+        if (package / "images").is_dir():
+            image, extra = image_and_environment(package)
+            options = ["--image", image]
         # An interrupt, unlike a termination, lets the script stop the workers it started.
         with temporary_directory() as work, supervised([sys.executable, self.path, "--workdir", work / "run", *options],
-                                                       orphan_signal="INT", env=environment()) as script:
+                                                       orphan_signal="INT", env=environment(**extra)) as script:
             if script.wait(timeout=1200):
                 workers = work / "run/workers.log"
                 raise AssertionError(f"{self.path} failed\n{workers.read_text() if workers.exists() else ''}")
