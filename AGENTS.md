@@ -169,6 +169,8 @@ the directory that was left.
 - `environment.yml` and `conda-linux-64.lock` define one frontend environment: gwflow 1.2.0, gwf 3.0.0, and Python 3.12.
   `./dev` creates it in `~/.cache/ont-gwflow/envs/`, in a directory named after the lock's checksum. Worktrees with the same lock
   share it, and nothing is ever installed into it.
+- The packages of that lock are kept in `~/.cache/ont-gwflow/packages/`, and each file is named by its SHA-256. `./dev` and `./dev release` take them from there, check them, and
+  download only what is missing or damaged. You can delete them.
 - Each worktree has its own small `.env/` on top, holding installed copies of that worktree's packages. Worktrees therefore
   never replace each other's packages. The copies are not editable installs. `./dev check` and `./dev install` refresh
   the changed ones, so a file missing from the built package shows up in the tests.

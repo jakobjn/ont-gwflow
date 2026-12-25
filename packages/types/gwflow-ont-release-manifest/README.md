@@ -19,6 +19,7 @@ The new directory gets this content. **Nothing is published**, and no setting ca
 | `channel/` | A local Conda channel: the packages of this repository, and all packages of the lock |
 | `images/` | One SIF file for each package with an image. It is a hard link to the shared image, or a copy on another file system. |
 
+- The packages of the lock come from the shared cache, so a second release needs no network.
 - Changes that are not committed are refused, also untracked files, and the message names them. The packages are built from the commit.
 - `./dev rebuild /shared/releases/1 PREFIX` creates the environment from the directory, without the network. It refuses files that differ from the manifest.
 - **Keep the directory.** Nobody can build the same package files and images again, bit by bit. See [below](#what-a-second-build-changes).
@@ -39,6 +40,18 @@ The manifest is a record of what was built, so the values come from the built fi
 | `images.*.tools` | The Conda records inside the image, for each package that the source asks for by name. For other tools, the command `tool-versions` in the recipe runs in the image. |
 | `profiles` | The science profile that was installed, with every value and whether it is provisional |
 | `reference_bundle` | The manifest given with `--bundle`, after a comparison with the checksum of every file |
+
+## How a fixed gwflow gets into a release
+
+**Nobody has decided this yet.** The lock names the published gwflow 1.2.0, so every release holds that one. `./dev gwflow DIRECTORY` changes only a worktree, and never a release. A fixed
+gwflow can get into a release in two ways:
+
+| Way | What it needs |
+| --- | --- |
+| The fix is published by the gwflow project | A new version there. Then change `environment.yml` and the tests that name the version, run `./dev lock`, and make a release. |
+| We build a Conda package of the fixed source ourselves | Its own version number, because a second 1.2.0 cannot be told apart by name. Somebody who keeps the package and its source. And another rule for locks: `./dev` accepts only packages from `https://conda.anaconda.org`, and downloads them from there. |
+
+Both change `engine.gwflow`, so `./dev compare` names every benchmark stage. An acceptance of the earlier release does not hold for the new one.
 
 ## What a second build changes
 

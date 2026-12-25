@@ -124,7 +124,7 @@ def build_channel(source, built, channel, work):
     conda(work, "build", "--no-anaconda-upload", "--no-test", "--override-channels", "--channel", channel.as_uri(),
           "--croot", work / "build", "--output-folder", work / "built", *(package.path / "conda-recipe" for package in built))
     for file in work.glob("built/noarch/*.conda"):
-        file.rename(channel / "noarch" / file.name)
+        shutil.move(file, channel / "noarch")  # The release can be on another file system.
     conda(work, "index", "--threads", "4", channel)
 
 
@@ -138,9 +138,10 @@ def conda(work, *args):
     """Run conda without the network, and without the settings of the user, which can hold a token or switch on an upload."""
     settings = work / "condarc"
     settings.write_text("anaconda_upload: false\nconda_build:\n  pkg_format: 2\n")
-    # Its own package cache, because the shared one can hold an earlier build with the same file name.
+    # Its own package cache, because the shared one can hold an earlier build with the same file name. Conda leaves files in TMPDIR.
     run([os.environ.get("CONDA_EXE", "conda"), *args], env={
-        "PATH": os.environ["PATH"], "HOME": str(work), "CONDARC": str(settings), "CONDA_PKGS_DIRS": str(work / "packages"), "CONDA_OFFLINE": "true"})
+        "PATH": os.environ["PATH"], "HOME": str(work), "TMPDIR": str(work), "CONDARC": str(settings), "CONDA_PKGS_DIRS": str(work / "packages"),
+        "CONDA_OFFLINE": "true"})
 
 
 def rebuild(release, prefix):

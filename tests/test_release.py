@@ -10,12 +10,14 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
 from conftest import ROOT, Repository
 from gwflow_ont_reference_bundle import schema_problems
 from gwflow_ont_release_manifest import RELEASE_SCHEMA
+from run_directory import temporary_directory
 
 BUNDLE = ROOT / "fixtures/reference/bundles/tiny_1/bundle.json"
 TOOL, PIPELINE = "gwflow-ont-line-count", "gwflow-ont-production"
@@ -70,14 +72,30 @@ def build(repository, directory):
 
 
 @pytest.fixture(scope="module")
-def released(tmp_path_factory, worker_id):
-    """The example repository and the directory of its release. All processes of a test session share one, because a build takes most of a minute."""
+def shared(tmp_path_factory, worker_id):
+    """Make a directory that all processes of a test session share.
+
+    Its name is a link that appears after `make` succeeded. After a failure, the next process therefore starts again in a new directory, and shows the
+    real reason. A link, unlike a new name, also suits a Conda environment, whose files hold their own path.
+    """
     base = tmp_path_factory.getbasetemp()
-    path = (base if worker_id == "master" else base.parent) / "released"
-    with (path.with_suffix(".lock")).open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if not path.exists():
-            build(example(path / "repository"), path / "release")
+
+    def shared(name, make):
+        link = (base if worker_id == "master" else base.parent) / name
+        with link.with_suffix(".lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not link.exists():
+                directory = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=link.parent))
+                make(directory)
+                link.symlink_to(directory)
+        return link.resolve()
+    return shared
+
+
+@pytest.fixture(scope="module")
+def released(shared):
+    """The example repository and the directory of its release. A build takes most of a minute."""
+    path = shared("released", lambda path: build(example(path / "repository"), path / "release"))
     return Repository.at(path / "repository"), path / "release"
 
 
@@ -195,11 +213,14 @@ def test_a_bundle_that_does_not_match_its_manifest_is_refused(tmp_path):
     assert not (tmp_path / "release").exists()
 
 
-def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, tmp_path):
+def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, monkeypatch):
+    """The second release is on another file system than the temporary files, and needs no network."""
     repository, first = released
-    second = build(repository, tmp_path / "release")
+    monkeypatch.setenv("https_proxy", "http://127.0.0.1:9")  # Nothing answers there.
+    with temporary_directory() as directory:
+        second = build(repository, directory / "release")
+        comparison = repository.dev("compare", first / "release.json", directory / "release/release.json")
     assert list(second) == sorted(second)
-    comparison = repository.dev("compare", first / "release.json", tmp_path / "release/release.json")
     assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}", "The releases have the same content."]
     for name in second["packages"]:
         # Conda writes the time and the directory of a build into the package. The README of the repository says so.
@@ -261,17 +282,14 @@ Path("problem.json").write_text(json.dumps(installation_problem(json.loads(Path(
 
 
 @pytest.fixture(scope="module")
-def rebuilt(released, tmp_path_factory, worker_id):
-    """An environment that `rebuild` made. All processes of a test session share it, so a test works on a copy."""
-    base = tmp_path_factory.getbasetemp()
-    prefix = (base if worker_id == "master" else base.parent) / "rebuilt"
+def rebuilt(released, shared):
+    """An environment that `rebuild` made. The tests share it, so each works on a copy."""
     repository, release = released
-    with prefix.with_suffix(".lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if not prefix.exists():
-            result = repository.dev("rebuild", release, prefix)
-            assert result.returncode == 0, result.stderr
-    return prefix
+
+    def rebuild(path):
+        result = repository.dev("rebuild", release, path / "environment")
+        assert result.returncode == 0, result.stderr
+    return shared("rebuilt", rebuild) / "environment"
 
 
 @pytest.fixture

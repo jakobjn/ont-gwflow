@@ -154,9 +154,18 @@ and `workflow.py`, where only the people in charge can write. The check does not
 
 **A gwflow from `./dev gwflow` never counts**, because the release has the published gwflow from the lock. The two have the same version number.
 
-### What a local image would need
+### What must be decided before a report can lose its mark
 
-Images are only local files so far, so at present every report has the mark. Before a local image can count as the accepted one, a run would have to check that:
+Images are only local files so far, so at present every report has the mark, also with a good acceptance record. **Nobody has decided yet** which images can count:
+
+| Choice | What it needs | Cost |
+| --- | --- | --- |
+| Images from a registry | A registry, the names in it, and somebody who may publish there. Each package then names its image in `image-manifest.json`, which is part of the accepted code. The site profile names no local images. `./dev release` would have to compare the published image with the SIF that it records, which it does not do yet. | A download for each image |
+| Local images with a checksum | The checks below, which do not exist yet, and a directory that only the people in charge can write to | About 5 seconds for every gwflow command, and more on a shared file system |
+
+The accepted release also needs the gwflow that will run in production. See [how a fixed gwflow gets into a release](../../types/gwflow-ont-release-manifest/README.md#how-a-fixed-gwflow-gets-into-a-release).
+
+Before a local image can count as the accepted one, a run would have to check that:
 
 - every stage names an image, and its SHA-256 is `sif_sha256` of the package that the stage uses, in the accepted manifest;
 - nobody replaces the file between the plan and the end of the last job. gwflow notices another size or modification time, but does not read the content.
