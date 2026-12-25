@@ -58,7 +58,7 @@ def exercise(work):
     assert first.keys() == {INDEX, GATED} | {f"{GATED}/{child}" for child in IMAGES}
     document = json.loads(verdict.read_text())
     assert document["outcome"] == "pass", document
-    assert {check["metric"] for check in document["checks"] if check["provisional"]} == {"mean_depth", "read_n50"}
+    assert {check["metric"] for check in document["checks"] if check["provisional"]} == {"read_n50"}
     results = retained(work)
     gwflow("clean", "--delete")
     assert retained(work) == results, "A clean-up removed results of a child, because the composite does not retain them"
@@ -67,15 +67,15 @@ def exercise(work):
     # A changed limit repeats the judgment, and neither the alignment nor its measurements.
     profile = work / "profile.toml"
     text = profile.read_text()
-    assert "min_mean_depth = 8" in text
-    profile.write_text(text.replace("min_mean_depth = 8", "min_mean_depth = 9"))
+    assert "min_read_n50 = 500" in text
+    profile.write_text(text.replace("min_read_n50 = 500", "min_read_n50 = 600"))
     again = {name for name, row in status().items() if row["next_action"] != "reuse"}
     assert again == {GATED, f"{GATED}/verdict", f"{GATED}/gate"}, again
     second = run()
     assert {name for name in first if first[name] != second[name]} == again
 
     # A stop fails the gate, and keeps the verdict.
-    profile.write_text(text.replace("min_mean_depth = 8", "min_mean_depth = 30"))
+    profile.write_text(text.replace("min_read_n50 = 500", "min_read_n50 = 5000"))
     gwflow("run")
     failed = subprocess.run([GWFLOW, "-b", "local", "wait", "--interval", "1", "--timeout", "600"], check=False)
     assert failed.returncode

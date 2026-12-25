@@ -19,7 +19,7 @@ verdict = gwf.task(
             "contamination": Rule(action="Repeat the extraction.", **profile["contamination"]),
             "karyotype": Rule(action="Confirm it with another method.", expected=("46,XX", "46,XY"), otherwise="flag"),
         },
-        not_assessed={"contamination": "This example has no contamination panel."},
+        not_measured={"contamination": "This example has no contamination panel."},
         limitations=["This gate does not verify the identity of the sample."],
         resources=resources,
         image=image,

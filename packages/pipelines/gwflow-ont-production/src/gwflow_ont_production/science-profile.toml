@@ -19,10 +19,9 @@ preset = "lr:hq"
 # doi:10.1038/s41525-020-00154-9, Table 3.
 flag_contamination = 0.01
 stop_contamination = 0.02
-# The mean depth of the autosomes. This is the laboratory's current production limit for whole genomes (user decision, 2026-12-25).
-min_mean_depth = 25
-# Only alignments of at least this mapping quality count. 20 is the default of Picard's CollectWgsMetrics, and the value in the
-# definition of the mean autosome coverage in the GA4GH standard for quality control of whole genomes.
+# Only alignments of at least this mapping quality count for the mean depth and the karyotype. 20 is the default of Picard's
+# CollectWgsMetrics, and the value in the definition of the mean autosome coverage in the GA4GH standard for quality control of
+# whole genomes.
 min_depth_mapping_quality = 20
 # An N50 of 7.6 kb went with a low recall of indels in nanopore genomes: doi:10.1038/s41525-024-00445-5.
 min_read_n50 = 7600

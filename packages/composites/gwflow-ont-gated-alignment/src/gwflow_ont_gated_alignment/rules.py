@@ -3,9 +3,10 @@
 from gwflow_ont_quality_gate import Rule
 
 NORMAL_KARYOTYPES = "46,XX", "46,XY"
-# Every verdict states this. It is no check, because it is the same for all samples.
+# Every verdict states these. They are no checks, because they are the same for all samples.
 LIMITATIONS = (
     "This version of the pipeline does not verify the identity of the sample. A swapped sample can pass, so confirm the identity in another way.",
+    "This version of the pipeline sets no minimum depth, so a sample with a low mean depth can pass.",
 )
 
 
@@ -26,10 +27,6 @@ def alignment_rules(parameters):
         "read_n50": Rule(
             stop_below=parameters.min_read_n50, provisional=provisional("min_read_n50"),
             action="The reads are too short to call variants reliably. Extract the DNA again, or ask for a new specimen.",
-        ),
-        "mean_depth": Rule(
-            stop_below=parameters.min_mean_depth, provisional=provisional("min_mean_depth", "min_depth_mapping_quality"),
-            action="Sequence the sample again, and add the new run to the manifest.",
         ),
         "contamination": Rule(
             flag_above=parameters.flag_contamination, stop_above=parameters.stop_contamination,

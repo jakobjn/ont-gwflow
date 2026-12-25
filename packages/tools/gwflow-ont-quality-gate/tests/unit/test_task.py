@@ -44,6 +44,16 @@ class VerdictTests(unittest.TestCase):
                 verdict, _ = self.assert_outcomes(outcome, {"depth": outcome}, {"depth": DEPTH}, metric("depth", depth), limitations=[limitation])
                 self.assertEqual(verdict["limitations"], [limitation])
 
+    def test_a_metric_without_a_rule_changes_no_outcome(self):
+        for metrics, options, stated in (
+            ([metric("bases", 0)], {}, metric("bases", 0)),
+            ([metric("bases", None, "No reads.")], {}, metric("bases", None, "No reads.")),
+            ([], {"not_measured": {"bases": "No reads."}}, metric("bases", None, "No reads.")),
+        ):
+            with self.subTest(stated=stated, options=options):
+                verdict, _ = self.assert_outcomes("pass", {"depth": "pass"}, {"depth": DEPTH}, metric("depth", 30), *metrics, **options)
+                self.assertEqual(verdict["information"], [stated])
+
     def test_a_value_on_a_limit_passes(self):
         both = Rule(action="Report it.", stop_below=0, flag_below=1, stop_above=2)
         for rule, cases in (
@@ -72,7 +82,7 @@ class VerdictTests(unittest.TestCase):
         rules = {"depth": DEPTH, "contamination": CONTAMINATION}
         for metrics, options in (
             ([metric("contamination", None, "Too few markers.")], {}),
-            ([], {"not_assessed": {"contamination": "Too few markers."}}),
+            ([], {"not_measured": {"contamination": "Too few markers."}}),
         ):
             with self.subTest(options=options):
                 verdict, gate = self.assert_outcomes("flag", {"depth": "pass", "contamination": "not_assessed"}, rules,
@@ -150,8 +160,7 @@ class DefinitionTests(unittest.TestCase):
             lambda: rule(stop_below=1, otherwise="flag"), lambda: rule(stop_below=1, expected=("a",), otherwise="flag"),
             lambda: rule(expected=("a",)), lambda: rule(expected=("a",), otherwise="pass"), lambda: rule(expected=(), otherwise="flag"),
             lambda: verdict_task({}), lambda: verdict_task({"Depth x": DEPTH}), lambda: verdict_task({"depth": DEPTH}, documents=0),
-            lambda: verdict_task({"depth": DEPTH}, not_assessed={"contamination": "No panel."}),
-            lambda: verdict_task({"depth": DEPTH}, not_assessed={"depth": ""}), lambda: verdict_task({"depth": DEPTH}, limitations="No panel."),
+            lambda: verdict_task({"depth": DEPTH}, not_measured={"depth": ""}), lambda: verdict_task({"depth": DEPTH}, limitations="No panel."),
             lambda: verdict_task({"depth": DEPTH}, limitations=[""]), lambda: verdict_task({"depth": DEPTH}, image="relative.sif"),
         ):
             with self.subTest(), self.assertRaises(ValueError):

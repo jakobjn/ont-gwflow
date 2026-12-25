@@ -8,8 +8,8 @@ from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import SampleReads
 from judged import judge, metric
 
-LIMITS = GateParameters(min_read_n50=7600, min_mean_depth=30, min_depth_mapping_quality=20, min_karyotype_depth=2, max_copy_deviation=0.25,
-                        flag_contamination=0.01, stop_contamination=0.02)
+LIMITS = GateParameters(min_read_n50=7600, min_depth_mapping_quality=20, min_karyotype_depth=2, max_copy_deviation=0.25, flag_contamination=0.01,
+                        stop_contamination=0.02)
 PANEL = {"contamination_ud": "/bundle/p.UD", "contamination_mu": "/bundle/p.mu", "contamination_bed": "/bundle/p.bed"}
 FILES = PANEL | {"depth_regions": "/bundle/windows.bed"}
 CHILDREN = "align", "read_qc", "contamination", "depth", "karyotype", "verdict", "gate"
@@ -71,13 +71,18 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self.judged({}), ("pass", {}))
 
     def test_an_unusable_sample_stops(self):
-        for changes in ({"mean_depth": 29.99}, {"read_n50": 7500}, {"contamination": 0.021},
-                        {"missing_reads": 1}, {"missing_reads": -1}, {"aligned_reads": 0}):
+        for changes in ({"read_n50": 7500}, {"contamination": 0.021}, {"missing_reads": 1}, {"missing_reads": -1}, {"aligned_reads": 0}):
             with self.subTest(changes):
                 self.assertEqual(self.judged(changes), ("stop", dict.fromkeys(changes, "stop")))
 
+    def test_the_mean_depth_is_information_and_changes_no_outcome(self):
+        for depth, reason in ((0, None), (3, None), (None, "Not measured")):
+            with self.subTest(depth):
+                self.assertEqual(self.judged({"mean_depth": depth}), ("pass", {}))
+                self.assertEqual(self.verdict["information"], [metric("mean_depth", depth, reason)])
+
     def test_every_check_that_did_not_pass_has_an_action(self):
-        self.judged({"mean_depth": 3, "contamination": 0.015, "karyotype": None})
+        self.judged({"read_n50": 3, "contamination": 0.015, "karyotype": None})
         for check in self.verdict["checks"]:
             with self.subTest(check["metric"]):
                 self.assertEqual(check["action"] is None, check["outcome"] == "pass")
@@ -91,7 +96,7 @@ class RuleTests(unittest.TestCase):
                 self.assertEqual(self.judged({"karyotype": karyotype}), ("flag", {"karyotype": "flag"}))
 
     def test_a_check_that_did_not_run_is_not_a_pass(self):
-        for name in ("mean_depth", "contamination", "karyotype"):
+        for name in ("contamination", "karyotype"):
             with self.subTest(name):
                 self.assertEqual(self.judged({name: None}), ("flag", {name: "not_assessed"}))
 
@@ -101,6 +106,6 @@ class RuleTests(unittest.TestCase):
             return {check["metric"] for check in self.verdict["checks"] if check["provisional"]}
 
         self.assertEqual(provisional(), set())
-        self.assertEqual(provisional("min_depth_mapping_quality"), {"mean_depth", "karyotype"})
+        self.assertEqual(provisional("min_depth_mapping_quality"), {"karyotype"})
         self.assertEqual(provisional(*(name for name in LIMITS.__dataclass_fields__ if name != "provisional")),
-                         {"read_n50", "mean_depth", "contamination", "karyotype"})
+                         {"read_n50", "contamination", "karyotype"})

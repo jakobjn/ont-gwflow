@@ -4,7 +4,9 @@ The clinical production pipeline. So far it checks a delivery, turns each run in
 a sample whose alignment cannot be used, and calls the variants of the others.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
-sequencing. Confirm the identity in another way before results are used. Every [verdict](#when-a-sample-stops) states this in `limitations`.
+sequencing. Confirm the identity in another way before results are used.
+
+**No minimum depth is set**, so a sample with a low mean depth can pass. Every [verdict](#when-a-sample-stops) states both in `limitations`.
 
 ## Check a delivery
 

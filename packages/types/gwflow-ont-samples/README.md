@@ -101,17 +101,17 @@ of them. A metric without a value must have a reason.
 {
   "schema_version": 1, "sample": "S1", "gate": "alignment", "outcome": "stop",
   "checks": [{
-    "metric": "mean_depth", "value": 12.4, "threshold": {"stop_below": 30}, "provisional": true,
-    "outcome": "stop", "reason": null, "action": "Sequence the sample again."
+    "metric": "read_n50", "value": 4200, "threshold": {"stop_below": 7600}, "provisional": true,
+    "outcome": "stop", "reason": null, "action": "Extract the DNA again."
   }],
-  "information": [{"metric": "yield_bases", "value": 38000000000, "reason": null}],
+  "information": [{"metric": "mean_depth", "value": 31.42, "reason": null}],
   "limitations": ["This version of the pipeline does not verify the identity of the sample. …"]
 }
 ```
 
 - The outcome of a check is `pass`, `flag`, `stop`, or `not_assessed`. A check that was not assessed has a reason, and makes the whole verdict a `flag` at best.
 - `threshold` holds only the limits that the check has. `provisional` is true if one of the values behind the check has not been validated.
-- `information` lists metrics that the gate does not judge.
+- `information` lists metrics that the gate does not judge. They do not change the outcome.
 - `limitations` says what the gate never checks, whatever the sample. It does not change the outcome. Whoever shows a verdict must show it too.
 - A verdict can hold a finding, such as a karyotype. Other users must not be able to read it.
 

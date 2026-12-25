@@ -31,18 +31,20 @@ def register(run_directory, runtime_image):
 
 
 def verdict(run, key):
-    """The outcome of a sample, and its checks that did not pass."""
+    """The outcome of a sample, its checks that did not pass, and its mean depth."""
     document = json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text())
-    # The pipeline cannot see that a sample was swapped, and every verdict must say so.
-    assert any("does not verify the identity of the sample" in limitation for limitation in document["limitations"])
+    # The pipeline cannot see that a sample was swapped, and has no limit for the depth. Every verdict must say so.
+    for limitation in ("does not verify the identity of the sample", "sets no minimum depth"):
+        assert limitation in " ".join(document["limitations"])
+    depth, = (metric for metric in document["information"] if metric["metric"] == "mean_depth")
     return document["outcome"], {check["metric"]: (check["outcome"], check["value"]) for check in document["checks"]
-                                 if check["outcome"] != "pass"}
+                                 if check["outcome"] != "pass"}, depth["reason"] or depth["value"]
 
 
 def test_only_the_unusable_samples_stop(register):
     run = register({
         "man": MAN.reads(),
-        "woman": WOMAN.reads(),
+        "woman": WOMAN.reads(depth=2),
         "trisomy": MAN_WITH_TRISOMY.reads(),
         "empty": [],
     })
@@ -51,11 +53,12 @@ def test_only_the_unusable_samples_stop(register):
         run.wait("align__empty.A3")
     run.wait("use__man", "use__woman", "use__trisomy", timeout=300)
 
-    assert verdict(run, "man") == verdict(run, "woman") == ("pass", {})
-    assert verdict(run, "trisomy") == ("flag", {"karyotype": ("flag", "47,XY,+21")})
-    outcome, checks = verdict(run, "empty")
-    assert outcome == "stop" and {name: check for name, check in checks.items() if check[0] == "stop"} == {
-        "aligned_reads": ("stop", 0), "read_n50": ("stop", 0), "mean_depth": ("stop", 0)}
+    assert verdict(run, "man") == ("pass", {}, 10)
+    assert verdict(run, "woman") == ("pass", {}, 4)
+    assert verdict(run, "trisomy")[:2] == ("flag", {"karyotype": ("flag", "47,XY,+21")})
+    outcome, checks, depth = verdict(run, "empty")
+    assert (outcome, depth) == ("stop", 0)
+    assert {name for name, check in checks.items() if check == ("stop", 0)} == {"aligned_reads", "read_n50"}
     assert {name for name, check in checks.items() if check == ("not_assessed", None)} == {"contamination", "karyotype"}
     assert not (run.results / "empty/use").exists()
     assert_nothing_private_is_readable(run)
@@ -77,7 +80,8 @@ def test_checks_without_reference_files_are_not_assessed(register):
     run = register({"S1": MAN.reads()}, all_references=False)
     run.run()
     run.wait("use__S1", timeout=300)
-    assert verdict(run, "S1") == ("flag", dict.fromkeys(["mean_depth", "contamination", "karyotype"], ("not_assessed", None)))
+    assert verdict(run, "S1") == ("flag", dict.fromkeys(["contamination", "karyotype"], ("not_assessed", None)),
+                                  "The reference bundle has no depth_regions.")
     document = json.loads((run.results / "S1/A3/karyotype/karyotype.json").read_text())
     assert (document["karyotype"], document["reason"]) == ("not_confident", "The reference bundle has no depth_regions.")
 

@@ -51,21 +51,21 @@ def quality_verdict(
     gate: str,
     metrics: Sequence[object],
     rules: Mapping[str, Rule],
-    not_assessed: Mapping[str, str] | None = None,
+    not_measured: Mapping[str, str] | None = None,
     limitations: Sequence[str] = (),
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
     """Retain the judgment of a sample's metrics. This Task succeeds whatever the outcome, and `quality_gate` acts on it.
 
-    `metrics` are QC metrics documents. `not_assessed` gives the reasons for the checks that nothing measures in this run.
+    `metrics` are QC metrics documents. `not_measured` gives the reasons for the metrics that nothing measures in this run.
     `limitations` are sentences about what the gate never checks. The verdict repeats them, and they change no outcome.
     """
     if not isinstance(resources, Resources):
         raise TypeError("Expected Resources")
-    not_assessed = dict(not_assessed or {})
+    not_measured = dict(not_measured or {})
     _check_rules(rules)
-    check_inputs(metrics, not_assessed, rules)
+    check_inputs(metrics, not_measured)
     if isinstance(limitations, str) or not all(limitations):
         raise ValueError("limitations must be a list of sentences")
     task = Task(inputs=[*metrics])
@@ -79,7 +79,7 @@ def quality_verdict(
         walltime=resources.walltime,
         image=_image(image),
     )
-    request = {"sample": sample, "gate": gate, "documents": len(metrics), "not_assessed": not_assessed,
+    request = {"sample": sample, "gate": gate, "documents": len(metrics), "not_measured": not_measured,
                "rules": {metric: asdict(rule) for metric, rule in rules.items()}, "limitations": [*limitations]}
     target << _command("verdict.py", json.dumps(request))
     task.retain("verdict", source=target.output("verdict.json"), path="verdict.json")

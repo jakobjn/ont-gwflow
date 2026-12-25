@@ -14,8 +14,8 @@ from .parameters import GateParameters
 from .resources import CHILDREN, check_children, child_resources
 from .rules import LIMITATIONS, alignment_rules
 
-# The metric with a rule of its own, for each child that the references may leave out.
-JUDGED = {"contamination": "contamination", "depth": "mean_depth"}
+# The metric of each child that does not run if the references lack its files.
+MEASURED = {"contamination": "contamination", "depth": "mean_depth"}
 # The outputs that callers read keep the name that the child gives them. The others get the alias of the child in front.
 NAMES = "bam", "bai", "karyotype", "verdict"
 
@@ -68,7 +68,7 @@ def gated_alignment(
                       parameters=KaryotypeParameters(parameters.max_copy_deviation, parameters.min_karyotype_depth)))
     judged = add("verdict", quality_verdict, sample=reads.key, gate="alignment", metrics=[check["metrics"] for check in checks],
                  rules=alignment_rules(parameters), limitations=LIMITATIONS,
-                 not_assessed={JUDGED[child]: reason for child, reason in skipped.items()})
+                 not_measured={MEASURED[child]: reason for child, reason in skipped.items()})
     add("gate", quality_gate, verdict=judged["verdict"])
 
     # A clean-up removes the results of a child that the composite does not retain.

@@ -15,10 +15,10 @@ NOT_ASSESSED = "Supply what the check needs, or replace it with another check be
 
 def main():
     request = json.loads(sys.argv[1])
-    measured = measurements(request["documents"], request["not_assessed"])
+    measured = measurements(request["documents"], request["not_measured"])
     rules = request["rules"]
     if missing := [metric for metric in rules if metric not in measured]:
-        sys.exit(f"There is no metric {missing[0]}, and no reason why it was not assessed")
+        sys.exit(f"There is no metric {missing[0]}, and no reason why it was not measured")
     checks = [judge(metric, rule, *measured[metric]) for metric, rule in rules.items()]
     verdict = {
         "schema_version": 1, "sample": request["sample"], "gate": request["gate"],
@@ -31,9 +31,9 @@ def main():
     Path("verdict.json").write_text(json.dumps(verdict, indent=2, allow_nan=False) + "\n")
 
 
-def measurements(documents, not_assessed):
+def measurements(documents, not_measured):
     """The value of every metric with None, or None with the reason."""
-    measured = {metric: (None, reason) for metric, reason in not_assessed.items()}
+    measured = {metric: (None, reason) for metric, reason in not_measured.items()}
     for number in range(documents):
         document = json.loads(Path(f"metrics_{number}.json").read_text())
         if document["schema_version"] != 1:

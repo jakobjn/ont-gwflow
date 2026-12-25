@@ -32,7 +32,7 @@
     },
     "depth_regions": {
       "file": "depth_regions.bed",
-      "unconfirmed": "This BED file must be made for the pipeline: windows on chr1 to chr22, chrX, and chrY, without gaps and without sequence that chrX and chrY share. Without it, depth and karyotype are not assessed."
+      "unconfirmed": "This BED file must be made for the pipeline: windows on chr1 to chr22, chrX, and chrY, without gaps and without sequence that chrX and chrY share. Without it, the mean depth is not measured and the karyotype is not assessed."
     }
   }
 }

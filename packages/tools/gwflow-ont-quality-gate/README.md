@@ -4,7 +4,7 @@ Judges the metrics of a sample by the rules of a pipeline, and stops the sample 
 
 | Name | What it does |
 | --- | --- |
-| `quality_verdict(sample=, gate=, metrics=, rules=, not_assessed=, limitations=, resources=, image=)` | Retains the verdict. This Task succeeds whatever the outcome. |
+| `quality_verdict(sample=, gate=, metrics=, rules=, not_measured=, limitations=, resources=, image=)` | Retains the verdict. This Task succeeds whatever the outcome. |
 | `quality_gate(verdict=, resources=, image=)` | Fails with `QUALITY STOP` if the verdict says stop |
 | `Rule` | How one metric is judged, and what to do if it does not pass |
 
@@ -25,7 +25,8 @@ composite.retain("verdict", source=verdict.outputs["verdict"])
 ## Rules
 
 `metrics` are [QC metrics documents](../../types/gwflow-ont-samples/README.md#qc-metrics). Each metric may occur once in all of them.
-`rules` has one rule for each metric to judge. The verdict lists the other metrics as information.
+`rules` has one rule for each metric to judge. The verdict lists the other metrics as information, and they change no outcome.
+`not_measured` gives a reason for each metric that no Task could be planned for. If the metric has a rule, its check is not assessed.
 
 | Rule | Meaning |
 | --- | --- |
@@ -35,7 +36,6 @@ composite.retain("verdict", source=verdict.outputs["verdict"])
 | `provisional` | Marks a check that depends on a value without validation |
 
 `limitations` are sentences about what the gate never checks, whatever the sample. The verdict states them outside its checks, and they change no outcome.
-Use `not_assessed` instead for a check that has a rule, but could not run this time.
 
 ## Outcomes
 
@@ -47,7 +47,7 @@ Use `not_assessed` instead for a check that has a rule, but could not run this t
 | `stop` | The sample must not continue. | At least one check says stop. |
 
 So a check that could not run never looks like a pass. A rule needs either a value, or a reason why there is none: from the Task that
-tried to measure it, or in `not_assessed` if no Task could be planned. Otherwise, the verdict Task fails. It also fails for a metric that
+tried to measure it, or in `not_measured`. Otherwise, the verdict Task fails. It also fails for a metric that
 occurs twice, or that is not a finite number. The gate passes only a verdict that it can read and that agrees with its own checks. These
 technical failures never contain the words `QUALITY STOP`.
 

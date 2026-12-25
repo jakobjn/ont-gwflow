@@ -3,7 +3,11 @@
 Aligns a sample to GRCh38 with minimap2, measures the result, and stops the sample if it cannot be used. This is one Composite Task.
 
 **It does not verify the identity of the sample.** A swapped sample with good reads passes every check. So confirm the identity in another way before the results are
-used. The verdict of every sample states this in `limitations`. It is no flag, because it is the same for all samples.
+used.
+
+**No minimum depth is set**, so a sample with a low mean depth can pass. The verdict shows the mean depth of the autosomes as information.
+
+The verdict of every sample states both in `limitations`. They are no flags, because they are the same for all samples.
 
 | Child | Tool package | What it does |
 | --- | --- | --- |
@@ -34,7 +38,6 @@ The limits come from `GateParameters`, and the actions are in [rules.py](src/gwf
 | `aligned_reads` | None | |
 | `missing_reads` | The alignment has more or fewer reads than the intake counted | |
 | `read_n50` | Below `min_read_n50` | |
-| `mean_depth` of the autosomes | Below `min_mean_depth` | |
 | `contamination` | Above `stop_contamination` | Above `flag_contamination` |
 | `karyotype` | | Anything but `46,XX` and `46,XY` |
 
@@ -50,7 +53,7 @@ They are `not_assessed` in the verdict, with the reason, and the outcome is then
 | Missing | Not assessed |
 | --- | --- |
 | `contamination_ud`, `contamination_mu`, and `contamination_bed` | `contamination` |
-| `depth_regions` | `mean_depth` and `karyotype`. The karyotype document says `not_confident`. |
+| `depth_regions` | `karyotype`, whose document says `not_confident`. The verdict also says why there is no `mean_depth`. |
 
 Each tool package describes what its files must contain. `depth_regions` is a BED file with windows on chr1 to chr22, chrX, and chrY.
 
