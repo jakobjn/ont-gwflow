@@ -1,0 +1,15 @@
+name: runtime
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - matplotlib-base =3.10
+  - numpy =2.2
+  - pandas =2.2
+  - polars =1.29
+  - pyarrow-core =20
+  - pysam =0.23
+  - python >=3.12.12,<3.13
+  - scipy =1.15
+  - setuptools <81
