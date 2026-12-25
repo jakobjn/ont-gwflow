@@ -77,11 +77,17 @@ A shorter or longer run of one base is no difference here.
 | Job | What it does |
 | --- | --- |
 | `map` | Loads the graph once, and aligns all reads near the chosen calls, with their whole length |
-| `split` | Writes the graph of each chromosome to a file of its own |
+| `split` | Writes the graph of each chromosome to a file of its own. The paths of GRCh38 in each part of `vg chunk` say which chromosome it is. |
 | `genotype_CHROMOSOME` | Runs `vg pack` and `vg call` on one chromosome, and compares |
 | `gather` | Joins the tables |
 
 There is one `genotype` job for each of chr1 to chr22, chrX, and chrY that the FASTA index has. Each one always writes its table, also without a call to examine. So the plan never depends on the calls.
+
+`no_graph` never hides a failure. The `split` job marks a chromosome that the graph does not have, and stops the sample if there are calls to examine and
+
+- the graph has none of the chromosomes,
+- the graph has a chromosome in several parts, or two chromosomes in one part, or
+- `vg chunk` leaves out a chromosome that the graph has.
 
 With exactly `XY` in the karyotype, chrX and chrY have one copy outside the pseudoautosomal regions. Any other sample has two.
 
@@ -103,10 +109,13 @@ They have no defaults, because they belong to the science profile of a pipeline.
 
 - [test_graph.py](tests/integration/test_graph.py) runs all jobs with vg 1.79.0 on an invented sample, whose variants are known. The [example](example) has the callset of
   [gwflow-ont-support-tiers](../gwflow-ont-support-tiers)' own example.
+- By hand, once: the `split` job on the real chrM, chrEBV, and unplaced contigs of the graph `hprc-v2.1-mc-grch38`, which have 171 contigs of GRCh38 in 160 parts. In 6 of these, the file name has
+  only one of several contigs, which is why the job reads the paths. The HPRC builds each chromosome as a graph of its own, and
+  [does not clip GRCh38](https://s3-us-west-2.amazonaws.com/human-pangenomics/pangenomes/freeze/release2/minigraph-cactus/v2.1/README), so we expect one part for each.
 - By hand, once: three invented chromosomes of 1 Mb, each with a variant every 80 bases, a graph of 24 haplotypes, and a sample that is not one of them. Of 22,747 answers
   with a number of copies, one was wrong. It had a second copy of a variant that is opposite a long deletion. No call was confirmed that the sample does not have. Of the calls that the sample
   and the graph both have, 77% got such an answer.
-- **It has not run on the graph of the Human Pangenome Reference Consortium, or on real reads.** That graph needs more memory than our computer has. The default resources are estimates.
+- **It has not run on the whole graph of the Human Pangenome Reference Consortium (HPRC), or on real reads.** That graph needs more memory than our computer has. The default resources are estimates.
 - An invented graph has no large repeats, no centromeres, and no wrong haplotypes.
 
 ## Limits

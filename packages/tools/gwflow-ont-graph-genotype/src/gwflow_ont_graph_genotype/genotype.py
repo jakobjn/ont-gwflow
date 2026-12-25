@@ -1,9 +1,8 @@
 """Ask the graph about the calls of one chromosome.
 
-It reads graph.gbz, which holds this chromosome alone, and placed.gaf.gz with the alignments of `place.py`, and writes answers.tsv.
+It reads graph.gbz of `split.py`, which holds this chromosome alone, and placed.gaf.gz with the alignments of `place.py`, and writes answers.tsv.
 """
 
-import os
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from functools import cached_property
@@ -22,9 +21,13 @@ COMPLEMENT = str.maketrans("ACGTN", "TGCAN")
 def main(chromosome, cores, min_genotype_quality, min_reads, min_sequence_similarity, min_homopolymer_length):
     genome = pysam.FastaFile("genome.fa")
     alleles = chosen(chromosome, genome)
+    with open("graph.gbz", "rb") as graph:
+        first = graph.read(len(NO_GRAPH))
     if not alleles:
         answers = []
-    elif not os.path.getsize("graph.gbz"):
+    elif not first:
+        raise Refused("There are calls to examine, but the graph was not split")
+    elif first == NO_GRAPH:
         answers = [Answer(name, "no_graph") for name in alleles]
     else:
         calls = {name: Call(name, allele, min_sequence_similarity) for name, allele in alleles.items()}

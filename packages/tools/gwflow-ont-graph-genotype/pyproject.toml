@@ -16,4 +16,4 @@ dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-samples==0.1.0"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-gwflow_ont_graph_genotype = ["image-manifest.json", "*.sh"]
+gwflow_ont_graph_genotype = ["image-manifest.json"]

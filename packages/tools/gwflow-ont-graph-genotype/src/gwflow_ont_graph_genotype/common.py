@@ -15,6 +15,7 @@ EXAMINE = "examine"  # The status of a record that the graph is asked about
 FLANK = 1000  # Bases of the reference on both sides of a call, for its reads, and to find its place in the graph
 ROLL = 10_000  # The farthest that the place of an allele is moved
 END_MARKER = bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000")  # The empty last block of a file of bgzip
+NO_GRAPH = b"The graph does not have this chromosome\n"  # What stands in place of the graph of a chromosome that it lacks
 OPEN_BASES = str.maketrans(dict.fromkeys("BDHKMRSVWY", "N"))  # GRCh38 leaves a few bases open, such as B for C, G, or T.
 REFUSED = 3  # The exit status for a reason that names no person and no variant, so the job log can have it
 

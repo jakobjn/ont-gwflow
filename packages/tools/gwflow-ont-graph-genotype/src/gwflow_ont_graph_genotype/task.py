@@ -124,7 +124,7 @@ def graph_genotypes(
         calls | {"alignment.bam": alignment.bam, "alignment.bam.bai": alignment.bai} | indexes, [f"placed.{name}.gaf.gz" for name in chromosomes],
         cores=resources.map_cores, memory=resources.map_memory, walltime=resources.map_walltime)
     split = add(
-        "split", files(__package__).joinpath("split.sh").read_text().replace("CHROMOSOMES", " ".join(chromosomes)),
+        "split", _program("split", chromosomes=chromosomes),
         {"windows.tsv": windows, "graph.gbz": graph.gbz}, [f"graph.{name}.gbz" for name in chromosomes],
         memory=resources.split_memory, walltime=resources.split_walltime)
     # One job for each chromosome of the reference, and each of them always writes its table. So the plan never depends on the calls.

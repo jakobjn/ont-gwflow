@@ -3,10 +3,12 @@
 import csv
 import gzip
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 import small_graph
+from in_image import in_image
 from small_callsets import KARYOTYPES, at, compress, deletion, insertion, reference, small, snv, vcf
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
@@ -70,13 +72,13 @@ def sample(runtime_image, tmp_path_factory):
 @pytest.fixture
 def start(run_directory, runtime_image, sample):
     """Run the Tasks, or those that are selected. `changed` replaces settings in the profile."""
-    def start(regions, calls, selector=(), changed=(), **options):
+    def start(regions, calls, selector=(), changed=(), graph=None, **options):
         image, profile = runtime_image(PACKAGE), (EXAMPLE / "profile.toml").read_text()
         for before, after in changed:
             assert before in profile
             profile = profile.replace(before, after)
         run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": image}, cores=4, memory="4g",
-                            files=inputs(image, regions, calls, **options) | sample | {"profile.toml": profile})
+                            files=inputs(image, regions, calls, **options) | sample | {"profile.toml": profile} | ({"graph.gbz": graph} if graph else {}))
         run.run(*selector)
         return run
     return start
@@ -116,6 +118,37 @@ def test_the_same_calls_in_a_sample_with_two_copies_of_x(ask):
     calls = [call("x", ON_X)]
     results = ask([region(record) for record in calls], calls, karyotype="XX")
     assert {name: (row["status"], row["copies"]) for name, row in rows(results / "graph/answers.tsv").items()} == {"x": ("judged", "2")}
+
+
+def test_the_graph_is_asked_also_when_the_list_of_calls_is_long(ask):
+    """A real sample has far more calls that are not examined than others. The first call is examined, and the column alone is larger than the buffer of a pipe."""
+    length = len(small_graph.GENOME["chr1"])
+    symbolic = [call(f"cnv{number}", ("chr1", position := 6000 + number % (length - 6000), at("chr1", position), "<DEL>")) for number in range(20000)]
+    calls = [call("het", SNV["het"]), *sorted(symbolic, key=lambda record: int(record.split("\t")[1]))]
+    results = ask([region(record) for record in calls], calls)
+    status = [row["status"] for row in rows(results / "windows/windows.tsv").values()]
+    assert status[0] == "examine" and set(status[1:]) == {"no_sequence"} and len("\n".join(status)) > 3 * 65536
+    answer = rows(results / "graph/answers.tsv")["het"]
+    assert (answer["status"], answer["copies"]) == ("judged", "1")
+    assert metrics(results / "graph/metrics.json") == {"second_look_calls_without_graph": 0}
+
+
+@pytest.mark.parametrize("paths, reason", [
+    # The graph of another assembly has no path of GRCh38 at all.
+    ({"GRCh38": "GRCh37"}, "The graph has none of the chromosomes"),
+    ({"GRCh38\t0\tchrY\t0\t3000": "GRCh38\t0\tchrX\t50000\t53000"}, "The graph has chrX in several parts that are not joined"),
+], ids=["no chromosome", "several parts"])
+def test_a_graph_that_cannot_be_split_stops_the_sample(start, runtime_image, tmp_path, paths, reason):
+    """Otherwise its calls would look like calls on a chromosome that the graph does not have."""
+    text = small_graph.gfa(GRAPH, ("chr1", "chrX", "chrY"))
+    for name, other in paths.items():
+        assert name in text
+        text = text.replace(name, other)
+    (tmp_path / "graph.gfa").write_text(text)
+    in_image(runtime_image(PACKAGE), tmp_path, "vg gbwt --gbz-format --graph-name graph.gbz --gfa-input graph.gfa", stderr=subprocess.DEVNULL)
+    run = start([region(call("x", ON_X))], [call("x", ON_X)], graph=tmp_path / "graph.gbz")
+    assert run.gwflow("wait", "--interval", "1", check=False).returncode
+    assert reason in run.failure_logs()
 
 
 def choices(results):

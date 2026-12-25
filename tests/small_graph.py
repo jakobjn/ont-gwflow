@@ -39,6 +39,9 @@ def changed(contig, variants):
 def gfa(variants, contigs=("chr1", "chrX", "chrY")):
     """The graph in GFA 1.1, with a walk for the reference and for each haplotype.
 
+    The names have the form of the graphs of the HPRC: CHM13 is a second reference with the same names of contigs, and those of the haplotypes are
+    accessions. Here CHM13 is like GRCh38, and has a chr2 of its own that is not joined to anything of GRCh38.
+
     The first haplotype has every variant that does not overlap another one, and the next ones have the rest. After them comes one haplotype for each
     variant alone, because vg prefers a wrong base to a combination of two near variants that no haplotype has.
     """
@@ -67,9 +70,11 @@ def gfa(variants, contigs=("chr1", "chrX", "chrY")):
             walk = [name for _, _, name in sorted([*kept, *((start, start, name) for start, _, name in haplotype if name)])]
             links |= set(zip(walk, walk[1:]))
             length = sum(len(segments[step - 1]) for step in walk)
-            sample, copy = (f"H{number}", 1) if number else ("GRCh38", 0)
-            walks.append(f"W\t{sample}\t{copy}\t{contig}\t0\t{length}\t" + "".join(f">{step}" for step in walk))
-    return "\n".join(["H\tVN:Z:1.1\tRS:Z:GRCh38", *(f"S\t{name}\t{bases}" for name, bases in enumerate(segments, 1)),
+            names = [f"HG{number:05}\t1\tCM{len(walks):06}.1"] if number else [f"{sample}\t0\t{contig}" for sample in ("GRCh38", "CHM13")]
+            walks += [f"W\t{name}\t0\t{length}\t" + "".join(f">{step}" for step in walk) for name in names]
+    if "chr2" not in contigs:
+        walks.append(f"W\tCHM13\t0\tchr2\t0\t{len(GENOME['chr2'])}\t>{segment(GENOME['chr2'])}")
+    return "\n".join(["H\tVN:Z:1.1\tRS:Z:CHM13 GRCh38", *(f"S\t{name}\t{bases}" for name, bases in enumerate(segments, 1)),
                       *(f"L\t{first}\t+\t{second}\t+\t0M" for first, second in sorted(links)), *walks, ""])
 
 
