@@ -12,16 +12,14 @@ from gwflow_ont_science_profile import provisional_values
 
 from .release import current_release, expected_release, read_acceptance
 
-# The callsets from which the reviewers can report a variant, and how the report describes them. A new caller adds its own here.
+# The callsets from which the reviewers can report a variant, and how the report describes them. A callset of one caller does not belong here, because
+# its filter says PASS for a variant that no other caller has. A new caller goes into the stage `backbone`, or into the list below.
 CALLSETS = {
-    "deepvariant/vcf": "Small variants from DeepVariant",
-    "longcalld/small_vcf": "Small variants from longcallD",
-    "longcalld/sv_vcf": "Insertions and deletions from longcallD that are too long for the small variants",
-    "longcalld/mosaic_vcf": "Mosaic variants from longcallD, which only some of the cells have",
-    "sv/consensus_vcf": "Deletions and insertions from Sniffles2, cuteSV, SVPG, and longcallD, with a genotype from kanpig",
+    "backbone/tiers_vcf": "Small and structural variants of all callers, merged into one callset",
+    "backbone/tiers_mosaic_vcf": "Mosaic variants from longcallD, which only some of the cells have",
 }
 # The results that the reviewers see but that the report cannot show, and the kind of variant in each. The report says so, and names the result.
-# Every stage that calls variants has a name in one of these two lists.
+# The variants of every stage are in the merged callset, or the stage has a name in this list.
 NOT_SHOWN = {
     # Their callers did look for them. But the report needs a genotype, and alleles such as <INV> do not say where a variant ends.
     "sv/consensus_raw_calls": "Structural variants without a genotype that shows at least one copy (every inversion and translocation, most "

@@ -24,6 +24,7 @@ IMAGES = {"align": "minimap2", "read_qc": "read-qc", "contamination": "verifybam
 SV_IMAGES = {"sniffles2": "sniffles2", "cutesv": "cutesv", "svpg": "svpg", "consensus": "sv-consensus"}
 CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"}
 CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-gate"}
+BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers"}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
@@ -78,7 +79,7 @@ def run(run_directory, runtime_image, stand_in, tmp_path):
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'
     for heading, names in {"": STAGE_IMAGES, "[images.align]\n": IMAGES, "[images.sv]\n": SV_IMAGES, "[images.cnv]\n": CNV_IMAGES,
-                           "[images.calls]\n": CALL_IMAGES}.items():
+                           "[images.calls]\n": CALL_IMAGES, "[images.backbone]\n": BACKBONE_IMAGES}.items():
         site += heading + "".join(f'{child} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for child, name in names.items())
     path, containers = recording(tmp_path)
     run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
@@ -92,7 +93,7 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     run.run()
     with pytest.raises(AssertionError, match="QUALITY STOP: Sample S3 did not pass the alignment gate"):
         run.wait("align__S3.A3", timeout=300)
-    run.wait("calls__S1.A3", "calls__S2.A3", timeout=600)
+    run.wait("backbone__S1.A3", "backbone__S2.A3", timeout=600)
 
     verdicts = {key: json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text()) for key in SAMPLES}
     assert {key: verdict["outcome"] for key, verdict in verdicts.items()} == {"S1": "pass", "S2": "flag", "S3": "stop"}
@@ -130,7 +131,18 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
         assert [(region["chromosome"], region["expected_copies"]) for region in callset["regions"]] == [("chrX", 2), ("chrX", 1), ("chrY", 1)], callset
     assert not (run.results / "S3/A3/cnv").exists()
 
-    report = report_after_two_signatures(run, "S2", closed="S3")
+    for key in ("S1", "S2"):
+        assert_every_call_is_in_the_merged_callset(run.results / f"{key}/A3")
+    assert not (run.results / "S3/A3/backbone").exists()
+
+    # A variant that DeepVariant and longcallD both found, on one copy
+    confirmed = next(record for record in records(run.results / "S2/A3/backbone/tiers/backbone.vcf.gz") if record[6] == "PASS" and record[9].startswith("0/1"))
+    chromosome, position, _, reference, alternative = confirmed[:5]
+    report = report_after_two_signatures(run, "S2", closed="S3", candidate={
+        "callset": "backbone/tiers_vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
+        "decision": "report", "comment": ""})
+    assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>1 of 2 (GT 0/1)</td><td>PASS</td><td>deepvariant, longcalld</td>"
+            "<td>pileup, phased consensus</td>") in report
     for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
                  "Checks after the variant calling", "The check of ti tv ratio was not assessed.", "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
                  "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
@@ -148,19 +160,41 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     assert not [path for path in readable if b"LAB-" in path.read_bytes()]
 
 
+def records(path):
+    return [line.split("\t") for line in gzip.decompress(path.read_bytes()).decode().splitlines() if not line.startswith("#")]
+
+
+def assert_every_call_is_in_the_merged_callset(results):
+    """The merge has a line for each allele of each caller, and each variant that it kept has a tier."""
+    names, *rows = [line.split("\t") for line in gzip.decompress((results / "backbone/merge/calls.tsv.gz").read_bytes()).decode().splitlines()]
+    assert names[:3] + names[-2:] == ["callset", "contig", "position", "status", "record"]
+    for name, path in (("deepvariant", "deepvariant/calls"), ("longcalld", "longcalld/small"), ("longcalld_sv", "longcalld/sv"),
+                       ("longcalld_mosaic", "longcalld/mosaic"), ("consensus", "sv/consensus/consensus")):
+        found = sorted((record[0], record[1]) for record in records(results / f"{path}.vcf.gz") for _ in record[4].split(","))
+        assert sorted((row[1], row[2]) for row in rows if row[0] == name) == found, name
+    kept = {name for row in rows for name in row[-1].split(",")} - {"."}
+    merged = [record for name in ("backbone", "mosaic") for record in records(results / f"backbone/tiers/{name}.vcf.gz")]
+    assert {record[2] for record in merged} == kept and len(merged) == len(kept) > 0
+    for record in merged:
+        info = dict(field.partition("=")[::2] for field in record[7].split(";"))
+        kinds = info["ERROR_MODES"].split(",")
+        assert record[6].split(";")[-1] == ("PASS" if len(kinds) > 1 and info["MERGE"] in ("agree", "one_callset") else "check"), record
+
+
 def assert_only_settings_in_use_are_listed(report, planned):
     """A caller that is switched off, or that lacks its files, has no Task. Its settings made no result."""
     rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
-    assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5")} <= rows
+    assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
+            ("backbone/tiers", "min depth overlap", "0.5")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
     listed = {row[0] for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {
-        (stage, name) for stage, name in children if f"calls__S2.A3/{stage}/{name}" in planned}
+        (stage, name) for stage, name in children if {f"calls__S2.A3/{stage}/{name}", f"{stage}__S2.A3/{name}"} & set(planned)}
     assert "{" not in "".join(cell for row in rows for cell in row), "A table of settings was written as text"
 
 
-def report_after_two_signatures(run, key, closed):
-    """Close a stopped sample, sign the review of another one, and run the pipeline again. Only the report may run."""
+def report_after_two_signatures(run, key, closed, candidate):
+    """Close a stopped sample, sign the review of another one with a variant to report, and run the pipeline again. Only the report may run."""
     run.wait("review__S1.A3", "review__S2.A3", timeout=300)
     manifest = json.loads((run.path / "run.json").read_text())
     for sample in manifest["samples"]:
@@ -172,7 +206,7 @@ def report_after_two_signatures(run, key, closed):
     assert {gate["gate"]: [check["metric"] for check in gate["not_passed"]] for gate in record["quality"]} == {
         "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"]}
     signatures = [{"name": name, "staff_id": name, "signed_on": "2026-12-20", "comment": ""} for name in ("Ada", "Bo")]
-    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures})
+    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures, "candidates": [candidate]})
     assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}
     run.run()
     run.wait(f"report__{key}.A3")

@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 10
+version = 11
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -153,6 +153,31 @@ max_gap_fraction = 0.5
 [cnv.provisional.merge]
 # An assumption: two calls are one CNV if they share half of the shorter one.
 min_overlap = 0.5
+
+# One callset from those of all callers, with a tier for each variant.
+[backbone.provisional.merge]
+# Whose record describes a small variant that both callers have, in the tandem repeats of the bundle and elsewhere. DeepVariant leads until the benchmark (B3)
+# has compared the two in each. This changes no tier.
+tandem_repeats_lead = "deepvariant"
+elsewhere_lead = "deepvariant"
+# Small variants with less than this between them are compared together. The default of Aardvark 1.3.0 (--min-variant-gap).
+min_variant_gap = 50
+# A structural variant of this length or more bypasses the merge. The longest deletion that longcallD found in invented reads had 9,000 bases.
+max_compared_length = 10000
+# A structural variant and a small variant can be one event if they are this near. The same distance as between the callers of structural variants.
+max_distance = 500
+# The share of changed bases that both have, by `aardvark compare`. Deletions of 49 and 52 bases at one place have 0.94. In 1,040 pairs of invented
+# insertions without any relation, of 30 to 1,000 bases, the highest share was 0.76.
+min_sequence_similarity = 0.8
+
+[backbone.provisional.tiers]
+# An assumption: DeepVariant and longcallD make different mistakes, although both read the same alignment. DeepVariant reads a pileup, and longcallD
+# aligns the reads of each haplotype again. If the benchmark (B3) shows that they share their mistakes, this becomes "phased_consensus".
+deepvariant_error_mode = "pileup"
+# An assumption: the same share as between two calls of one copy-number variant.
+min_depth_overlap = 0.5
+# An assumption. The bins of the callers have 10,000 and 15,000 bases, so a variant of this length has at least five whole ones.
+min_depth_visible_length = 100000
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

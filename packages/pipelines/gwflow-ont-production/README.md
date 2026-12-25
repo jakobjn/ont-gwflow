@@ -1,7 +1,8 @@
 # gwflow-ont-production
 
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
-a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. Two people review the results, and a second run writes the report.
+a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. It then merges all callsets into one, in which each variant has its
+callers and a tier. Two people review the results, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
@@ -59,6 +60,7 @@ right size. The intake Task compares the reads with the digest again.
 | `calls/longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets |
 | `calls/sv` | `S1.A3` | `S1/A3/sv/` | The [structural variants](../../composites/gwflow-ont-sv-evidence) of Sniffles2, cuteSV, and SVPG, each in a folder, and one callset with those of longcallD in `consensus`. It names the callers of each variant, and has genotypes of kanpig. |
 | `calls/cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run |
+| `backbone` | `S1.A3` | `S1/A3/backbone/` | [One callset](../../composites/gwflow-ont-backbone) with the variants of all callers. **`tiers/backbone.vcf.gz` is the callset to review.** Each variant has its callers, their kinds of evidence, and `PASS` or `check`. `merge/calls.tsv.gz` says what became of every record of every caller. |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
@@ -83,7 +85,7 @@ To close a sample, set `"closed": true` in `run.json`. The other samples do not 
 A record that cannot be used stops no other sample. Every gwflow command then writes a line such as this one to its error output:
 
 ```text
-No report for S1: reviews/S1.json: these results changed after the review: deepvariant/vcf
+No report for S1: reviews/S1.json: these results changed after the review: backbone/tiers_vcf
 ```
 
 | Reason | What to do |
@@ -95,18 +97,29 @@ No report for S1: reviews/S1.json: these results changed after the review: deepv
 | The pipeline has not finished the results | Wait, or look for a failed job. |
 | A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
 
-- **The report cannot show large copy-number variants yet**, so they cannot be `candidates`. The record covers them as `cnv/cnvs`, which is the file `S1/A3/cnv/merge/cnvs.json`.
-  The report names that result, and says that it does not tell whether any variant was found.
-- **The report can show a structural variant only if it has a genotype with at least one copy.** `S1/A3/sv/consensus/consensus.vcf.gz` is the callset `sv/consensus_vcf`.
+- **A candidate is a record of the merged callset**, with the position and the alleles that it has there. The callset of a single caller cannot be used, because its `PASS` only means that this
+  caller believes its own call.
 
-  | Record in the consensus | Can it be reported? |
+  | `callset` | File |
   | --- | --- |
-  | Deletion or insertion with a genotype such as `0/1` | Yes |
-  | Deletion or insertion with `./.` or `0/0`, because kanpig did not try it, had no answer, or found no copy | Only from `longcalld/sv_vcf`, if longcallD found it with a genotype |
-  | Inversion, translocation, or duplication. A duplication that a caller wrote as an insertion counts as one. | No. kanpig gives them no genotype, and an allele such as `<INV>` does not say where the variant ends. |
+  | `backbone/tiers_vcf` | `S1/A3/backbone/tiers/backbone.vcf.gz` |
+  | `backbone/tiers_mosaic_vcf` | `S1/A3/backbone/tiers/mosaic.vcf.gz`. No mosaic variant passes. |
 
-  The callers did look for all of these. So the report says that it cannot show those without a genotype, and names the result `sv/consensus_raw_calls`. That is
-  `S1/A3/sv/consensus/raw_calls.tsv`, which lists every call. **The reviewers have to read it**, because the report does not say whether it holds an inversion.
+- **`check` means that a person has to look at the reads.** The variant has only one kind of evidence, or the callers contradict each other. The reviewers can report it, and the report then says
+  `check`. The fields `ERROR_MODES`, `MERGE`, `DEPTH`, and `GENOTYPES` say why. The READMEs of the [merge](../../tools/gwflow-ont-aardvark/README.md#what-the-comparison-says) and of the
+  [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) explain them. `S1/A3/backbone/tiers/unresolved.bed.gz` lists all regions with such variants.
+- **The report can show a variant only if it has a genotype with at least one copy.** The merged callset has all variants, also those that cannot be reported.
+
+  | Record in the merged callset | Can it be reported? |
+  | --- | --- |
+  | Small variant | Yes |
+  | Deletion or insertion that kanpig, longcallD, or DeepVariant gave a genotype such as `0/1` | Yes |
+  | Deletion or insertion with `./.` or `0/0`, which only Sniffles2, cuteSV, or SVPG found | No |
+  | Inversion, translocation, or duplication. A duplication that a caller wrote as an insertion counts as one. | No. Nothing gives them a genotype, and an allele such as `<INV>` does not say where the variant ends. |
+  | Large copy-number variant | No. The report cannot show them yet. |
+
+  The callers did look for all of these. So the report says that it cannot show them, and names the results `sv/consensus_raw_calls` and `cnv/cnvs`. Those are the files
+  `S1/A3/sv/consensus/raw_calls.tsv` and `S1/A3/cnv/merge/cnvs.json`. **The reviewers have to read them**, because the report does not say whether there is an inversion.
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
 - **Every report says "Not validated for clinical use"** until the release [counts as accepted](#when-a-release-counts-as-accepted). No setting takes the mark off.
@@ -204,10 +217,10 @@ avoids this, but then only as sure as these three. `./dev release` puts the SIF 
 | Table | Content |
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
-| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. |
+| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, and `par_regions` if the reference has chrX or chrY. |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
-| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, and `calls`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, and `calls`, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, and `backbone`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, and `backbone`, for development builds without published images |
 
 ## Science profile
 
@@ -215,7 +228,8 @@ The parameters that decide results, such as the read-quality cut-off, are in [gw
 They change only with a release, and a run directory cannot override them.
 
 - The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
-  the stages `sv` and `cnv` are provisional.
+  the stages `sv`, `cnv`, and `backbone` are provisional.
+- **That DeepVariant and longcallD make different mistakes is an assumption.** It decides which small variants pass. `deepvariant_error_mode` in the table `backbone` takes it back.
 - The model of a caller is not in the profile. The reference bundle names it for each basecall model, in `caller_models`. Production refuses a bundle that names none.
 - **cuteSV, SVPG, and longcallD need a fixed number of supporting reads**, so these values fit only some depths. They are the defaults of the tools, until a depth is chosen. Sniffles2 finds the number from the depth.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If

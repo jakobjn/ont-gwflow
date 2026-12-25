@@ -10,6 +10,7 @@
 "sv.*" = "B3"
 "sv.consensus.*" = "B4"
 "cnv.*" = "B3"
+"backbone.*" = "B4"
 # The benchmark has no gates, so only the acceptance sees them.
 "alignment_gate.*" = "B6"
 "calls_gate.*" = "B6"

@@ -124,6 +124,16 @@ walltime = "00:10:00"
 memory = "1g"
 walltime = "00:10:00"
 
+# These merge the callsets, and give each variant its tier. For one invented chromosome with 250,000 variants of each caller, `merge` needed 1.3 GB and 18 seconds.
+[resources.backbone.merge]
+cores = 2
+memory = "8g"
+walltime = "04:00:00"
+
+[resources.backbone.tiers]
+memory = "2g"
+walltime = "02:00:00"
+
 # This reads every result of a sample once for its checksum, also the alignment.
 [resources.review]
 memory = "1g"
@@ -133,7 +143,8 @@ walltime = "04:00:00"
 memory = "1g"
 walltime = "01:00:00"
 
-# Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, `cnv`, and `calls`.
+# Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, `cnv`, `calls`, and
+# `backbone`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
@@ -163,3 +174,6 @@ walltime = "01:00:00"
 # counts = "/shared/images/gwflow-ont-call-qc.sif"
 # verdict = "/shared/images/gwflow-ont-quality-gate.sif"
 # gate = "/shared/images/gwflow-ont-quality-gate.sif"
+# [images.backbone]
+# merge = "/shared/images/gwflow-ont-aardvark.sif"
+# tiers = "/shared/images/gwflow-ont-support-tiers.sif"

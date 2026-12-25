@@ -39,6 +39,7 @@ SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the sta
 SV_FILES = "tandem_repeats_bed", "minigraph_gfa"
 # The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
+BACKBONE_CHILDREN = "merge", "tiers"  # The Tasks of the stage `backbone`
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -86,7 +87,8 @@ def write_site(run, bundle):
     assert named != example
     image = run.placeholder_image()
     single = "intake", "deepvariant", "longcalld", "review", "report"
-    tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:]}
+    tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:],
+              "images.backbone": BACKBONE_CHILDREN}
     run.write("site.toml", f"{named}\n" + "".join(
         f"[{table}]\n" + "".join(f'{name} = "{image}"\n' for name in names) for table, names in tables.items()))
 
@@ -384,9 +386,9 @@ def aligned(key, children=WITHOUT_FILES):
 
 
 def called(key, cnv_children=("merge",)):
-    """The names of the Tasks that call and judge the variants of a sample, and of the review after them."""
-    name = f"calls__{key}.A3"
-    return [f"review__{key}.A3", name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
+    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge and the review."""
+    name, backbone = f"calls__{key}.A3", f"backbone__{key}.A3"
+    return [f"review__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
             *(f"{name}/cnv/{child}" for child in cnv_children)]
 
 
@@ -425,7 +427,7 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     with_panels(run)
     dependencies = run.dependencies()
     before = {"intake__S1.R1"}
-    for gate, judged in ("align__S1.A3", aligned("S1", CHILDREN)), ("calls__S1.A3", called("S1", ["qdnaseq", "cnvpytor", "merge"])[1:]):
+    for gate, judged in ("align__S1.A3", aligned("S1", CHILDREN)), ("calls__S1.A3", called("S1", ["qdnaseq", "cnvpytor", "merge"])[4:]):
         inside = {name for name in dependencies if name == gate or name.startswith(f"{gate}/")}
         assert inside == set(judged) and dependencies[gate] >= {name for name in inside if name.count("/") == 1}
         later = dependencies.keys() - before - inside
@@ -435,13 +437,25 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
             assert not dependencies[name] & (inside - {gate}), f"{name} does not wait for {gate}"
         before |= inside
     whole = {name for name in dependencies if "/" not in name} - {"intake__S1.R1", "review__S1.A3"}
-    assert dependencies["review__S1.A3"] == whole == {"align__S1.A3", "calls__S1.A3"}, "The reviewers must know of every result"
+    assert dependencies["review__S1.A3"] == whole == {"align__S1.A3", "calls__S1.A3", "backbone__S1.A3"}, "The reviewers must know of every result"
+    # The karyotype says how many copies of chrX and chrY to expect.
+    assert dependencies["backbone__S1.A3/merge"] == {"calls__S1.A3", "align__S1.A3"}
+    assert dependencies["backbone__S1.A3/tiers"] == {"calls__S1.A3", "backbone__S1.A3/merge"}
 
 
 def test_the_report_names_the_results_of_every_caller():
-    """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found."""
+    """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found.
+
+    The variants of DeepVariant and longcallD are shown as part of the stage `backbone`. test_run.py checks that it has all of them.
+    """
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} == set(STAGES) - {"intake", "align", "calls", "review", "report"}
+    merged = {"deepvariant", "longcalld"}
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "review", "report"}
+
+
+def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
+    """The filter of a single caller says PASS for a variant that nobody confirmed."""
+    assert {name.split("/")[0] for name in CALLSETS} == {"backbone"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):
@@ -489,6 +503,12 @@ def test_the_values_of_a_cnv_caller_are_provisional_and_have_a_source(child):
     assert_every_value_has_a_comment(f"cnv.provisional.{child}")
 
 
+@pytest.mark.parametrize("child", BACKBONE_CHILDREN)
+def test_the_values_of_the_merge_and_of_the_tiers_are_provisional_and_have_a_source(child):
+    assert science_parameters("backbone").keys() == set(provisional_parameters("backbone")) == set(BACKBONE_CHILDREN)
+    assert_every_value_has_a_comment(f"backbone.provisional.{child}")
+
+
 def assert_every_value_has_a_comment(name):
     profile = files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text()
     table = profile.split(f"[{name}]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
@@ -531,11 +551,12 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("[resources.calls.counts]", "[resources.calls.count]", "Provide resources for exactly deepvariant, longcalld, sv, cnv, counts, verdict, gate"),
+    ("[resources.backbone.tiers]", "[resources.backbone.tier]", "Provide resources for exactly merge, tiers, not merge, tier"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
 ], ids=["resources of an unknown stage", "resources of an unknown check", "unknown SV caller", "unknown CNV caller", "unknown check of the calls",
-        "image of an unknown stage", "image of an unknown check", "a queue"])
+        "unknown child of the backbone", "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
     run = deliver({"reads.bam": GOOD})
     accepted(run)

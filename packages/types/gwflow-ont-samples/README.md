@@ -205,7 +205,7 @@ Two people sign this document before a sample gets a report. The pipeline writes
   }],
   "sample_id": "LAB-2026-0001",
   "candidates": [{
-    "callset": "deepvariant/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
+    "callset": "backbone/tiers_vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
     "decision": "report", "comment": "Fits the referral."
   }],
   "signatures": [

@@ -2,6 +2,8 @@
 
 from dataclasses import fields
 
+from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, backbone
+from gwflow_ont_backbone import Reference as MergeReference
 from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
@@ -13,7 +15,7 @@ from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
 from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
-from gwflow_ont_samples import AlignedSample, ManifestError, SampleReads
+from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
 from gwflow_ont_sv_evidence import SvParameters, SvReferences
 
@@ -22,7 +24,7 @@ from .review import Reviews
 from .validate import describe
 
 CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
-STAGES = "intake", "align", *CALLERS, "calls", "review", "report"
+STAGES = "intake", "align", *CALLERS, "calls", "backbone", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -70,6 +72,9 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     ) for sample in manifest.open_samples}
     call_limits = CallGateParameters(**science_parameters("calls_gate"), provisional=provisional_parameters("calls_gate"))
 
+    merge_reference = MergeReference(fasta, fai, bundle.path("tandem_repeats_bed"), par_regions)
+    merge_parameters = BackboneParameters.from_profile(science_parameters("backbone"))
+
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
         for run in sample.runs:
@@ -96,14 +101,32 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             ),
             alias="calls", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
         ).outputs
+        merged = workflow.task(
+            backbone(
+                calls=_all_calls(f"{sample.key}.{ARM}", called), karyotype=aligned["karyotype"], reference=merge_reference, parameters=merge_parameters,
+                resources=resources["backbone"], images=images.get("backbone"),
+            ),
+            alias="backbone", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/backbone",
+        ).outputs
         # The reviewers see all results in here, so those of a new Task belong here too.
         results = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
+        results |= {f"backbone/{name}": output for name, output in merged.items()}
         reviews.register(workflow, sample, ARM, results)
 
 
 def _for_calls(settings):
     """The settings of the callers, and of the checks in `calls`, by child of the Composite Task."""
     return {stage: settings[stage] for stage in CALLERS if stage in settings} | settings.get("calls", {})
+
+
+def _all_calls(key, called):
+    """Every callset in the outputs of `calls`. A variant of a callset that is missing here gets no tier, and nobody can report it."""
+    callsets = {"deepvariant": "deepvariant", "longcalld": "longcalld_small", "longcalld_sv": "longcalld_sv", "longcalld_mosaic": "longcalld_mosaic",
+                "consensus": "sv_consensus"}
+    return BackboneCalls(
+        callsets=Callsets(raw_calls=called["sv_consensus_raw_calls"],
+                          **{name: Callset(key, called[f"{output}_vcf"], called[f"{output}_tbi"]) for name, output in callsets.items()}),
+        cnvs=called["cnv_cnvs"])
 
 
 def _result(name):
