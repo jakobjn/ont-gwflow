@@ -1,5 +1,9 @@
-"""Run the pipeline with the real tools and the real science profile, on invented samples: from `validate` to the gate."""
+"""Run the pipeline with the real science profile, on invented samples: from `validate` to the callers.
 
+The tools are the real ones, except for DeepVariant, whose image is too large.
+"""
+
+import gzip
 import hashlib
 import json
 import re
@@ -26,7 +30,7 @@ def sha256(content):
 def write_bundle(directory, runtime_image):
     """A reference bundle with files for every check of the gate."""
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()), "identity_sites": ("sites.vcf", GENOME.vcf()),
-             "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000))} | {
+             "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n")} | {
         f"contamination_{suffix.lower()}": (f"panel.{suffix}", text) for suffix, text in GENOME.panel().items()}
     for name, text in files.values():
         (directory / name).write_text(text)
@@ -41,7 +45,7 @@ def write_bundle(directory, runtime_image):
 
 
 @pytest.fixture
-def run(run_directory, runtime_image, tmp_path):
+def run(run_directory, runtime_image, stand_in, tmp_path):
     """A run directory with two good samples that `validate` accepted, and the arguments of the containers in `run.containers`."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
@@ -62,10 +66,11 @@ def run(run_directory, runtime_image, tmp_path):
     site = (EXAMPLE / "site.toml").read_text()
     for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^cores = .*$", "cores = 1"), (r"^memory = .*$", 'memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
-    site += f'\n[images]\nintake = "{runtime_image("gwflow-ont-read-intake")}"\n[images.align]\n' + "".join(
+    deepvariant, needed = stand_in("gwflow-ont-deepvariant")
+    site += f'\n[images]\nintake = "{runtime_image("gwflow-ont-read-intake")}"\ndeepvariant = "{deepvariant}"\n[images.align]\n' + "".join(
         f'{child} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for child, name in IMAGES.items())
     path, containers = recording(tmp_path)
-    run = run_directory(EXAMPLE, env={"PATH": path}, cores=3, memory="3g",
+    run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
                         files=files | {"site.toml": site, "delivery.json": {"schema_version": 1, "samples": samples}})
     run.command("gwflow-ont-production", "validate", "delivery.json", "--bundle", bundle / "bundle.json")
     run.containers = containers
@@ -84,6 +89,10 @@ def test_a_genotype_that_changes_after_validation_fails_its_sample_as_a_technica
     run.wait("align__S2.A3", timeout=300)
     verdict = json.loads((run.results / "S2/A3/verdict/verdict.json").read_text())
     assert verdict["outcome"] == "pass", verdict
+    run.wait("deepvariant__S2.A3", timeout=300)
+    calls = gzip.decompress((run.results / "S2/A3/deepvariant/calls.vcf.gz").read_bytes()).decode().splitlines()
+    assert "\tFORMAT\tS2" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
+    assert not (run.results / "S1/A3/deepvariant").exists()
     assert_the_names_of_the_laboratory_stay_private(run, str(failure.value))
 
 

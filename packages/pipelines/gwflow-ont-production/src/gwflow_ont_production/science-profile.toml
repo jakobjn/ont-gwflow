@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 3
+version = 4
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -36,3 +36,9 @@ min_karyotype_depth = 2
 # A chromosome counts if it is this near to a whole number of copies. DRAGEN accepts 0.5 copies for the sex chromosomes, which leaves
 # no zone without an answer. This is half of that, and an assumption.
 max_copy_deviation = 0.25
+
+# The model of DeepVariant is not here. The reference bundle names the one for each basecall model.
+[deepvariant]
+# The largest number of jobs that share the genome. With 14, the longest job has 276 million bases, and chr1 alone
+# has 249 million. The calls do not depend on the number, but a change calls the variants of every sample again.
+shards = 14

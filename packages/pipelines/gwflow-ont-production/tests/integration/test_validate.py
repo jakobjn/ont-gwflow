@@ -26,6 +26,7 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last three.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "identity", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
+CALLERS = "deepvariant",  # The stages after the gate, with one Task for each sample
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -59,8 +60,8 @@ def write_site(run, bundle=BUNDLE):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
-    by_child = "".join(f'{child} = "{image}"\n' for child in CHILDREN)
-    run.write("site.toml", f'{named}\n[images]\nintake = "{image}"\n[images.align]\n{by_child}')
+    by_stage, by_child = ("".join(f'{name} = "{image}"\n' for name in names) for names in (("intake", *CALLERS), CHILDREN))
+    run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{by_child}")
 
 
 def validate(run, *options):
@@ -352,13 +353,18 @@ def test_only_the_open_samples_of_an_accepted_delivery_are_planned(deliver):
     second = sample({"gone.bam": b""}, key="S2", run=OTHER_RUN, sample_id="LAB-2", closed=True)
     run = deliver({"reads.bam": GOOD}, ENTRY, second)
     accepted(run)
-    assert run.plan() == dict.fromkeys(["intake__S1.R1", *aligned("S1")], "run")
+    assert run.plan() == dict.fromkeys(["intake__S1.R1", *aligned("S1"), *called("S1")], "run")
 
 
 def aligned(key, children=WITHOUT_FILES):
     """The names of the Composite Task `align` of a sample and of its children."""
     name = f"align__{key}.A3"
     return [name, *(f"{name}/{child}" for child in children)]
+
+
+def called(key):
+    """The names of the Tasks that call the variants of a sample."""
+    return [f"{caller}__{key}.A3" for caller in CALLERS]
 
 
 def with_panels(run):
@@ -377,9 +383,9 @@ def with_panels(run):
 def test_a_check_is_planned_only_if_the_bundle_has_its_files(deliver):
     run = deliver({"reads.bam": GOOD, "other/genotype.vcf": GENOTYPE}, with_genotype())
     accepted(run)
-    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1")}
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1"), *called("S1")}
     with_panels(run)
-    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN)}
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1")}
 
 
 def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
@@ -389,8 +395,9 @@ def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
     dependencies = run.dependencies()
     gated, *children = aligned("S1", CHILDREN)
     assert dependencies[gated] >= set(children)
-    # No Task comes after the gate yet. This check is for the callers that later releases add.
-    for name in dependencies.keys() - {"intake__S1.R1", gated, *children}:
+    later = dependencies.keys() - {"intake__S1.R1", gated, *children}
+    assert later >= set(called("S1"))
+    for name in later:
         assert gated in upstream(dependencies, name), f"{name} can run although the sample was stopped"
 
 
@@ -404,7 +411,7 @@ def test_the_limits_of_the_gate_are_provisional_and_have_a_source():
     limits = science_parameters("alignment_gate")
     assert set(provisional_parameters("alignment_gate")) == limits.keys() == {
         field.name for field in dataclasses.fields(GateParameters)} - {"provisional"}
-    table = profile.split("[alignment_gate.provisional]\n")[1]
+    table = profile.split("[alignment_gate.provisional]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
     assert re.fullmatch(r"((#.*\n)+(\w+ = \S+\n)+)+", table), "A value has no comment above it"
 
 
@@ -419,13 +426,15 @@ def test_each_sample_is_aligned_once_whatever_its_number_of_runs(deliver):
     run = deliver(files, changed(ENTRY, runs=runs[:2]), changed(ENTRY, key="S2", sample_id="LAB-2", runs=runs[2:]))
     accepted(run)
     assert run.plan() == dict.fromkeys(
-        ["intake__S1.R1", "intake__S1.R2", *aligned("S1"), "intake__S2.R3", *aligned("S2")], "run")
+        ["intake__S1.R1", "intake__S1.R2", *aligned("S1"), *called("S1"), "intake__S2.R3", *aligned("S2"), *called("S2")], "run")
 
 
 @pytest.mark.parametrize("before, after, reason", [
     ('"lr:hq"', '"map-ont"', "The index was built with the preset map-ont, so it cannot align with lr:hq"),
     (synthetic.MODEL, OTHER_MODEL, f"S1.R1: {synthetic.MODEL} with {synthetic.MODIFIED} is not accepted"),
-], ids=["index with another preset", "other basecall models"])
+    ('"deepvariant": ', '"clair3": ', f"The bundle tiny_1 names no model of deepvariant for {synthetic.MODEL} with {synthetic.MODIFIED}"),
+    ('"ONT_R104"', '"ONT_R9"', "model must be one of WGS, "),
+], ids=["index with another preset", "other basecall models", "no model for a caller", "an unknown model for a caller"])
 def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, reason):
     """The site profile can name another bundle than the one that the delivery was checked against."""
     run = deliver({"reads.bam": GOOD})
@@ -438,7 +447,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
 
 
 @pytest.mark.parametrize("before, after, reason", [
-    ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align"),
+    ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align, deepvariant"),
     ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("identity = ", "somalier = ", "There are images for somalier, but the children are align, read_qc"),
