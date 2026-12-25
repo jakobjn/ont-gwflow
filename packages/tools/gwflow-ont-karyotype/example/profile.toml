@@ -1,3 +1,5 @@
 [karyotype]
 max_copy_deviation = 0.25
 min_autosome_depth = 2
+bin_size = 100000
+bin_quantile = 0.25

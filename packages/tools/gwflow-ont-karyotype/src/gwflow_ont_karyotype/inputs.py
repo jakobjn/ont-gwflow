@@ -5,7 +5,7 @@ from dataclasses import dataclass
 class WindowDepths:
     """A compressed BED file with the depth of windows on chr1 to chr22, chrX, and chrY in its last column.
 
-    mosdepth writes such a file as `regions.bed.gz`. The windows must leave out the sequence that chrX and chrY share.
+    mosdepth writes such a file as `regions.bed.gz`. The windows must be sorted, and leave out the sequence that chrX and chrY share.
     """
 
     bed: object

@@ -58,8 +58,9 @@ def results(run_directory, runtime_image, tmp_path):
         directory.mkdir()
         files[f"{name}.bam"], files[f"{name}.bam.bai"] = alignment(
             runtime_image("gwflow-ont-read-qc"), directory, reads(depths), list(CHROMOSOMES.items()))
-        reason = "chrX has 1.6 copies." if sex_chromosomes == "not_confident" else None
-        files[f"{name}.json"] = {"sex_chromosomes": sex_chromosomes, "reason": reason}
+        # An autosome is unclear in every sample. That says nothing about chrX and chrY.
+        reason = "A part of chr9 differs from the rest." + " chrX has 1.6 copies." * (sex_chromosomes == "not_confident")
+        files[f"{name}.json"] = {"karyotype": "not_confident", "sex_chromosomes": sex_chromosomes, "reason": reason}
     run = run_directory(Path(__file__).with_name("samples.py"), files=files, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-cnvpytor")}, cores=4,
                         memory="4g")
     assert run.plan() == {f"cnvpytor__{name}": "run" for name in SAMPLES}
@@ -94,7 +95,8 @@ def test_the_karyotype_decides_what_is_expected(results):
     # A call stays, but its number of copies would be a guess.
     call, = results["unclear"]["calls"]
     assert (call["chromosome"], call["type"], call["copies"]) == ("chrX", "DEL", None), call
-    assert all("not confident. chrX has 1.6 copies." in region["reason"] for region in results["unclear"]["regions"])
+    assert all("not confident." in region["reason"] and "chrX has 1.6 copies." in region["reason"] for region in results["unclear"]["regions"])
+    assert [region["reason"] for region in results["male"]["regions"]] == [None] * 3
 
     assert results["empty"]["calls"] == results["sparse"]["calls"] == []
     assert {region["reason"] for region in results["empty"]["regions"]} == {"The median bin has no reads, so there is no normal depth to compare with."}

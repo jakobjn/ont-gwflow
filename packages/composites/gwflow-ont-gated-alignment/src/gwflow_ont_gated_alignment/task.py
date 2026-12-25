@@ -65,7 +65,8 @@ def gated_alignment(
                           parameters=DepthParameters(parameters.min_depth_mapping_quality)))
         depths = WindowDepths(checks[-1]["windows"])
     checks.append(add("karyotype", karyotype, depths=depths,
-                      parameters=KaryotypeParameters(parameters.max_copy_deviation, parameters.min_karyotype_depth)))
+                      parameters=KaryotypeParameters(parameters.max_copy_deviation, parameters.min_karyotype_depth,
+                                                     parameters.karyotype_bin_size, parameters.karyotype_bin_quantile)))
     judged = add("verdict", quality_verdict, sample=reads.key, gate="alignment", metrics=[check["metrics"] for check in checks],
                  rules=alignment_rules(parameters), limitations=LIMITATIONS,
                  not_measured={MEASURED[child]: reason for child, reason in skipped.items()})

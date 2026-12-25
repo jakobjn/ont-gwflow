@@ -8,8 +8,8 @@ from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import SampleReads
 from judged import judge, metric
 
-LIMITS = GateParameters(min_read_n50=7600, min_depth_mapping_quality=20, min_karyotype_depth=2, max_copy_deviation=0.25, flag_contamination=0.01,
-                        stop_contamination=0.02)
+LIMITS = GateParameters(min_read_n50=7600, min_depth_mapping_quality=20, min_karyotype_depth=2, max_copy_deviation=0.25,
+                        karyotype_bin_size=1_000_000, karyotype_bin_quantile=0.25, flag_contamination=0.01, stop_contamination=0.02)
 PANEL = {"contamination_ud": "/bundle/p.UD", "contamination_mu": "/bundle/p.mu", "contamination_bed": "/bundle/p.bed"}
 FILES = PANEL | {"depth_regions": "/bundle/windows.bed"}
 CHILDREN = "align", "read_qc", "contamination", "depth", "karyotype", "verdict", "gate"
@@ -106,6 +106,7 @@ class RuleTests(unittest.TestCase):
             return {check["metric"] for check in self.verdict["checks"] if check["provisional"]}
 
         self.assertEqual(provisional(), set())
-        self.assertEqual(provisional("min_depth_mapping_quality"), {"karyotype"})
+        for name in ("min_depth_mapping_quality", "karyotype_bin_size", "karyotype_bin_quantile"):
+            self.assertEqual(provisional(name), {"karyotype"})
         self.assertEqual(provisional(*(name for name in LIMITS.__dataclass_fields__ if name != "provisional")),
                          {"read_n50", "contamination", "karyotype"})

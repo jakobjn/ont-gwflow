@@ -122,7 +122,8 @@ class Benchmark:
                              windows=self.bundle.path("depth_regions"), parameters=DepthParameters(limits["min_depth_mapping_quality"]))
             depths = WindowDepths(depth["windows"])
         return self.add("karyotype", karyotype, aligned.key, f"{directory}/karyotype", depths=depths,
-                        parameters=KaryotypeParameters(limits["max_copy_deviation"], limits["min_karyotype_depth"]))["karyotype"]
+                        parameters=KaryotypeParameters(limits["max_copy_deviation"], limits["min_karyotype_depth"], limits["karyotype_bin_size"],
+                                                       limits["karyotype_bin_quantile"]))["karyotype"]
 
     def prepared(self, callset, role, result_dir):
         outputs = self.add("prepare", prepared_callset, callset.key, result_dir, callset=callset, role=role, **self.scoring)

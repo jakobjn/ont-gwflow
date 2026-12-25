@@ -1,6 +1,7 @@
 """What the gate does with invented samples and the real tools: good, unusable, and special ones."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -56,6 +57,11 @@ def test_only_the_unusable_samples_stop(register):
     assert verdict(run, "man") == ("pass", {}, 10)
     assert verdict(run, "woman") == ("pass", {}, 4)
     assert verdict(run, "trisomy")[:2] == ("flag", {"karyotype": ("flag", "47,XY,+21")})
+    # The reviewer sees the copies of every chromosome, and whether they differ along it.
+    document = json.loads((run.results / "trisomy/A3/verdict/verdict.json").read_text())
+    copies = {entry["metric"]: entry["value"] for entry in document["information"] if entry["metric"].endswith("_copies")}
+    assert len(copies) == 24
+    assert re.fullmatch(r"median (3|2\.9\d*|3\.0\d*), 25% quantile \d\S*, 75% quantile \d\S*", copies["chr21_copies"]), copies
     outcome, checks, depth = verdict(run, "empty")
     assert (outcome, depth) == ("stop", 0)
     assert {name for name, check in checks.items() if check == ("stop", 0)} == {"aligned_reads", "read_n50"}
@@ -66,7 +72,7 @@ def test_only_the_unusable_samples_stop(register):
 
 def assert_nothing_private_is_readable(run):
     """No file that every user can read holds reads, a finding, or an ID of the laboratory, whatever directory it is in."""
-    private = [b"47,XY,+21", b"Intended Sample", b"LAB-"]
+    private = [b"47,XY,+21", b"% quantile 1", b"% quantile 2", b"% quantile 3", b"Intended Sample", b"LAB-"]
     written = [path for path in run.path.rglob("*") if path.is_file() and not path.is_symlink()
                and path.relative_to(run.path).parts[0] in (".gwf", "work", "results")]
     readable = [path for path in written if path.stat().st_mode & 0o004]
