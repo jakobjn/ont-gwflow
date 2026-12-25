@@ -117,7 +117,7 @@ They have no defaults, because they belong to the science profile of a pipeline.
 ## What was tested
 
 - The tests run the real Aardvark on invented callsets. The expected results were worked out by hand. Only the region without an answer uses a stand-in for the output of Aardvark.
-- By hand, once: one invented chromosome of 155 Mb with about 258,000 variants of each caller, and 95,000 records that DeepVariant did not call. With one core, it took 18 seconds and 1.3 GB of memory.
+- By hand, once: one invented chromosome of 155 Mb with about 258,000 variants of each caller, and 95,000 records that DeepVariant did not call. With one core, it took 20 seconds and 1.3 GB of memory.
 - **It has not run on a real genome.** Real calls lie closer together in repeats, and a region can take up to five minutes there. The default resources leave room for that, but they are estimates.
 - Small variants are not compared with a structural variant that they lie in, such as a change inside a deletion.
 

@@ -124,7 +124,7 @@ walltime = "00:10:00"
 memory = "1g"
 walltime = "00:10:00"
 
-# These merge the callsets, and give each variant its tier. For one invented chromosome with 250,000 variants of each caller, `merge` needed 1.3 GB and 18 seconds.
+# These merge the callsets, and give each variant its tier. For one invented chromosome with 250,000 variants of each caller, `merge` needed 1.3 GB and 20 seconds.
 [resources.backbone.merge]
 cores = 2
 memory = "8g"
