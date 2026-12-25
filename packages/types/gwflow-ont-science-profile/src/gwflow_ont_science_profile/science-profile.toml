@@ -155,7 +155,7 @@ min_overlap = 0.5
 # gnomAD counts a genotype from this quality on: github.com/broadinstitute/gnomad_methods, gnomad/utils/annotations.py. It decides only the callable
 # fraction, which has no limit.
 min_callable_genotype_quality = 20
-# An assumption. With this number, chance moves the ratio of transitions to transversions by about 0.12 (one standard error). That is a sixth of the
+# An assumption. With this number, chance moves the ratio of transitions to transversions by about 0.12 (one standard error). That is a fifth of the
 # distance to a stop.
 min_snvs_for_ratios = 1000
 # The 20 callsets have 4.3 to 5.2 million SNVs on chr1 to chr22, the most in people of African ancestry. HG003 has 4.4 million. The flag is a tenth above the
