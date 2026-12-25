@@ -126,15 +126,17 @@ their jobs to choose the ploidy.
 ```json
 {
   "schema_version": 1, "karyotype": "47,XY,+21", "sex_chromosomes": "XY", "reason": null, "autosome_depth": 31.2,
-  "chromosomes": [{"chromosome": "chr1", "depth": 31.3, "copies": 2.01}, …]
+  "chromosomes": [{"chromosome": "chr1", "depth": 31.3, "bins": 195, "copies": 2.01, "low_copies": 1.95, "high_copies": 2.08}, …]
 }
 ```
 
+- **It counts the chromosomes in the reads.** It is neither the stated sex of a person nor a test for a gene.
 - `karyotype` and `sex_chromosomes` are the text `not_confident` if the depth does not fit whole copies, or was not measured. `reason` then
   says why. Each of them can be known without the other.
 - **Call chrX and chrY as haploid only if `sex_chromosomes` is exactly `XY`.** For every other value, including `not_confident`, call them as diploid.
   Then no heterozygous variant is lost.
-- `copies` is the number of copies before rounding, relative to `autosome_depth`, which stands for two copies.
+- `copies` is the number of copies before rounding, relative to `autosome_depth`, which stands for two copies. It is the median of `bins` stretches of the chromosome, and
+  `low_copies` and `high_copies` are two of their quantiles. In a mosaic, all three are shifted alike. If a part of the chromosome has another number of copies, they lie apart.
 
 ## Depth calls
 

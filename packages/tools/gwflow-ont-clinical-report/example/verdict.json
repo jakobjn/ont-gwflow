@@ -39,7 +39,7 @@
       },
       "provisional": true,
       "outcome": "not_assessed",
-      "reason": "The reference bundle has no depth_regions.",
+      "reason": "chrX has 1.65 copies, which is not near a whole number. The copies in its bins: median 1.65, 25% quantile 1.53, 75% quantile 1.72.",
       "action": "Supply what the check needs, or replace it with another check before the results are used."
     }
   ],

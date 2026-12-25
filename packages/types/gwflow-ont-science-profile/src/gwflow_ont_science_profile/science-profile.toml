@@ -27,15 +27,17 @@ min_depth_mapping_quality = 20
 min_read_n50 = 7600
 # The karyotype is judged from this median depth of the autosomes. The README of gwflow-ont-karyotype has the measurement. At 5x, chance alone never made a normal
 # chromosome unclear in 40 simulated samples whose reads had an N50 of 27 kb, and did in 2 of 40 with an N50 of 109 kb. In real reads of a man, thinned out to 5x,
-# chrY stayed clear 98 times in 100. At 2x it was 93 times.
+# chrY stayed clear 98 times in 100. At 2x it was 93 times. With the variation of real genomes added, an autosome was unclear in 2 of the 40 at an N50 of 27 kb,
+# and in 36 of 100 at 109 kb. Such a sample gets a flag, and no karyotype.
 min_karyotype_depth = 5
 # A chromosome counts if it is this near to a whole number of copies. DRAGEN accepts 0.5 copies for the sex chromosomes, which leaves
-# no zone without an answer. This is half of that, and an assumption. In four public nanopore genomes, a normal chromosome was at most 0.21 away.
+# no zone without an answer. This is half of that, and an assumption. By the file sizes in the indexes of four
+# public nanopore genomes, a normal chromosome was at most 0.21 away.
 max_copy_deviation = 0.25
 # The depth is averaged over bins of this many usable bases, so chance in a few reads does not count. chrY has 6.5 million usable bases, and so 7 bins.
 karyotype_bin_size = 1000000
 # A chromosome is unclear if this quantile of its bins, or the one as far from the other end, rounds to another number of copies than the median. So a change of more
-# than a quarter of a chromosome is found. In the four genomes, the quartiles of normal chromosomes were at most 0.29 away from the whole number. The 10% and 90%
+# than a quarter of a chromosome is found. By the same indexes, the quartiles of normal chromosomes were at most 0.29 away from the whole number. The 10% and 90%
 # quantiles were up to 0.59 away, which would make normal chromosomes unclear.
 karyotype_bin_quantile = 0.25
 

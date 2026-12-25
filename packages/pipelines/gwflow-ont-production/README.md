@@ -137,10 +137,11 @@ A **flag** does not stop a sample. The reviewers find the flags of both gates in
 too, for example because the reference bundle lacks its files. The names in the bundle are `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. A sample
 is not a flag because its identity was not verified, as that holds for every sample.
 
-- An abnormal karyotype is a flag.
+- An abnormal karyotype is a flag. So is one that is not clear, because a number of copies lies between two whole numbers, or a part of a chromosome differs from the rest. The pipeline never picks
+  the nearest normal karyotype. The verdict has the copies of every chromosome.
 - **Related parents and ancestry can cause a flag of the second gate.** They change the ratio of heterozygous to homozygous variants, and the number of variants. This is a finding about the
   family, so handle the verdict like the referral. The [table of causes](../../composites/gwflow-ont-gated-calls/README.md#what-else-can-cause-a-value) lists the others.
-- **Without `depth_regions`, no karyotype is confident.** Then the second gate cannot compare it with chrX, and says so. The heterozygosity of chrX is still in the verdict.
+- **If the karyotype is not clear, the second gate cannot compare it with chrX**, and says so. The heterozygosity of chrX is still in the verdict. DeepVariant then calls chrX and chrY with two copies.
 - The second gate has no limit for a low number of variants, because that depends on the depth. A chromosome that lost most of its variants, but not all, passes.
 
 **The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
