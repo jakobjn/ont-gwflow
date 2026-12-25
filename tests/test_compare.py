@@ -191,9 +191,41 @@ def test_the_acceptance_and_the_commit_are_not_content(compare, change):
     assert compare(change)[-1] == "The releases have the same content."
 
 
-def test_a_name_that_the_table_does_not_have_is_reported(compare):
-    lines = compare(put({"sha256": "new", "version": "1"}, "reference_bundle", "files", "unknown_file"))
-    assert "Not in scripts/benchmark-stages.toml, so every stage counts: unknown_file" in lines
+UNKNOWN = "No known benchmark stage, so every stage counts: "
+
+
+@pytest.mark.parametrize("name, change", [
+    ("unknown_file", put({"sha256": "new", "version": "1"}, "reference_bundle", "files", "unknown_file")),
+    ("unknown.value", put({"value": 1, "provisional": True}, "profiles", "science-profile", "values", "unknown.value")),
+    ("gwflow-ont-new", put(package("new"), "packages", "gwflow-ont-new")),
+    ("gwflow-ont-new", put(package("new", ["gwflow-ont-example"]), "packages", "gwflow-ont-new")),
+    ("gwflow-ont-benchmark", put(image("new", tool="1"), "images", "gwflow-ont-benchmark")),
+])
+def test_a_part_without_a_known_stage_is_reported(compare, name, change):
+    lines = compare(change)
+    assert UNKNOWN + name in lines
+    assert stages(lines) == ALL
+
+
+def test_a_package_that_only_unaffected_packages_use_has_no_known_stage(compare):
+    """Somebody has to say that a package affects nothing."""
+    def change(manifest):
+        manifest["packages"]["gwflow-ont-new"] = package("new")
+        manifest["packages"]["gwflow-ont-example"]["requires"]["gwflow-ont-new"] = "==0.1.0 py_0"
+    lines = compare(change)
+    assert UNKNOWN + "gwflow-ont-new" in lines and stages(lines) == ALL
+
+
+def test_a_package_that_says_none_has_the_stage_of_its_users(compare):
+    """A tool that only prepared a reference is used by a caller now."""
+    def change(manifest):
+        manifest["packages"]["gwflow-ont-example"]["code_sha256"] = "new"
+        manifest["packages"]["gwflow-ont-caller"]["requires"]["gwflow-ont-example"] = "==0.1.0 py_0"
+    assert stages(compare(change)) == "B3, B4, B5, B6"
+
+
+def test_a_change_with_a_known_stage_reports_no_other_package(compare):
+    assert not any(line.startswith(UNKNOWN) for line in compare(put("new", "packages", "gwflow-ont-caller", "code_sha256")))
 
 
 @pytest.mark.parametrize("text", ["{", "[]", "{}", '{"schema_version": 2}', '{"schema_version": 1, "packages": {}}'])

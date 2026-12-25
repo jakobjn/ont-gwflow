@@ -1,6 +1,6 @@
 """A release that is built on this machine, checked from the command line on a small example repository.
 
-The repository has the example Task with its real image, a pipeline that only holds a science profile, and the real check of an installation.
+The repository has the example Task with its real image, and a pipeline that only holds a science profile and the real check of an installation.
 """
 
 import fcntl
@@ -18,7 +18,7 @@ from gwflow_ont_reference_bundle import schema_problems
 from gwflow_ont_release_manifest import RELEASE_SCHEMA
 
 BUNDLE = ROOT / "fixtures/reference/bundles/tiny_1/bundle.json"
-TOOL, PIPELINE, CHECK = "gwflow-ont-line-count", "gwflow-ont-production", "gwflow-ont-release-manifest"
+TOOL, PIPELINE = "gwflow-ont-line-count", "gwflow-ont-production"
 IMAGE_LOCK = "images/runtime/envs/runtime/conda-linux-64.lock"
 PROFILE = "version = 3\n\n[intake.provisional]\nmin_read_quality = 9.0\n\n[cnv]\nwith_spectre = false\n"
 
@@ -30,7 +30,6 @@ def example(path):
     tool = shutil.copytree(ROOT / "packages/tools" / TOOL, path / "packages/tools" / TOOL, ignore=shutil.ignore_patterns("__pycache__"))
     recipe = tool / "conda-recipe/meta.yaml"
     recipe.write_text(recipe.read_text().replace("benchmark-stage: none", f"benchmark-stage: B3\n  tool-versions: echo \"bash ${{BASH_VERSINFO[0]}}\""))
-    shutil.copytree(ROOT / "packages/types" / CHECK, path / "packages/types" / CHECK, ignore=shutil.ignore_patterns("__pycache__"))
     pipeline = repository.add("pipelines", PIPELINE, requires=[f"{TOOL}==0.1.0"])
     for name in ("LICENSE", "README.md"):
         shutil.copy(tool / name, pipeline)
@@ -40,6 +39,7 @@ def example(path):
     (pipeline / "pyproject.toml").write_text(project.replace("image-manifest.json", "science-profile.toml").replace(
         '"gwflow>=1.2.0,<2"', f'"gwflow>=1.2.0,<2", "{TOOL}==0.1.0"'))
     (pipeline / "src/gwflow_ont_production/science-profile.toml").write_text(PROFILE)
+    shutil.copy(ROOT / "packages/pipelines" / PIPELINE / "src/gwflow_ont_production/installation.py", pipeline / "src/gwflow_ont_production")
     (path / ".gitignore").write_text("__pycache__/\n")
     repository.git("init", "--quiet", "--initial-branch", "main")
     repository.commit()
@@ -112,7 +112,7 @@ def test_the_manifest_records_what_was_built(released):
     assert environment["lock_sha256"] == sha256(lock)
     assert {package["sha256"] for package in environment["packages"].values()} == set(locked(lock).values())
 
-    assert manifest["packages"].keys() == {TOOL, PIPELINE, CHECK}
+    assert manifest["packages"].keys() == {TOOL, PIPELINE}
     for name, package in manifest["packages"].items():
         assert package["conda_sha256"] == sha256(directory / f"channel/noarch/{name}-0.1.0-py_0.conda")
     assert manifest["packages"][PIPELINE]["requires"] == {TOOL: "==0.1.0 py_0"}
@@ -200,7 +200,7 @@ def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, tmp
     second = build(repository, tmp_path / "release")
     assert list(second) == sorted(second)
     comparison = repository.dev("compare", first / "release.json", tmp_path / "release/release.json")
-    assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}, {CHECK}", "The releases have the same content."]
+    assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}", "The releases have the same content."]
     for name in second["packages"]:
         # Conda writes the time and the directory of a build into the package. The README of the repository says so.
         second["packages"][name]["conda_sha256"] = sha256(first / f"channel/noarch/{name}-0.1.0-py_0.conda")
@@ -252,7 +252,7 @@ import json
 from pathlib import Path
 
 from gwflow import Workflow
-from gwflow_ont_release_manifest import installation_problem
+from gwflow_ont_production.installation import installation_problem
 
 gwf = Workflow()
 Path("problem.json").write_text(json.dumps(installation_problem(json.loads(Path("release.json").read_text()))))
@@ -315,7 +315,7 @@ def test_a_clean_installation_has_the_code_of_the_release(installation):
 
 
 @pytest.mark.parametrize("name, package", [
-    ("gwflow_ont_line_count/task.py", TOOL), ("gwflow_ont_release_manifest/release-manifest.schema.json", CHECK),
+    ("gwflow_ont_line_count/task.py", TOOL), ("gwflow_ont_production/installation.py", PIPELINE),
     ("gwflow/__init__.py", "gwflow"), ("gwf/utils.py", "gwf"),
 ])
 def test_an_edited_file_is_found(installation, name, package):

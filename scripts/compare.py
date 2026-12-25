@@ -34,7 +34,7 @@ class Release:
     def __init__(self, path):
         self.items = {}
         self.table = tomllib.loads(TABLE.read_text())
-        self.not_listed = set()
+        self.unknown = set()
         try:
             manifest = json.loads(path.read_text())
             if manifest.pop("schema_version") != 1:
@@ -52,10 +52,10 @@ class Release:
         """Take every part that is known out of the manifest. The rest is unknown, so it affects everything."""
         for name, record in manifest["packages"].items():
             self.items["Packages", name] = Item(
-                self.package_stage(name), {"code": record.pop("code_sha256")},
+                self.stage_or_everything(name, self.package_stage(name)), {"code": record.pop("code_sha256")},
                 {key: record.pop(key, None) for key in ("version", "build", "requires", "benchmark_stage")}, [record.pop("conda_sha256")])
         for name, record in manifest["images"].items():
-            stage = self.package_stage(name)
+            stage = self.stage_or_everything(name, self.package_stage(name))
             self.items["Images", name] = Item(stage, {"fingerprint": record.pop("fingerprint"), "bases": sorted(record.pop("bases"))},
                                               build=[record.pop("sif_sha256"), record.pop("apptainer")])
             for tool, version in record.pop("tools").items():
@@ -71,11 +71,11 @@ class Release:
         profile = manifest["profiles"][PROFILE]
         self.items["Science profile", f"{PROFILE}.toml"] = Item(NOTHING, {}, {"version": profile.pop("version"), "text": profile.pop("sha256")})
         for name, record in profile.pop("values").items():
-            self.items["Science profile", name] = Item(self.listed_stage(PROFILE, name), {"": record.pop("value")}, record)
+            self.items["Science profile", name] = Item(self.stage_or_everything(name, self.listed_stage(PROFILE, name)), {"": record.pop("value")}, record)
         bundle = manifest["reference_bundle"]
         self.items["Reference bundle", "release"] = Item(NOTHING, {}, {"": bundle.pop("release")})
         for name, record in bundle.pop("files").items():
-            self.items["Reference bundle", name] = Item(self.listed_stage("reference-bundle", name), {"content": record.pop("sha256")}, record)
+            self.items["Reference bundle", name] = Item(self.stage_or_everything(name, self.listed_stage("reference-bundle", name)), {"content": record.pop("sha256")}, record)
         for model in bundle.pop("basecall_models"):
             name = f"basecall model {model.pop('basecall')} with {model.pop('modified')}"
             self.items["Reference bundle", name] = Item(EVERYTHING, model)
@@ -83,20 +83,30 @@ class Release:
             self.items["Unknown", name] = Item(EVERYTHING, {"": value})
 
     def package_stage(self, name):
-        """The stage in the recipe of a package, or else the earliest one of the packages that use it."""
-        if stage := self.packages[name].get("benchmark_stage"):
-            if stage not in ORDER:
-                raise ValueError(f"{name} has the unknown benchmark stage {stage}")
-            return stage
-        users = [user for user, package in self.packages.items() if name in package["requires"]]
-        return earliest(map(self.package_stage, users)) if users else EVERYTHING
+        """The stage in the recipe of a package, or else the earliest one of the packages that use it, or None if nobody knows."""
+        stated = self.packages[name].get("benchmark_stage")
+        if stated in STAGES:
+            return stated
+        if stated not in (NOTHING, None):
+            raise ValueError(f"{name} has the unknown benchmark stage {stated}")
+        users = [self.package_stage(user) for user, package in self.packages.items() if name in package["requires"]]
+        if None in users:
+            return None
+        if affected := [stage for stage in users if stage != NOTHING]:
+            return earliest(affected)
+        return stated
 
     def listed_stage(self, table, name):
+        """The stage of the longest pattern in the table that fits a name, or None."""
         patterns = [pattern for pattern in self.table[table] if fnmatchcase(name, pattern)]
-        if not patterns:
-            self.not_listed.add(name)
+        return self.table[table][max(patterns, key=len)] if patterns else None
+
+    def stage_or_everything(self, name, stage):
+        """Without a known stage, a part affects everything, and the comparison says so."""
+        if stage is None:
+            self.unknown.add(name)
             return EVERYTHING
-        return self.table[table][max(patterns, key=len)]
+        return stage
 
 
 def compare(old_path, new_path):
@@ -106,7 +116,7 @@ def compare(old_path, new_path):
     yield f"New: {new.title}"
     yield ""
     names = sorted(old.items | new.items, key=lambda item: (SECTIONS.index(item[0]), item[1]))
-    changed, stages = set(), {NOTHING}
+    changed, affecting, stages = False, set(), {NOTHING}
     for section in SECTIONS:
         changes = [(name, *change) for part, name in names if part == section
                    and (change := describe(old.items.get((part, name)), new.items.get((part, name))))]
@@ -114,16 +124,19 @@ def compare(old_path, new_path):
             continue
         yield section
         for name, kind, text, stage in changes:
-            changed.add(name)
+            changed = True
             stages.add(stage)
-            effect = "none" if stage == NOTHING else f"from {stage}"
+            effect = "none"
+            if stage != NOTHING:
+                affecting.add(name)
+                effect = f"from {stage}"
             yield f"  {kind} {name}: {text}; {effect}"
         yield ""
     if rebuilt := [name for name in names if built_again(old.items.get(name), new.items.get(name))]:
         texts = (f"the image of {name}" if section == "Images" else name for section, name in rebuilt)
         yield f"Built again from the same source: {', '.join(texts)}"
-    if not_listed := sorted((old.not_listed | new.not_listed) & changed):
-        yield f"Not in scripts/{TABLE.name}, so every stage counts: {', '.join(not_listed)}"
+    if unknown := sorted((old.unknown | new.unknown) & affecting):
+        yield f"No known benchmark stage, so every stage counts: {', '.join(unknown)}"
     if changed:
         yield f"Benchmark stages to repeat: {', '.join(ORDER[ORDER.index(earliest(stages)):-1]) or NOTHING}"
     else:

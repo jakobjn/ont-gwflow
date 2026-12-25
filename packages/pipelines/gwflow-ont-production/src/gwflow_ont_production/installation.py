@@ -13,7 +13,7 @@ from pathlib import Path
 from sysconfig import get_path
 from traceback import walk_stack
 
-ENGINE = "gwflow", "gwf"  # They decide which jobs run, so their version numbers are not enough.
+ENGINE = "gwflow", "gwf"  # They decide which jobs run, and a gwflow with a local fix has the same version number.
 PROFILE = "science-profile.toml"
 
 

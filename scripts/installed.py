@@ -9,8 +9,8 @@ from workspace import PREFIX, run, sha256
 PROFILE = "science-profile"
 ENGINE = "gwflow", "gwf"
 # The environment identifies its own code, with the functions that later compare an installation with the manifest.
-IDENTIFY = "import json, sys; from gwflow_ont_release_manifest import installed_code; print(json.dumps(installed_code(sys.argv[1:])))"
-COMPARE = "import json, sys; from gwflow_ont_release_manifest import installation_problem; sys.exit(installation_problem(json.load(open(sys.argv[1]))))"
+IDENTIFY = "import json, sys; from gwflow_ont_production.installation import installed_code; print(json.dumps(installed_code(sys.argv[1:])))"
+COMPARE = "import json, sys; from gwflow_ont_production.installation import installation_problem; sys.exit(installation_problem(json.load(open(sys.argv[1]))))"
 
 
 def check_installation(prefix, manifest):

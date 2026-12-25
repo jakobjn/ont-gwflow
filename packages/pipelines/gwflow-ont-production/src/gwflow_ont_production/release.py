@@ -7,8 +7,10 @@ from pathlib import Path
 
 from gwflow_ont_clinical_report import Acceptance, Release
 from gwflow_ont_reference_bundle import schema_problems
-from gwflow_ont_release_manifest import RELEASE_SCHEMA, content_sha256, installation_problem
+from gwflow_ont_release_manifest import RELEASE_SCHEMA, content_sha256
 from gwflow_ont_science_profile import profile_version
+
+from .installation import installation_problem
 
 
 def current_release(bundle):
