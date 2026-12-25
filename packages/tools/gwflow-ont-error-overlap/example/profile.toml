@@ -1,0 +1,15 @@
+# Errors with at most this distance are near each other.
+[distance]
+small = 50
+svs = 500
+
+# The kind of evidence of each caller. The tiers take two callers for independent if it differs.
+[error_modes]
+deepvariant = "pileup"
+longcalld = "phased_consensus"
+sniffles2 = "read_signatures"
+svpg = "read_signatures"
+
+[resources]
+memory = "1g"
+walltime = "00:10:00"

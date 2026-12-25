@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "genome": "HG002",
+  "purpose": "fit",
+  "truth": "invented",
+  "callset": "HG002.deepvariant",
+  "scorer": "hap.py with vcfeval",
+  "unit": "variants",
+  "rows": [
+    {
+      "stratum": "all",
+      "type": "SNP",
+      "size": "all",
+      "truth_tp": 80,
+      "truth_fn": 20
+    },
+    {
+      "stratum": "all",
+      "type": "INDEL",
+      "size": "all",
+      "truth_tp": 9,
+      "truth_fn": 1
+    },
+    {
+      "stratum": "repeats",
+      "type": "SNP",
+      "size": "all",
+      "truth_tp": 4,
+      "truth_fn": 4
+    },
+    {
+      "stratum": "repeats",
+      "type": "INDEL",
+      "size": "all",
+      "truth_tp": 0,
+      "truth_fn": 0
+    }
+  ]
+}

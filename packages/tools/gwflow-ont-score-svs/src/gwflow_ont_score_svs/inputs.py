@@ -32,6 +32,11 @@ class VariantCalls(Files):
     vcf: object
     filters: tuple[str, ...] = ("PASS", ".")
 
+    def __post_init__(self):
+        super().__post_init__()
+        if isinstance(self.filters, str):
+            raise ValueError("filters must be a list of FILTER values")
+
 
 @dataclass(frozen=True)
 class DepthCalls:

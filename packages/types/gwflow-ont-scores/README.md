@@ -7,6 +7,7 @@ The document of benchmark scores, the truth set of a genome, and the use of each
 | `TruthSet(genome=, version=, vcf=, tbi=, regions=)` | The known variants of a genome, and the BED file of the regions where they are complete |
 | `SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/scores.schema.json) of a scores document, version 1. Check one with `schema_problems` of [gwflow-ont-samples](../gwflow-ont-samples). |
 | `SV_SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/sv-scores.schema.json) of the scores of structural and copy-number variants, version 1 |
+| `ERROR_OVERLAP_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/error-overlap.schema.json) of the errors that callsets have in common, version 1. [gwflow-ont-error-overlap](../../tools/gwflow-ont-error-overlap) explains how to read them. |
 | `purpose_problem(genome, purpose)` | Why a genome cannot be used for `fit` or `test`, or `None` |
 | `genome_limitations(genome)` | What no score of this genome can show |
 

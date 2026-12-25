@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:error-overlap:1",
+  "title": "Overlap of the errors of callsets",
+  "description": "How many errors each two callsets of one benchmark genome have in common, in every stratum. It shows whether two callers are independent, as the tiers assume for callers with different error modes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "genome", "purpose", "truth", "scorer", "max_distance", "pairs", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "genome": {"type": "string", "minLength": 1},
+    "purpose": {
+      "description": "Use an overlap with the purpose test only to measure rules that are already fixed, never to choose them.",
+      "type": "string",
+      "enum": ["fit", "test"]
+    },
+    "truth": {"description": "The version of the truth set.", "type": "string", "minLength": 1},
+    "scorer": {"description": "The scorer that found the errors.", "type": "string", "minLength": 1},
+    "max_distance": {"description": "False calls with at most this distance are near each other.", "type": "integer", "minimum": 0},
+    "pairs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["first", "second", "error_modes", "tiers_assume", "rows"],
+        "properties": {
+          "first": {"description": "The Instance key of a callset.", "type": "string", "minLength": 1},
+          "second": {"type": "string", "minLength": 1},
+          "error_modes": {"description": "The kinds of evidence of the first and the second callset.", "type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 2},
+          "tiers_assume": {"description": "The tiers take callers with different error modes for independent.", "type": "string", "enum": ["independent", "shared"]},
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["stratum", "type", "truth", "missed_first", "missed_second", "missed_both", "missed_both_expected", "missed_ratio", "found_both", "false_first", "false_second",
+                           "false_first_shared", "false_second_shared", "false_first_near", "false_second_near", "false_if_both"],
+              "properties": {
+                "stratum": {"description": "The name of a stratum, or `all` for all confident regions.", "type": "string", "minLength": 1},
+                "type": {"type": "string", "enum": ["SNP", "INDEL", "DEL", "INS", "DUP"]},
+                "truth": {"description": "The variants of the truth.", "type": "integer", "minimum": 0},
+                "missed_first": {"type": "integer", "minimum": 0},
+                "missed_second": {"type": "integer", "minimum": 0},
+                "missed_both": {"type": "integer", "minimum": 0},
+                "missed_both_expected": {"description": "The number that both would miss by chance if they were independent in this row.", "type": "number", "minimum": 0},
+                "missed_ratio": {"description": "missed_both divided by missed_both_expected. It is about 1 for independent callers.", "$ref": "#/$defs/ratio"},
+                "found_both": {"type": "integer", "minimum": 0},
+                "false_first": {"type": "integer", "minimum": 0},
+                "false_second": {"type": "integer", "minimum": 0},
+                "false_first_shared": {"description": "False calls of the first callset that are also false calls of the second one.", "type": "integer", "minimum": 0},
+                "false_second_shared": {"type": "integer", "minimum": 0},
+                "false_first_near": {"description": "False calls of the first callset with any false call of the second one near them. The shared ones are among them.", "type": "integer", "minimum": 0},
+                "false_second_near": {"type": "integer", "minimum": 0},
+                "false_if_both": {"description": "The share of false events among those that both callsets have.", "$ref": "#/$defs/ratio"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "limitations": {"description": "What these numbers cannot show. Whoever shows them must show this too.", "type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "$defs": {
+    "ratio": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "reason"],
+      "properties": {
+        "value": {"type": ["number", "null"], "minimum": 0},
+        "reason": {"description": "Why there is no value.", "type": ["string", "null"], "minLength": 1}
+      }
+    }
+  }
+}

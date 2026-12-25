@@ -22,7 +22,7 @@ def score(template, calls=CALLS, parameters=None, image="/local/example.sif", **
 class ScoreTests(unittest.TestCase):
     def test_validate_before_submission(self):
         for build_invalid in (
-            lambda: VariantCalls("", "/calls/a.vcf.gz"), lambda: VariantCalls("HG002.A3.sniffles2", None), lambda: VariantCalls("a", "b", filters=()),
+            lambda: VariantCalls("", "/calls/a.vcf.gz"), lambda: VariantCalls("HG002.A3.sniffles2", None), lambda: VariantCalls("a", "b", filters=()), lambda: VariantCalls("a", "b", filters="PASS"),
             lambda: DepthCalls("a", None), lambda: benchmark(genome="S1"), lambda: benchmark(strata=["all"]), lambda: benchmark(strata=["low complexity"]),
             lambda: TruvariParameters(10), lambda: TruvariParameters("50"), lambda: TruvariParameters(50, max_distance=0),
             lambda: TruvariParameters(50, min_base_similarity=0), lambda: TruvariParameters(50, min_length_similarity=1.1),
