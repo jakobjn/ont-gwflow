@@ -27,7 +27,9 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last three.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "identity", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "deepvariant", "longcalld"  # The stages after the gate, with one Task for each sample
+CALLERS = "deepvariant", "longcalld", "cnv"  # The stages after the gate, with one Task for each sample
+# The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
+CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -61,8 +63,8 @@ def write_site(run, bundle=BUNDLE):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
-    by_stage, by_child = ("".join(f'{name} = "{image}"\n' for name in names) for names in (("intake", *CALLERS), CHILDREN))
-    run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{by_child}")
+    by_stage, aligning, counting = ("".join(f'{name} = "{image}"\n' for name in names) for names in (("intake", *CALLERS[:2]), CHILDREN, CNV_CHILDREN))
+    run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{aligning}[images.cnv]\n{counting}")
 
 
 def validate(run, *options):
@@ -363,17 +365,17 @@ def aligned(key, children=WITHOUT_FILES):
     return [name, *(f"{name}/{child}" for child in children)]
 
 
-def called(key):
+def called(key, cnv_children=("merge",)):
     """The names of the Tasks that call the variants of a sample."""
-    return [f"{caller}__{key}.A3" for caller in CALLERS]
+    return [f"{caller}__{key}.A3" for caller in CALLERS] + [f"cnv__{key}.A3/{child}" for child in cnv_children]
 
 
 def with_panels(run):
-    """Give the run a bundle that has files for every check. Nothing reads their content here."""
+    """Give the run a bundle that has files for every check and caller. Nothing reads their content here."""
     shutil.copytree(REFERENCE, run.path / "reference")
     path = run.path / "reference/bundles/tiny_1/bundle.json"
     bundle = json.loads(path.read_text())
-    for name in ("identity_sites", "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions"):
+    for name in ("identity_sites", "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins", "par_regions"):
         run.write(path.with_name(name), "x")
         bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
                                  "source": bundle["files"]["fasta"]["source"]}
@@ -381,12 +383,26 @@ def with_panels(run):
     write_site(run, path)
 
 
-def test_a_check_is_planned_only_if_the_bundle_has_its_files(deliver):
+def test_a_check_or_a_caller_is_planned_only_if_the_bundle_has_its_files(deliver):
     run = deliver({"reads.bam": GOOD, "other/genotype.vcf": GENOTYPE}, with_genotype())
     accepted(run)
     assert run.plan().keys() == {"intake__S1.R1", *aligned("S1"), *called("S1")}
     with_panels(run)
-    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1")}
+    # Spectre is off in the science profile, because its license is not cleared for clinical use.
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"])}
+
+
+def test_spectre_would_use_the_small_variants_of_deepvariant(deliver):
+    """The science profile is part of the package, so the workflow file of this run changes it."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    with_panels(run)
+    run.write("workflow.py", "from gwflow_ont_production import register\n\nreleased = register.science_parameters\n"
+              "register.science_parameters = lambda stage: released(stage) | ({'with_spectre': True} if stage == 'cnv' else {})\n"
+              + (EXAMPLE / "workflow.py").read_text())
+    dependencies = run.dependencies()
+    assert dependencies["cnv__S1.A3/spectre"] == {"cnv__S1.A3/coverage", "deepvariant__S1.A3"}
+    assert set(called("S1", CNV_CHILDREN)) <= dependencies.keys()
 
 
 def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
@@ -409,10 +425,20 @@ def upstream(dependencies, name):
 
 @pytest.mark.parametrize("stage, record", [("alignment_gate", GateParameters), ("longcalld", LongcalldParameters)])
 def test_the_values_of_a_stage_are_provisional_and_have_a_source(stage, record):
-    profile = files("gwflow_ont_production").joinpath("science-profile.toml").read_text()
     assert set(provisional_parameters(stage)) == science_parameters(stage).keys() == {
         field.name for field in dataclasses.fields(record)} - {"provisional"}
-    table = profile.split(f"[{stage}.provisional]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
+    assert_every_value_has_a_comment(f"{stage}.provisional")
+
+
+@pytest.mark.parametrize("child", CNV_CHILDREN)
+def test_the_values_of_a_cnv_caller_are_provisional_and_have_a_source(child):
+    assert science_parameters("cnv").keys() - set(provisional_parameters("cnv")) == {"with_spectre"}
+    assert_every_value_has_a_comment(f"cnv.provisional.{child}")
+
+
+def assert_every_value_has_a_comment(name):
+    profile = files("gwflow_ont_production").joinpath("science-profile.toml").read_text()
+    table = profile.split(f"[{name}]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
     assert re.fullmatch(r"((#.*\n)+(\w+ = \S+\n)+)+", table), "A value has no comment above it"
 
 
@@ -450,10 +476,11 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
 @pytest.mark.parametrize("before, after, reason", [
     ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align, deepvariant"),
     ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
+    ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("identity = ", "somalier = ", "There are images for somalier, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
-], ids=["resources of an unknown stage", "resources of an unknown check", "image of an unknown stage", "image of an unknown check", "a queue"])
+], ids=["resources of an unknown stage", "resources of an unknown check", "unknown CNV caller", "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
