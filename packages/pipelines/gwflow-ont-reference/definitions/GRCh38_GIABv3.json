@@ -270,10 +270,108 @@
       "license": "MIT",
       "note": "The checksum is the one that the GitHub API lists for this file. The license is in the README of the repository."
     },
-    "benchmark_strata": {
-      "file": "genome-stratifications-GRCh38_all.tar.gz",
-      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/genome-stratifications-GRCh38@all.tar.gz",
-      "checksum": "md5:f6b0666987b01aec08e9f5fa17707b10",
+    "benchmark_stratum_coding": {
+      "file": "GRCh38_refseq_cds.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Functional/GRCh38_refseq_cds.bed.gz",
+      "checksum": "md5:c27674ff0559893df02833e4e7b0e7ca",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_KMT2C_duplication": {
+      "file": "GRCh38_CMRGv1.00_duplicationinKMT2C.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/FunctionalTechnicallyDifficult/GRCh38_CMRGv1.00_duplicationinKMT2C.bed.gz",
+      "checksum": "md5:ab0c24c005f459d787b9e5597879d9a5",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_false_duplications": {
+      "file": "GRCh38_CMRGv1.00_falselyduplicatedgenes.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/FunctionalTechnicallyDifficult/GRCh38_CMRGv1.00_falselyduplicatedgenes.bed.gz",
+      "checksum": "md5:49d6e4d56c4507fa73bc4a7782ca9804",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_homopolymers": {
+      "file": "GRCh38_AllHomopolymers_ge7bp_imperfectge11bp_slop5.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/LowComplexity/GRCh38_AllHomopolymers_ge7bp_imperfectge11bp_slop5.bed.gz",
+      "checksum": "md5:e4ff8193cf3a1f87b3f75b11d1bfc6d7",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_tandem_repeats": {
+      "file": "GRCh38_AllTandemRepeats.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/LowComplexity/GRCh38_AllTandemRepeats.bed.gz",
+      "checksum": "md5:d27d2b4e43e46a724da4934333cf0367",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_no_repeats": {
+      "file": "GRCh38_notinAllTandemRepeatsandHomopolymers_slop5.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/LowComplexity/GRCh38_notinAllTandemRepeatsandHomopolymers_slop5.bed.gz",
+      "checksum": "md5:f8453fab30bd84f8a1d85d2c7a61dd95",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_low_mappability": {
+      "file": "GRCh38_lowmappabilityall.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Mappability/GRCh38_lowmappabilityall.bed.gz",
+      "checksum": "md5:8a78766bb99abf1d25a5b307d49a0324",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_MHC": {
+      "file": "GRCh38_MHC.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/OtherDifficult/GRCh38_MHC.bed.gz",
+      "checksum": "md5:47675293278e690d7ffce11fd6dafc2d",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_segdups": {
+      "file": "GRCh38_segdups.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/SegmentalDuplications/GRCh38_segdups.bed.gz",
+      "checksum": "md5:72ec3f7db18ef9318c64b1df271703fe",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_difficult": {
+      "file": "GRCh38_alldifficultregions.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alldifficultregions.bed.gz",
+      "checksum": "md5:55a6b84934fcea76eebf38fd94503f9b",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_not_difficult": {
+      "file": "GRCh38_notinalldifficultregions.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_notinalldifficultregions.bed.gz",
+      "checksum": "md5:562ebfd3b3994ae50c3d162d96c66e94",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_autosomes": {
+      "file": "GRCh38_AllAutosomes.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_AllAutosomes.bed.gz",
+      "checksum": "md5:f2c4fff3b3aed41fdeb0148356ea420e",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_chrX_nonPAR": {
+      "file": "GRCh38_chrX_nonPAR.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrX_nonPAR.bed.gz",
+      "checksum": "md5:4c88f79351e6bc0563f73436d72b3d4e",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_chrX_PAR": {
+      "file": "GRCh38_chrX_PAR.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrX_PAR.bed.gz",
+      "checksum": "md5:aad483415e3e545eaee56f966ea02fbb",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "benchmark_stratum_chrY_nonPAR": {
+      "file": "GRCh38_chrY_nonPAR.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrY_nonPAR.bed.gz",
+      "checksum": "md5:8e5cf7e32338b4524fe61829bdd0929c",
       "version": "GIAB stratifications v3.6",
       "license": "Freely available for reuse (README of the release)"
     },

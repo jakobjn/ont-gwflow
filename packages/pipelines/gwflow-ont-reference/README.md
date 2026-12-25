@@ -57,8 +57,9 @@ such reads. Production refuses reads from any other model.
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 62 sources of 70 GB in all: the genome and its pseudoautosomal regions, the bins of QDNAseq, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 76 sources of 69 GB in all: the genome and its pseudoautosomal regions, the bins of QDNAseq, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
+Every file named `benchmark_stratum_…` is a stratum of the benchmark. The 15 files of the release are a choice from the 1.3 GB of GIAB's archive; add others in the same way.
 The files themselves have not been fetched, and no human graph has been indexed yet.
 
 [unconfirmed.json](definitions/unconfirmed.json) lists the sources that are still missing, each with the reason in `unconfirmed`. The pipeline does
