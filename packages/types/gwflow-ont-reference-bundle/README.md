@@ -11,7 +11,8 @@ models the release accepts. The document follows
 
 Paths start at the directory of the manifest, so a results tree can be moved as a whole. The names in use are `fasta`,
 `fai`, `dict`, and `minimap2_index`. A release with an SV graph also has `minigraph_gfa`, `minigraph_xg`, `minigraph_segments`, and
-`minigraph_contigs`. A release with a pangenome graph also has `vg_graph`, `vg_haplotypes`, and `vg_samples`.
+`minigraph_contigs`. A release with a pangenome graph also has `vg_graph`, `vg_haplotypes`, `vg_samples`,
+`vg_distances`, `vg_minimizers`, and `vg_zipcodes`. Production needs all of these but `vg_haplotypes` and `vg_samples`.
 A release with a locus panel also has `pangenome_vcf`, `locityper_loci`, `locityper_kmers`, and `locityper_db`.
 The callers read `par_regions`, a BED file with the pseudoautosomal regions of chrX and chrY. Production needs it for a reference with these chromosomes.
 The production pipeline judges an alignment with `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. Without them, it

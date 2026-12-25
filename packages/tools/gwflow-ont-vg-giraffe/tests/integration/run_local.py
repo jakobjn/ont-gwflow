@@ -18,7 +18,7 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASKS = "index__example", "count__S1", "sample__S1", "map__S1"
+TASKS = "index__example", "giraffe_index__example", "count__S1", "sample__S1", "map__S1"
 
 
 def gwflow(*args):
@@ -54,25 +54,27 @@ def exercise(work):
         gwflow("wait", "--interval", "1", "--timeout", "600")
         assert reads(work / "results/map/alignment.bam") == reads(work / "reads_1.bam") + reads(work / "reads_2.bam") > 0
         assert (work / "results/map/alignment.bam.bai").read_bytes().startswith(b"BAI\1")
+        # The aligner refuses other indexes than those of its graph, so it is enough here that they are written.
+        assert all((work / "results/giraffe_index" / name).stat().st_size for name in ("graph.dist", "graph.longread.withzip.min", "graph.longread.zipcodes"))
         samples = (work / "results/index/samples.tsv").read_text().splitlines()
         assert sorted(samples) == sorted(f"{sample}\t{contig}" for sample in ("GRCh38", "A", "B", "C") for contig in ("chr1", "chr2")), samples
         versions = {"vg": "1.79.0", "kmc": "3.2.4", "samtools": "1.25"}
-        for name, tools in {"index": ["vg"], "count": ["kmc", "samtools"], "sample": ["vg"], "map": ["samtools", "vg"]}.items():
+        for name, tools in {"index": ["vg"], "giraffe_index": ["vg"], "count": ["kmc", "samtools"], "sample": ["vg"], "map": ["samtools", "vg"]}.items():
             assert json.loads((work / "results" / name / "versions.json").read_text()) == {tool: versions[tool] for tool in tools}
-        assert actions() == ["reuse"] * 4, status()
+        assert actions() == ["reuse"] * 5, status()
         return [row["attempt_id"] for row in status()]
 
     first = run()
     gwflow("clean", "--delete")
-    assert actions() == ["reuse"] * 4
+    assert actions() == ["reuse"] * 5
     assert run() == first
     change(work, 'memory = "1g"', 'memory = "1100m"')
-    assert actions() == ["reuse"] * 4
+    assert actions() == ["reuse"] * 5
     change(work, "[resources.map]\ncores = 2", "[resources.map]\ncores = 1")
-    assert actions() == ["reuse", "reuse", "reuse", "run"]
+    assert actions() == ["reuse", "reuse", "reuse", "reuse", "run"]
     change(work, "num_haplotypes = 16", "num_haplotypes = 4")
     second = run()
-    assert [old == new for old, new in zip(first, second)] == [True, True, False, False]
+    assert [old == new for old, new in zip(first, second)] == [True, True, True, False, False]
     return {"initial_attempts": first, "changed_attempts": second}
 
 

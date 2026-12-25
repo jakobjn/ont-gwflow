@@ -20,6 +20,11 @@ VERSIONS = {
 }
 
 
+def _map_indexes(graph):
+    """The indexes that the aligner needs of GRAPH.gbz, by output name. `vg autoindex` gives them these names."""
+    return {"distances": f"{graph}.dist", "minimizers": f"{graph}.longread.withzip.min", "zipcodes": f"{graph}.longread.zipcodes"}
+
+
 def _image(path):
     if path is not None:
         path = Path(path)
@@ -92,6 +97,25 @@ def vg_index(
 
 
 @task_template
+def giraffe_index(
+    *,
+    graph: GraphReference,
+    resources: Resources = Resources(16, "200g", "24:00:00"),
+    image: str | Path | None = None,
+) -> Task:
+    """Retain the indexes with which `vg giraffe` aligns long reads to a graph as it is, without sampling its haplotypes.
+
+    One set serves every sample. `giraffe_surject` makes its own, because each sample has another graph there.
+    """
+    _expect((graph, GraphReference), (resources, Resources))
+    return _retain_from(
+        Task(inputs=[graph.gbz, graph.fai]), "index", ["contigs.sh", "map_index.sh"], resources.cores, "graph", tools=["vg"],
+        inputs={"graph.gbz": graph.gbz, "genome.fa.fai": graph.fai},
+        outputs=_map_indexes("graph") | {"versions": "versions.json"}, resources=resources, image=image,
+    )
+
+
+@task_template
 def kmc_count(
     *,
     reads: SampleReads,
@@ -138,8 +162,8 @@ def giraffe_surject(
     task = Task(inputs=[*reads.runs.values(), graph.gbz, graph.fai])
     reference = {"sampled.gbz": graph.gbz, "genome.fa.fai": graph.fai}
     options = {"resources": resources, "image": image}
-    indexes = ["sampled.dist", "sampled.longread.withzip.min", "sampled.longread.zipcodes"]
-    index = _add_target(task, "index", ["contigs.sh", "map_index.sh"], resources.cores, inputs=reference, outputs=indexes, **options)
+    indexes = [*_map_indexes("sampled").values()]
+    index = _add_target(task, "index", ["contigs.sh", "map_index.sh"], resources.cores, "sampled", inputs=reference, outputs=indexes, **options)
     return _retain_from(
         task, "map", ["map.sh"], resources.cores, reads.key, *reads.runs, tools=["samtools", "vg"],
         inputs=_staged(reads) | reference | {name: index.output(name) for name in indexes},

@@ -1,11 +1,12 @@
 # gwflow-ont-vg-giraffe
 
-Four Tasks that align nanopore reads to a pangenome graph with vg 1.79.0, KMC 3.2.4, and samtools 1.25. The result is an ordinary BAM
+Five Tasks that align nanopore reads to a pangenome graph with vg 1.79.0, KMC 3.2.4, and samtools 1.25. The result is an ordinary BAM
 file with positions on GRCh38. [gwflow-ont-align-vg](../../composites/gwflow-ont-align-vg) joins the three Tasks of a sample.
 
 | Task | Runs | Retains |
 | --- | --- | --- |
 | `vg_index` | Once for each graph | `haplotype_index` (`graph.hapl`), from which haplotypes are sampled, and `samples` (`samples.tsv`), which lists each sample in the graph with its contigs |
+| `giraffe_index` | Once for each graph | `distances` (`graph.dist`), `minimizers` (`graph.longread.withzip.min`), and `zipcodes` (`graph.longread.zipcodes`), with which `vg giraffe` aligns long reads to the whole graph |
 | `kmc_count` | For each sample | `kmers` (`kmers.kff`), the counts of the 29-mers in all runs |
 | `vg_haplotypes` | For each sample | `graph` (`sampled.gbz`), with GRCh38 and the haplotypes that fit the sample best |
 | `giraffe_surject` | For each sample | `bam` and `bai` (`alignment.bam`), sorted by position |
@@ -16,8 +17,8 @@ Every Task also retains `versions` (`versions.json`). `bam` and `bai` are the fi
 ## The graph
 
 `GraphReference` holds a graph in GBZ format and the FASTA index (`.fai`) of the bundle's GRCh38 reference. The graph must be linear along its
-chromosomes, as the Minigraph-Cactus graphs of the HPRC are, and its reference sample must be called `GRCh38`. Both `vg_index` and
-`giraffe_surject` compare the GRCh38 paths with the reference, and stop if a contig is absent or too short. A contig that only the reference
+chromosomes, as the Minigraph-Cactus graphs of the HPRC are, and its reference sample must be called `GRCh38`. `vg_index`, `giraffe_index`,
+and `giraffe_surject` compare the GRCh38 paths with the reference, and stop if a contig is absent or too short. A contig that only the reference
 has, such as a decoy, is fine: it stays in the header, and no read aligns there.
 
 The names and lengths are all that is compared. If the bundle's FASTA masks regions that the graph does not, reads can align in the masked regions.
