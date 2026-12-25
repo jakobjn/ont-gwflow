@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 from conftest import ROOT, Repository
+from gwflow_ont_reference_bundle import schema_problems
+from gwflow_ont_release_manifest import RELEASE_SCHEMA
 
 BUNDLE = ROOT / "fixtures/reference/bundles/tiny_1/bundle.json"
 TOOL, PIPELINE = "gwflow-ont-line-count", "gwflow-ont-production"
@@ -93,6 +95,7 @@ def test_the_manifest_records_what_was_built(released):
     assert manifest["release"] == {"pipeline": "0.1.0", "science_profile": 3, "reference_bundle": "tiny_1"}
     assert manifest["source"] == {"commit": repository.git("rev-parse", "HEAD")}
     assert "acceptance" not in manifest
+    assert schema_problems(manifest, RELEASE_SCHEMA) == []
 
     lock = repository.path / "conda-linux-64.lock"
     python = re.search(r"/python-([0-9.]+)-", lock.read_text())[1]
