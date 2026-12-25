@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from in_image import in_image
-from small_callsets import at, compress, deletion, files, insertion, reference, small, snv, sv, symbolic
+from small_callsets import GENOME, at, compress, deletion, files, insertion, reference, small, snv, sv, symbolic
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 RESULTS = "S1/A3/merge"
@@ -344,6 +344,25 @@ def test_the_job_fails_if_a_call_is_missing(start):
     another = gzip.compress(f"{small('deepvariant', snv(100, 'chr2'))}\n".encode())
     run = start({"deepvariant.vcf.gz": callset[:-28] + another + callset[-28:]}, deepvariant=calls)
     assert "The numbers do not add up: not every record of the callset deepvariant was read" in failure(run)
+
+
+def test_a_base_that_the_reference_leaves_open(merge):
+    """GRCh38 has letters such as B, for C, G, or T. longcallD writes N for them, and a caller that copies the reference writes the letter."""
+    chr1 = list(GENOME["chr1"])
+    for position in (500, 1003, 1503, 2010):
+        chr1[position - 1] = "B"
+    genome = GENOME | {"chr1": "".join(chr1)}
+    fasta = "".join(f">{name}\n{sequence}\n" for name, sequence in genome.items())
+    changes = [("chr1", 500, "N", "G"), ("chr1", 1000, f"{at('chr1', 1000, 3)}N{at('chr1', 1004, 2)}", at("chr1", 1000))]
+    long = "chr1", 1500, f"{at('chr1', 1500, 3)}B{at('chr1', 1504, 57)}", at("chr1", 1500)
+    merged = merge({"genome.fa": fasta.encode()}, longcalld=[small("longcalld", change, "0|1") for change in changes],
+                   deepvariant=[small("deepvariant", deletion(1505, 55)), small("deepvariant", snv(2000)), small("deepvariant", snv(2020))],
+                   consensus=[sv("sv1", long, sniffles2="s1")])
+    assert [record[1:2] + record[3:5] for record in merged.records if info(record)["CALLERS"] == "longcalld"] == [
+        [str(position), ref, alt] for _, position, ref, alt in changes]
+    assert merged.became("longcalld") == [(500, "kept", 500), (1000, "kept", 1000)]
+    assert merged.became("consensus") == [(1500, "kept", 1500)]
+    assert merged.became("deepvariant") == [(1505, "same_event", 1500), (2000, "kept", 2000), (2020, "kept", 2020)]
 
 
 def failure(run):

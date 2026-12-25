@@ -102,6 +102,9 @@ We compare each contig and stratum with `aardvark merge --merge-strategy no_conf
 | Two calls that exclude each other, such as a change inside a deletion on both copies, are `different`, even if both callsets are equal. | They are a `conflict`. |
 | A reference in lower case gives the same answers. | The bases are written in upper case anyway. |
 
+GRCh38 leaves a few bases open, such as `B` for C, G, or T at chr3:16,902,883. longcallD writes `N` for such a base, and other callers can copy the letter. The merge treats all of them as `N`,
+and writes `N` in the record of a small variant.
+
 ## Parameters
 
 They have no defaults, because they belong to the science profile of a pipeline.

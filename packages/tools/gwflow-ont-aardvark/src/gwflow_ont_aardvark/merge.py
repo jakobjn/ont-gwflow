@@ -26,6 +26,8 @@ WINDOW_FLANK = 100  # Bases of the reference on both sides of a pair that is com
 PASSED = "PASS", "."
 SHOWN_BASES = 50  # The table gives the length of a longer allele.
 END_MARKER = bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000")  # The empty last block of a file of bgzip
+# GRCh38 leaves a few bases open, such as B for C, G, or T. Some callers copy that letter, and longcallD writes N.
+OPEN_BASES = str.maketrans(dict.fromkeys("BDHKMRSVWY", "N"))
 REFUSED = 3  # The exit status for a reason that names no person and no variant, so the job log can have it
 
 HEADER = """##FILTER=<ID=PASS,Description="All filters passed">
@@ -119,7 +121,7 @@ class Sv:
 
     @property
     def alleles(self):
-        return self.fields[3].upper(), self.fields[4].upper()
+        return plain(self.fields[3]), plain(self.fields[4])
 
     @property
     def longer(self):
@@ -271,7 +273,7 @@ class Merge:
         return calls, mosaic
 
     def small_call(self, caller, row, contig, sequence, fields, sample, number):
-        start, ref, alt = int(fields[1]) - 1, fields[3].upper(), fields[4].split(",")[number - 1].upper()
+        start, ref, alt = int(fields[1]) - 1, plain(fields[3]), plain(fields[4].split(",")[number - 1])
         if not re.fullmatch("[ACGTN]+", alt):
             raise Refused(f"The callset of {caller} has an allele without a sequence")
         if sequence[start:start + len(ref)] != ref:
@@ -307,7 +309,7 @@ class Merge:
     # Merging
 
     def merge_contig(self, contig):
-        sequence = self.genome.fetch(contig).upper()
+        sequence = plain(self.genome.fetch(contig))
         self.rows, said = [], {}
         small = [self.read_small("deepvariant", contig, sequence, said), self.read_small("longcalld", contig, sequence, said),
                  self.read_small("longcalld_sv", contig, sequence, said, iter(self.raw_sv_calls.get(contig, []))),
@@ -680,6 +682,11 @@ def changed(sequence, start, end, alleles):
         pieces += [sequence[start:position + same], alt[same:]]
         start = position + len(ref)
     return "".join([*pieces, sequence[start:end]])
+
+
+def plain(bases):
+    """The bases in upper case, with N for each one that the reference leaves open."""
+    return bases.upper().translate(OPEN_BASES)
 
 
 def shown(allele):
