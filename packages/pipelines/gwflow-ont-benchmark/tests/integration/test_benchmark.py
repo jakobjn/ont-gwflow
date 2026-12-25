@@ -55,8 +55,9 @@ def bundle(tmp_path):
     document = json.loads(TINY.read_text())
     for file in document["files"].values():
         file["path"] = os.path.relpath(TINY.parent / file["path"], tmp_path)
-    names = [f"benchmark_{genome}_small_{kind}" for genome in ("HG002", "HG003") for kind in ("vcf", "tbi", "bed")]
-    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups"]:
+    # As in the human release, only HG002 has a truth of the structural variants. The graph with HG002 in it is not here, so nothing can take it.
+    names = [f"benchmark_{truth}_{kind}" for truth in ("HG002_small", "HG003_small", "HG002_sv") for kind in ("vcf", "tbi", "bed")]
+    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", "loo_minigraph_gfa", "qdnaseq_bins"]:
         (tmp_path / name).write_text(name)
         document["files"][name] = listed(tmp_path / name, source=document["files"]["fasta"]["source"] | {"version": "a truth set"})
     path = tmp_path / "bundle.json"
@@ -72,7 +73,7 @@ def start(run_directory, bundle):
         site = re.sub(r"(?m)^cores = .*$", "cores = 1", re.sub(r"(?m)^memory = .*$", 'memory = "1g"', site))
         run = run_directory(EXAMPLE, **options,
                             files={"study.json": document, "site.toml": site} | (files or {"HG002.bam": alignment("HG002")}))
-        images = dict.fromkeys(re.findall(r"^\[resources\.(\w+)\]", site, re.MULTILINE), run.placeholder_image()) | (images or {})
+        images = dict.fromkeys(re.findall(r"^\[resources\.([\w.]+)\]", site, re.MULTILINE), run.placeholder_image()) | (images or {})
         run.write("site.toml", site + "\n[images]\n" + "".join(f'{stage} = "{image}"\n' for stage, image in images.items()))
         return run
     return start
@@ -96,21 +97,89 @@ def refused(run):
     return result.stderr
 
 
+SMALL = "deepvariant", "longcalld"
+SVS = "sniffles2", "cutesv", "svpg", "longcalld_sv", "cutesv_unlimited", "svpg_unlimited", "consensus"
+MERGED = "merge", "tiers_pass", "tiers_check"
+DEPTH = "read_depth", "qdnaseq"  # The tiny reference has no chrX and chrY, so CNVpytor does not run.
+
+
+def needed(run, task):
+    """The Tasks that one Task needs, itself included."""
+    preview = run.gwflow("run", "--dry-run", task).stdout
+    return set(re.findall(r"^Task (\S+__\S+) ", preview, re.MULTILINE))
+
+
 def test_the_production_tasks_are_planned_without_the_gates(start):
     second = alignment("HG002", run=synthetic.run_id(2))
     genome = entry()
     genome["runs"].append(entry(content=second, key="R2", run_id=synthetic.run_id(2), path="second.bam")["runs"][0])
     run = accepted(start(campaign(genome), {"HG002.bam": alignment("HG002"), "second.bam": second}))
-    callsets = "HG002.A3.deepvariant", "HG002.A3.longcalld"
+    called = [f"{task}__HG002.A3" for task in ("align", "karyotype", "deepvariant", "longcalld", "sv", "cnv", "backbone", "counts", "cutesv_unlimited", "svpg_unlimited")]
+    children = [f"{task}__HG002.A3/{child}" for task, names in {
+        "sv": ("sniffles2", "cutesv", "svpg", "consensus"), "cnv": ("qdnaseq", "merge"), "backbone": ("merge", "tiers")}.items() for child in names]
+    scored = {"prepare": (*SMALL, *MERGED), "happy": (*SMALL, *MERGED), "vcfdist": (*SMALL, *MERGED), "truvari": (*SVS, *MERGED), "overlap": (*SVS, *MERGED, *DEPTH),
+              "error_overlap": ("small", "svs", "large")}
     assert run.plan() == dict.fromkeys([
-        "reset__HG002", "intake__HG002.R1", "intake__HG002.R2", "align__HG002.A3", "karyotype__HG002.A3", "deepvariant__HG002.A3", "longcalld__HG002.A3",
-        "prepare__HG002", *(f"{task}__{callset}" for task in ("prepare", "happy", "vcfdist") for callset in callsets)], "run")
+        "reset__HG002", "intake__HG002.R1", "intake__HG002.R2", *called, *children, "prepare__HG002",
+        *(f"{scorer}__HG002.A3.{callset}" for scorer, callsets in scored.items() for callset in callsets)], "run")
     # One score needs both runs and the truth, but nothing of the other caller or scorer. The tiny reference has no chrX or chrY, so
     # DeepVariant does not need the karyotype here.
-    preview = run.gwflow("run", "--dry-run", "happy__HG002.A3.deepvariant").stdout
-    assert set(re.findall(r"^Task (\S+__\S+) ", preview, re.MULTILINE)) == {
-        "reset__HG002", "intake__HG002.R1", "intake__HG002.R2", "align__HG002.A3", "deepvariant__HG002.A3",
-        "prepare__HG002", "prepare__HG002.A3.deepvariant", "happy__HG002.A3.deepvariant"}
+    aligned = {"reset__HG002", "intake__HG002.R1", "intake__HG002.R2", "align__HG002.A3"}
+    assert needed(run, "happy__HG002.A3.deepvariant") == aligned | {
+        "deepvariant__HG002.A3", "prepare__HG002", "prepare__HG002.A3.deepvariant", "happy__HG002.A3.deepvariant"}
+    assert needed(run, "truvari__HG002.A3.svpg_unlimited") == aligned | {"svpg_unlimited__HG002.A3", "truvari__HG002.A3.svpg_unlimited"}
+
+
+def test_each_comparison_reads_the_errors_of_the_callers_that_it_judges(start):
+    run = accepted(start(campaign(entry())))
+    for name, scorer, callsets in (("small", "happy", SMALL), ("svs", "truvari", ("sniffles2", "cutesv", "svpg", "longcalld_sv")),
+                                   ("large", "overlap", ("read_depth", "sniffles2", "cutesv_unlimited", "svpg_unlimited", "longcalld_sv"))):
+        found = {task for task in needed(run, f"error_overlap__HG002.A3.{name}") if task.split("__")[0] in ("happy", "vcfdist", "truvari", "overlap")}
+        assert found == {f"{scorer}__HG002.A3.{callset}" for callset in callsets}
+
+
+# Writes what the scorers and the two callers without a limit get. A plan does not show which file of a Task another one reads, or its filters.
+SPY = """import json
+from pathlib import Path
+
+from gwflow_ont_benchmark import register, scoring
+
+seen = {}
+
+
+def spy(module, name, describe):
+    template = getattr(module, name)
+
+    def call(**inputs):
+        seen.setdefault(name, []).append(describe(inputs))
+        return template(**inputs)
+    setattr(module, name, call)
+
+
+def calls(callset, vcf, filters):
+    return [callset.split(".")[-1], vcf.task_name.removesuffix("__HG002.A3"), vcf.name, sorted(filters)]
+
+
+spy(scoring, "truvari_scores", lambda inputs: calls(inputs["calls"].callset, inputs["calls"].vcf, inputs["calls"].filters))
+spy(scoring, "prepared_callset", lambda inputs: None if inputs["role"] == "truth" else calls(inputs["callset"].key, inputs["callset"].vcf, inputs["filters"]))
+for caller in ("cutesv", "svpg"):
+    spy(register, f"{caller}_call", lambda inputs: inputs["parameters"].max_sv_length)
+"""
+
+
+def test_each_stage_is_scored_from_its_own_calls(start):
+    run = accepted(start(campaign(entry())))
+    run.write("workflow.py", f'{SPY}\n{(EXAMPLE / "workflow.py").read_text()}\nPath("seen.json").write_text(json.dumps(seen))\n')
+    run.gwflow("status")
+    seen, passed = json.loads((run.path / "seen.json").read_text()), [".", "PASS"]
+    merged = [["merge", "backbone", "merge_vcf", passed], ["tiers_pass", "backbone", "tiers_vcf", ["PASS"]], ["tiers_check", "backbone", "tiers_vcf", ["check"]]]
+    assert [row for row in seen["prepared_callset"] if row] == [
+        ["deepvariant", "deepvariant", "vcf", passed], ["longcalld", "longcalld", "small_vcf", passed], *merged]
+    assert seen["truvari_scores"] == [
+        ["longcalld_sv", "longcalld", "sv_vcf", passed], *([caller, "sv", f"{caller}_vcf", passed] for caller in ("sniffles2", "cutesv", "svpg", "consensus")),
+        *merged, ["cutesv_unlimited", "cutesv_unlimited", "vcf", passed], ["svpg_unlimited", "svpg_unlimited", "vcf", passed]]
+    chr1 = 248_956_422  # The longest chromosome
+    assert all(limit > chr1 for caller in ("cutesv", "svpg") for limit in seen[f"{caller}_call"])
 
 
 def test_deepvariant_gets_the_model_of_the_pair(start):
@@ -135,8 +204,20 @@ def test_a_genome_is_refused_for_the_other_purpose(start, genome, purpose, reaso
 
 
 def test_the_test_genome_can_be_measured(start):
+    """HG003 has no truth of the structural variants, so only its small variants are scored, up to the last stage."""
     run = accepted(start(campaign(entry("HG003"), purpose="test"), {"HG003.bam": alignment("HG003")}))
-    assert "happy__HG003.A3.deepvariant" in run.plan()
+    plan = run.plan()
+    assert {f"happy__HG003.A3.{callset}" for callset in (*SMALL, *MERGED)} < plan.keys()
+    assert not [task for task in plan if task.startswith(("truvari__", "overlap__", "svpg_unlimited__", "cutesv_unlimited__"))]
+    assert [task for task in plan if task.startswith("error_overlap__")] == ["error_overlap__HG003.A3.small"]
+
+
+def test_a_graph_that_holds_the_benchmark_genomes_is_not_used(start, bundle):
+    document = json.loads(bundle.read_text())
+    document["files"]["minigraph_gfa"] = document["files"].pop("loo_minigraph_gfa")
+    bundle.write_text(json.dumps(document))
+    run = accepted(start(campaign(entry())))
+    assert "loo_minigraph_gfa" in run.gwflow("status", check=False).stderr
 
 
 def test_the_test_genome_cannot_be_brought_into_the_fit_afterwards(start):
@@ -205,7 +286,7 @@ def test_a_mistake_in_the_site_profile_is_refused(start):
 GENOME = Genome.invent(3, length=20000, spacing=300)
 PERSON = Person(GENOME, "a", MALE)
 IMAGES = {"reset": "giab-reset", "intake": "read-intake", "align": "minimap2", "depth": "mosdepth", "karyotype": "karyotype", "longcalld": "longcalld",
-          "prepare": "score-small", "happy": "score-small", "vcfdist": "score-small"}
+          "prepare": "score-small", "happy": "score-small", "vcfdist": "score-small", "error_overlap": "error-overlap"}
 
 
 def alleles(variant):
@@ -229,6 +310,7 @@ def write_bundle(directory, runtime_image):
     tiny = json.loads(TINY.read_text())
     source = {"source": tiny["files"]["fasta"]["source"]}
     paths = {"fasta": "genome.fa", "fai": "genome.fa.fai", "depth_regions": "windows.bed", "par_regions": "par.bed",
+             "tandem_repeats_bed": "part.bed", "loo_minigraph_gfa": "part.bed",  # Nothing that runs here reads these two.
              "benchmark_HG002_small_vcf": "truth.vcf.gz", "benchmark_HG002_small_tbi": "truth.vcf.gz.tbi", "benchmark_HG002_small_bed": "confident.bed",
              "benchmark_stratum_part": "part.bed"}
     files = {name: listed(directory / path, **source) for name, path in paths.items()} | {
@@ -253,14 +335,15 @@ samtools reheader header.sam sorted.bam > published.bam""")
     return (directory / "published.bam").read_bytes()
 
 
-def test_a_campaign_from_the_published_alignment_to_the_scores(start, runtime_image, stand_in, tmp_path):
+def test_a_campaign_from_the_published_alignment_to_the_scores_of_the_small_variants(start, runtime_image, stand_in, tmp_path):
     content = published(tmp_path, runtime_image("gwflow-ont-minimap2"))
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     images = {"deepvariant": deepvariant} | {stage: runtime_image(f"gwflow-ont-{name}") for stage, name in IMAGES.items()}
     run = accepted(start(campaign(entry(content=content), depth=20), {"HG002.bam": content}, images,
                          bundle=write_bundle(tmp_path / "bundle", runtime_image), env=needed, cores=2, memory="2g"))
-    run.run()
-    run.wait(timeout=500)
+    selected = "error_overlap__HG002.A3.small", *(f"vcfdist__HG002.A3.{caller}" for caller in SMALL)
+    run.run(*selected)
+    run.wait(*selected, timeout=500)
 
     # Error-free reads show every variant to both callers. hap.py counts a variant once, and vcfdist once for each copy that has it.
     confident = [v for v in GENOME.variants if 6000 <= v.start < 14000 and any(alleles(v))]
@@ -269,9 +352,14 @@ def test_a_campaign_from_the_published_alignment_to_the_scores(start, runtime_im
              "vcfdist": {name: sum(sum(alleles(v)) for v in variants) for name, variants in strata.items()}}
     assert 0 < known["happy"]["part"] < known["vcfdist"]["part"] < known["happy"]["all"] < known["vcfdist"]["all"]
     for scorer in known:
-        for caller in ("deepvariant", "longcalld"):
+        for caller in SMALL:
             scores = json.loads((run.results / f"HG002/A3/scores/{caller}/{scorer}/scores.json").read_text())
             assert (scores["callset"], scores["purpose"]) == (f"HG002.A3.{caller}", "fit")
             found = {row["stratum"]: [row[count] for count in ("truth_tp", "calls_tp", "truth_fn", "calls_fp")]
                      for row in scores["rows"] if row["type"] == "SNP"}
             assert found == {name: [number, number, 0, 0] for name, number in known[scorer].items()}, (scorer, caller)
+
+    # So the two callers have no error in common, because they have none.
+    pair, = json.loads((run.results / "HG002/A3/errors/small/overlap.json").read_text())["pairs"]
+    assert (pair["first"], pair["second"], pair["error_modes"]) == ("HG002.A3.deepvariant", "HG002.A3.longcalld", ["pileup", "phased_consensus"])
+    assert [(row["truth"], row["found_both"]) for row in pair["rows"] if row["type"] == "SNP"] == [(number, number) for number in known["happy"].values()]

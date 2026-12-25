@@ -164,7 +164,7 @@ def vcf(records):
         "##fileformat=VCFv4.2", '##FILTER=<ID=q5,Description="Low quality">', '##FILTER=<ID=check,Description="A person must look at it">',
         *(f"##contig=<ID={name},length={len(sequence)}>" for name, sequence in GENOME.items()),
         *(f'##INFO=<ID={name},Number={number},Type={kind},Description="{name}">' for name, number, kind in (
-            ("SVTYPE", 1, "String"), ("SVLEN", 1, "Integer"), ("END", 1, "Integer"), ("ERROR_MODES", ".", "String"))),
+            ("SVTYPE", 1, "String"), ("SVLEN", 1, "Integer"), ("END", 1, "Integer"), ("ERROR_MODES", ".", "String"), ("CALLERS", ".", "String"))),
         '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
         "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS",
         *(f"{chromosome}\t{position}\t.\t{ref}\t{alt}\t30\t{passed}\t{info}\tGT\t{genotype}"

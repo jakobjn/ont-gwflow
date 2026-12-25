@@ -1,0 +1,114 @@
+"""Score callsets against the truth of their genome, and compare the errors of the callers."""
+
+from dataclasses import dataclass
+
+from gwflow_ont_error_overlap import ErrorTable, SharingParameters, error_overlap
+from gwflow_ont_samples import Callset
+from gwflow_ont_science_profile import science_parameters
+from gwflow_ont_score_small import GenomeReference, PreparedCallset, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
+from gwflow_ont_score_svs import Benchmark, DepthCalls, OverlapParameters, TruvariParameters, VariantCalls, overlap_scores, truvari_scores
+from gwflow_ont_score_svs import GenomeReference as SvGenomeReference
+from gwflow_ont_scores import TruthSet
+
+STRATUM = "benchmark_stratum_"
+# The callers whose errors are compared, and the scorer that finds them. For the large variants, cuteSV and SVPG run without their limit, because they would
+# otherwise share no false call above it.
+COMPARED = {
+    "small": ("happy", ("deepvariant", "longcalld")),
+    "svs": ("truvari", ("sniffles2", "cutesv", "svpg", "longcalld_sv")),
+    "large": ("overlap", ("read_depth", "sniffles2", "cutesv_unlimited", "svpg_unlimited", "longcalld_sv")),
+}
+# The kind of evidence of each caller, as in the merged callset. That of DeepVariant is in the science profile.
+ERROR_MODES = dict.fromkeys(("sniffles2", "cutesv", "svpg", "cutesv_unlimited", "svpg_unlimited"), "read_signatures") | {
+    "longcalld": "phased_consensus", "longcalld_sv": "phased_consensus", "read_depth": "read_depth"}
+
+
+@dataclass(frozen=True)
+class Stage:
+    """A callset of small variants, of large ones, or of both. Only records with one of the FILTER values `filters` are calls."""
+
+    name: str
+    callset: Callset
+    small: bool = False
+    large: bool = False
+    filters: tuple[str, ...] = ("PASS", ".")
+
+
+@dataclass(frozen=True)
+class DepthStage:
+    """The copy-number variants of the read depth, merged or of one caller."""
+
+    name: str
+    cnvs: object
+    caller: str | None = None
+
+
+class Scores:
+    """The scores of one genome."""
+
+    def __init__(self, tasks, bundle, genome, arm):
+        self.tasks, self.bundle, self.genome, self.key, self.directory = tasks, bundle, genome, f"{genome}.{arm}", f"{genome}/{arm}"
+        self.strata = {name.removeprefix(STRATUM): file.path for name, file in bundle.files.items() if name.startswith(STRATUM)}
+        if not self.strata:
+            raise ValueError(f"The bundle {bundle.release} has no strata. Their names start with {STRATUM}")
+        reference = bundle.path("fasta"), bundle.path("fai")
+        self.min_sv_length = science_parameters("longcalld")["min_sv_length"]  # Where production splits small and structural variants
+        self.small_options = {"reference": GenomeReference(*reference), "parameters": SizeLimit(self.min_sv_length)}
+        self.small_truth = self.truth("small")
+        self.prepared_truth = self.prepared(Callset(genome, self.small_truth.vcf, self.small_truth.tbi), "truth", f"{genome}/truth")
+        self.has_large_truth = f"benchmark_{genome}_sv_vcf" in bundle.files  # In the human release, only HG002 has one.
+        if self.has_large_truth:
+            self.large_options = {"benchmark": Benchmark(self.truth("sv"), self.strata), "reference": SvGenomeReference(*reference)}
+        self.outputs = {}
+
+    def truth(self, kind):
+        vcf, tbi, regions = (f"benchmark_{self.genome}_{kind}_{file}" for file in ("vcf", "tbi", "bed"))
+        return TruthSet(self.genome, self.bundle.files[vcf].source["version"], self.bundle.path(vcf), self.bundle.path(tbi), self.bundle.path(regions))
+
+    def prepared(self, callset, role, result_dir, **options):
+        """The small variants of a callset in the form for the scorers."""
+        outputs = self.tasks.add("prepare", prepared_callset, callset.key, result_dir, callset=callset, role=role, **options, **self.small_options)
+        return PreparedCallset(outputs["vcf"], outputs["tbi"], outputs["counts"])
+
+    def score(self, stage):
+        """Score a callset with every scorer that fits its variants."""
+        key = f"{self.key}.{stage.name}"
+        if isinstance(stage, DepthStage):
+            if self.has_large_truth:
+                self.score_overlap(stage.name, DepthCalls(key, stage.cnvs, stage.caller))
+            return
+        if stage.small:
+            self.score_small(stage.name, Callset(key, stage.callset.vcf, stage.callset.tbi), stage.filters)
+        if stage.large and self.has_large_truth:
+            calls = VariantCalls(key, stage.callset.vcf, stage.filters)
+            self.add("truvari", truvari_scores, stage.name, calls=calls, parameters=TruvariParameters(self.min_sv_length), **self.large_options)
+            self.score_overlap(stage.name, calls)
+
+    def score_small(self, name, callset, filters):
+        calls = self.prepared(callset, "calls", f"{self.directory}/scores/{name}/calls", filters=filters)
+        scored = Scored(callset.key, calls, self.small_truth, self.prepared_truth, self.strata)
+        for scorer, template in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
+            self.add(scorer, template, name, scored=scored, **self.small_options)
+
+    def score_overlap(self, name, calls):
+        # A variant shorter than one bin cannot show in the read depth.
+        shortest = science_parameters("cnv")["cnvpytor"]["bin_size"]
+        self.add("overlap", overlap_scores, name, calls=calls, parameters=OverlapParameters(shortest), **self.large_options)
+
+    def add(self, scorer, template, name, **inputs):
+        self.outputs[scorer, name] = self.tasks.add(scorer, template, f"{self.key}.{name}", f"{self.directory}/scores/{name}/{scorer}", **inputs)
+
+    def compare_errors(self):
+        """Compare the errors of the callers in pairs, to check what the tiers assume about them."""
+        profile = science_parameters("backbone")
+        modes = ERROR_MODES | {"deepvariant": profile["tiers"]["deepvariant_error_mode"]}
+        # Production compares calls with each other up to these distances.
+        sv_distance = science_parameters("sv")["consensus"]["max_distance"]
+        distances = {"small": profile["merge"]["min_variant_gap"], "svs": sv_distance, "large": sv_distance}
+        for group, (scorer, callers) in COMPARED.items():
+            if (scorer, callers[0]) not in self.outputs:
+                continue  # The genome has no truth of the large variants.
+            table = "errors" if scorer == "happy" else "events"
+            tables = [ErrorTable(f"{self.key}.{caller}", modes[caller], self.outputs[scorer, caller][table], self.outputs[scorer, caller]["scores"]) for caller in callers]
+            self.tasks.add("error_overlap", error_overlap, f"{self.key}.{group}", f"{self.directory}/errors/{group}",
+                           tables=tables, parameters=SharingParameters(distances[group]))

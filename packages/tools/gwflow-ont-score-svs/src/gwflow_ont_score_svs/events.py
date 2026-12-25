@@ -129,6 +129,10 @@ class Event:
         return index >= 0 and self.end <= regions.ends[self.chromosome][index]
 
 
+# A merged callset names the callers of each record in CALLERS.
+DEPTH_CALLERS = {"qdnaseq", "cnvpytor", "spectre"}
+
+
 class Reader:
     """Reads the events of one VCF. `taken` counts what was left out."""
 
@@ -190,7 +194,7 @@ class Reader:
                 return self.leave_out("without_length")
         if length < self.min_length:
             return self.leave_out("shorter")
-        if self.leave_out_read_depth and info.get("ERROR_MODES", info.get("ERROR_MODE")) == "read_depth":
+        if self.leave_out_read_depth and "CALLERS" in info and DEPTH_CALLERS.issuperset(info["CALLERS"].split(",")):
             return self.leave_out("read_depth")
         return Event(self.side, chromosome, start, end, kind, length, None, "", ref, alt)
 

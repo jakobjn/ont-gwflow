@@ -15,7 +15,7 @@ cores = 8
 memory = "4g"
 walltime = "24:00:00"
 
-# The stages up to `longcalld` are those of production.
+# The stages up to `backbone` are those of production.
 [resources.intake]
 cores = 4
 memory = "2g"
@@ -47,6 +47,65 @@ cores = 16
 memory = "64g"
 walltime = "12:00:00"
 
+# The callers of structural variants that run beside longcallD, and the Task that combines the calls of all four. cuteSV and SVPG
+# run a second time with these resources, without their limit on the length.
+[resources.sv.sniffles2]
+cores = 8
+memory = "32g"
+walltime = "06:00:00"
+
+[resources.sv.cutesv]
+cores = 8
+memory = "32g"
+walltime = "06:00:00"
+
+[resources.sv.svpg]
+cores = 16
+memory = "64g"
+walltime = "12:00:00"
+
+[resources.sv.consensus]
+cores = 4
+memory = "16g"
+walltime = "04:00:00"
+
+# The callers of copy-number variants. `coverage` and `spectre` run only if the science profile switches Spectre on.
+[resources.cnv.coverage]
+cores = 4
+memory = "4g"
+walltime = "02:00:00"
+
+[resources.cnv.spectre]
+memory = "16g"
+walltime = "02:00:00"
+
+[resources.cnv.qdnaseq]
+memory = "16g"
+walltime = "12:00:00"
+
+[resources.cnv.cnvpytor]
+memory = "8g"
+walltime = "06:00:00"
+
+[resources.cnv.merge]
+memory = "1g"
+walltime = "00:10:00"
+
+# These merge the callsets, and give each variant its tier. For one invented chromosome with 250,000 variants of each caller, `merge` needed 1.3 GB and 20 seconds.
+[resources.backbone.merge]
+cores = 2
+memory = "8g"
+walltime = "04:00:00"
+
+[resources.backbone.tiers]
+memory = "2g"
+walltime = "02:00:00"
+
+# The numbers that the second gate of production judges.
+[resources.counts]
+memory = "1g"
+walltime = "02:00:00"
+
 # The truth sets and the callsets are brought into one form before they are compared.
 [resources.prepare]
 cores = 1
@@ -63,7 +122,27 @@ cores = 8
 memory = "48g"
 walltime = "12:00:00"
 
-# Development builds have no published images. Name local ones by stage.
+# Truvari, for the structural variants.
+[resources.truvari]
+cores = 4
+memory = "16g"
+walltime = "04:00:00"
+
+# The variants that the read depth can see, compared by the bases that they cover.
+[resources.overlap]
+cores = 1
+memory = "8g"
+walltime = "02:00:00"
+
+# The errors that two callers have in common.
+[resources.error_overlap]
+memory = "4g"
+walltime = "01:00:00"
+
+# Development builds have no published images. Name local ones by stage, and by Task within the stages `sv`, `cnv`, and `backbone`.
 # [images]
 # reset = "/shared/images/gwflow-ont-giab-reset.sif"
 # prepare = "/shared/images/gwflow-ont-score-small.sif"
+# error_overlap = "/shared/images/gwflow-ont-error-overlap.sif"
+# [images.sv]
+# sniffles2 = "/shared/images/gwflow-ont-sniffles2.sif"

@@ -1,14 +1,18 @@
 # gwflow-ont-benchmark
 
-Scores the small variants of the production callers on GIAB genomes. It takes public alignments, turns them back into reads at a chosen depth, runs the Tasks of production on
-them, and compares the calls with the truth.
+Scores every caller of production and every merged callset on GIAB genomes. It takes public alignments, turns them back into reads at a chosen depth, runs the Tasks of production on
+them, and compares the calls with the truth. It also counts the errors that the callers have in common.
 
 ```mermaid
 flowchart LR
-  BAM["Public alignment"] --> reset --> intake --> align --> longcalld & karyotype & deepvariant
-  karyotype --> deepvariant
-  deepvariant & longcalld --> prepare --> happy & vcfdist
-  T["Truth set, strata"] --> happy & vcfdist
+  BAM["Public alignment"] --> reset --> intake --> align --> callers["deepvariant, longcalld, sv, cnv"] --> backbone
+  align --> karyotype --> callers
+  align --> unlimited["cutesv_unlimited, svpg_unlimited"]
+  callers & backbone --> small["prepare, then happy and vcfdist"]
+  callers & backbone & unlimited --> large["truvari and overlap"]
+  T["Truth sets, strata"] --> small & large
+  small & large --> error_overlap
+  callers --> counts
 ```
 
 - **It uses the packages of production**, with the same [science profile](../../types/gwflow-ont-science-profile), and has no copy of their code. Production uses nothing of the benchmark.
@@ -71,13 +75,55 @@ Rules, thresholds, and arms are chosen with `"purpose": "fit"`. Then HG003 shows
 
 See also [what limits this test](../../types/gwflow-ont-scores/README.md#hg003-is-the-test-genome).
 
+**Only HG002 has a truth for structural and copy-number variants.** The bundle has no such truth for HG003 and the others, so only their small variants are scored. Rules for large variants that
+are chosen on HG002 cannot be tested on a genome that was kept back.
+
+## What is scored
+
+| Callset | Small variants | Large variants | What it is |
+| --- | --- | --- | --- |
+| `deepvariant`, `longcalld` | yes | | The callers |
+| `longcalld_sv`, `sniffles2`, `cutesv`, `svpg` | | yes | The callers |
+| `cutesv_unlimited`, `svpg_unlimited` | | yes | The same callers without their limit of 100 kb. Only the benchmark runs them. |
+| `consensus` | | yes | The structural variants of the four callers, combined |
+| `merge` | yes | yes | All callsets in one, before the tiers. It has no filter, so everything counts. |
+| `tiers_pass`, `tiers_check` | yes | yes | The final callset, with only the variants of one tier |
+| `read_depth`, `qdnaseq`, `cnvpytor` | | only `overlap` | The copy-number variants of the read depth, merged and by caller |
+
+- Small variants go to hap.py and vcfdist, and large ones to Truvari and to a comparison by covered bases, `overlap`. Their READMEs say what each counts:
+  [small](../../tools/gwflow-ont-score-small/README.md), [large](../../tools/gwflow-ont-score-svs/README.md). `overlap` starts at the length of one bin of the read depth, which is 10,000 bases.
+- **The recall of `tiers_pass` is what the pipeline finds without a person.** The precision of `tiers_check` is how often a person who looks at such a variant finds a real one. Its recall says nothing.
+- **To see what the limit of 100 kb hides**, compare the rows of the length `100000+` of `cutesv` and `cutesv_unlimited`, and the same for SVPG. `calls_fp` has the false calls.
+- **HG002 has few long variants**: one deletion above 100 kb and 71 from 10 to 100 kb in the confident regions. So the recall of the read depth is uncertain, and its false calls say more.
+- SVPG reads the graph `loo_minigraph_gfa`, which was built without HG002. Production has a graph with HG002 in it, which would give SVPG a part of the truth.
+- For another callset, add one line to `stages` in [register.py](src/gwflow_ont_benchmark/register.py).
+
+## Which errors the callers share
+
+The [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) pass a variant if two callers with different error modes have it. `errors` shows whether that is right.
+[How to read the numbers](../../tools/gwflow-ont-error-overlap/README.md#how-to-read-it).
+
+| Directory | Pairs of | What a person must judge |
+| --- | --- | --- |
+| `errors/small` | DeepVariant and longcallD | Are they independent? If not, `deepvariant_error_mode` in the science profile must be `phased_consensus`. |
+| `errors/svs` | Sniffles2, cuteSV, SVPG, and longcallD | Do the first three share their errors, SVPG too? Is longcallD independent of them? |
+| `errors/large` | The read depth and these four | Is the read depth independent of them? cuteSV and SVPG are the ones without the limit, because the others cannot make an error above it. |
+
+## chrX
+
+`counts` measures `chrx_relative_heterozygosity` and `chrx_difference_from_karyotype` from the calls of longcallD, [as in production](../../tools/gwflow-ont-call-qc/README.md#heterozygosity-of-chrx). The limit of the second gate,
+`flag_chrx_difference`, comes from another caller. Compare it with a man, HG002, and a woman, HG001 or HG004, before you rely on it.
+
 ## Results
 
 | Directory | Content |
 | --- | --- |
 | `HG002/reset` | The unaligned reads at the chosen depth, and `depth.json` |
-| `HG002/A3/scores/<caller>/happy`, `…/vcfdist` | The [scores](../../types/gwflow-ont-scores/README.md#scores) for each stratum, and every variant with its result and strata |
-| `HG002/A3/scores/<caller>/calls`, `HG002/truth` | The small variants as the scorers got them |
+| `HG002/A3/scores/<callset>/happy`, `…/vcfdist` | The [scores](../../types/gwflow-ont-scores/README.md#scores) of the small variants for each stratum, and every variant with its result and strata |
+| `HG002/A3/scores/<callset>/truvari`, `…/overlap` | The [scores](../../types/gwflow-ont-scores/README.md#scores-of-structural-and-copy-number-variants) of the large variants for each stratum and length, and every variant with its result |
+| `HG002/A3/scores/<callset>/calls`, `HG002/truth` | The small variants as the scorers got them |
+| `HG002/A3/errors/small`, `…/svs`, `…/large` | The errors that each two callers have in common. `overlap.tsv` is for a person. |
+| `HG002/A3/counts` | The numbers that the second gate of production judges |
 | The others | As in production, without the verdict |
 
 `A3` is the arm: reads aligned with minimap2. [How the scorers treat each case](../../tools/gwflow-ont-score-small/README.md#how-each-case-is-treated).
@@ -89,12 +135,15 @@ So `chrX_PAR` and the like have no truth for them, and the scores say so.
 
 - The public reads are under CC BY-NC 4.0. See [what a person must decide](#what-a-person-must-decide).
 - The truth sets are under the NIST data use policy, and the strata are free for reuse.
-- hap.py and rtg-tools have the BSD-2-Clause license, and vcfdist GPL-3.0.
+- hap.py and rtg-tools have the BSD-2-Clause license, and vcfdist GPL-3.0. Truvari has the MIT license, and so has abPOA, which it uses to align alleles.
 
 ## What was tested
 
-- One test runs the whole pipeline, from `validate` to the scores, on the alignment of an invented man with 288 known SNPs in the confident regions. All tools are the real ones, except for DeepVariant,
-  which has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). Both scorers must count all of them as found for both callers, and no call as false.
+- One test runs the pipeline from `validate` to the scores of DeepVariant and longcallD and their common errors, on the alignment of an invented man with 288 known SNPs in the confident regions. All tools are the
+  real ones, except for DeepVariant, which has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). Both scorers must count all of them as found for both callers, and no call as false.
+- **The Tasks of the large variants, the merge, and the tiers are only planned here.** The tests check which file and which filter every scorer gets. By hand, once, all four scorers read the final callset of the example of
+  [gwflow-ont-support-tiers](../../tools/gwflow-ont-support-tiers), and every count was as worked out before.
+- [gwflow-ont-score-svs](../../tools/gwflow-ont-score-svs) and [gwflow-ont-error-overlap](../../tools/gwflow-ont-error-overlap) run on constructed callsets, and compare every count with values that were worked out by hand.
 - Another test checks that production's reader of deliveries refuses the reads before and after the reset.
 - [gwflow-ont-score-small](../../tools/gwflow-ont-score-small) runs both real scorers on constructed callsets with harder cases, such as indels and wrong genotypes.
 - longcallD drops a variant that is seen on one strand only. With reads of one strand, it found 3% of the same SNPs. So give invented reads both strands.

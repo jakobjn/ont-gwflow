@@ -27,7 +27,7 @@ Scores the structural and copy-number variants of a callset against a truth set,
 | Case | `truvari_scores` | `overlap_scores` |
 | --- | --- | --- |
 | A duplication | Compared as the insertion of a copy, as the truth writes it | An insertion counts as a duplication if at least half of its words of 21 bases are in the reference beside it. Other insertions are left out. |
-| A copy-number variant of the read depth in a VCF, with `ERROR_MODES=read_depth` | Left out, because its ends are those of large bins | Compared |
+| A copy-number variant of the read depth in a merged VCF, whose `CALLERS` are only QDNAseq, CNVpytor, and Spectre | Left out, because its ends are those of large bins | Compared |
 | An inversion, a breakend, or another type | Not judged, because the truth has none. `without_truth` counts them. | Not judged |
 | An insertion with a length, but without bases | The place and the length decide | Left out |
 | A true variant that is a little shorter than the limit | Explains a call that is a little longer | Counts for the bases that it covers |
@@ -67,6 +67,7 @@ or with a call without bases. It puts all calls without a phase on one copy, so 
   [test_scores.py](tests/integration/test_scores.py). Some have bases such as `B`, which GRCh38 has at a few places.
 - By hand, once, on chr20 to chr22 with GIAB v5.0q and the public Sniffles2 calls of Oxford Nanopore for HG002 (`giab_2025.01`, sup): `truvari_scores` found 87% of the deletions and 89% of the
   insertions, with a precision of 96% and 97%. It took 27 seconds and less than 2 GB, most of it for the strata.
+- By hand, once: both Tasks read the final callset that [gwflow-ont-support-tiers](../gwflow-ont-support-tiers) wrote for its example, for each tier, and every count was as worked out before.
 - **It has not run on a whole genome.** The default resources are estimates.
 
 ## Licenses

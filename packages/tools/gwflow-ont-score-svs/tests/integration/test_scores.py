@@ -216,8 +216,11 @@ def test_only_the_chosen_filters_are_calls_and_read_depth_is_left_out(truvari):
     deletion, symbolic = MADE["deletion"], MADE["symbolic"]
     truth = [deletion(1000, 300, "0|1"), deletion(20000, 5000, "0|1")]
     calls = [deletion(1000, 300, "0/1"), deletion(9000, 100, "0/1", filter="check"), deletion(20000, 5000, "0/1", filter="check")]
-    depth = symbolic("DEL", 18000, 9000, "./.", filter="check")
-    depth = (*depth[:5], depth[5] + ";ERROR_MODES=read_depth", depth[6])
+    # A record of the read depth names the evidence of a structural variant that is the same event, and the other way round. The callers tell them apart.
+    def found_by(record, evidence):
+        return (*record[:5], f"{record[5]};{evidence}", record[6])
+    calls[2] = found_by(calls[2], "ERROR_MODES=read_signatures,read_depth;CALLERS=sniffles2,longcalld")
+    depth = found_by(symbolic("DEL", 18000, 9000, "./.", filter="check"), "ERROR_MODES=read_depth,read_signatures;CALLERS=qdnaseq,cnvpytor")
     profile = (EXAMPLE / "profile.toml").read_text()
     for filters, result, taken in (("PASS", (1, 1, 1, 0), (3, 0)), ("check", (1, 1, 1, 1), (1, 1)), ('PASS", "check', (2, 0, 2, 1), (0, 1))):
         document, _ = truvari(cases={"tiers": (truth, [*calls, depth])}, files={"profile.toml": profile.replace('"PASS", "."', f'"{filters}"')})
