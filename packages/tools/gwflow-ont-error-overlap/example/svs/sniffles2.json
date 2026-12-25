@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "genome": "HG002",
+  "purpose": "fit",
+  "truth": "invented",
+  "callset": "HG002.sniffles2",
+  "scorer": "truvari",
+  "min_length": 50,
+  "rows": [
+    {
+      "stratum": "all",
+      "type": "DEL",
+      "size": "all",
+      "truth_tp": 40,
+      "truth_fn": 10
+    },
+    {
+      "stratum": "all",
+      "type": "INS",
+      "size": "all",
+      "truth_tp": 32,
+      "truth_fn": 8
+    }
+  ]
+}

@@ -12,7 +12,12 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "gwflow>=1.2.0,<2",
+    "gwflow-ont-backbone==0.1.0",
+    "gwflow-ont-call-qc==0.1.0",
+    "gwflow-ont-cnv-evidence==0.1.0",
+    "gwflow-ont-cutesv==0.1.0",
     "gwflow-ont-deepvariant==0.1.0",
+    "gwflow-ont-error-overlap==0.1.0",
     "gwflow-ont-giab-reset==0.1.0",
     "gwflow-ont-karyotype==0.1.0",
     "gwflow-ont-longcalld==0.1.0",
@@ -24,7 +29,10 @@ dependencies = [
     "gwflow-ont-samples==0.1.0",
     "gwflow-ont-science-profile==0.1.0",
     "gwflow-ont-score-small==0.1.0",
+    "gwflow-ont-score-svs==0.1.0",
     "gwflow-ont-scores==0.1.0",
+    "gwflow-ont-sv-evidence==0.1.0",
+    "gwflow-ont-svpg==0.1.0",
 ]
 
 [project.scripts]

@@ -15,4 +15,4 @@ requires-python = ">=3.12,<3.13"
 where = ["src"]
 
 [tool.setuptools.package-data]
-gwflow_ont_scores = ["scores.schema.json"]
+gwflow_ont_scores = ["*.schema.json"]

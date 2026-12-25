@@ -11,6 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPEAT = 3000
+OPEN = 11000, 11200, 11400  # GRCh38 has a few bases that are neither known nor N, such as the B at chr3:16,902,883. longcallD writes N there.
 REGIONS = "chr1\t0\t25000\nchrX\t0\t9000\nchrY\t0\t5000\n"
 STRATA = {"edge.bed": "# chr1:4001-5000\nchr1\t4000\t5000\tname\n", "nothing.bed": "chr1\t24000\t24100\n", "outside.bed": "chr1\t26000\t28000\n"}
 
@@ -24,7 +25,10 @@ def invent():
             bases.append(source.choice([base for base in "ACGT" if base != bases[-1]]))
         genome[name] = "".join(bases)
     chr1 = genome["chr1"]
-    genome["chr1"] = f"{chr1[:REPEAT - 1]}G{'CA' * 10}T{chr1[REPEAT + 21:]}"
+    chr1 = f"{chr1[:REPEAT - 1]}G{'CA' * 10}T{chr1[REPEAT + 21:]}"
+    for position in OPEN:
+        chr1 = f"{chr1[:position - 1]}B{chr1[position:]}"
+    genome["chr1"] = chr1
     return genome
 
 
@@ -59,6 +63,10 @@ def insertion(position, bases, genotype):
     return record(position, base(position), base(position) + bases, genotype)
 
 
+def as_n(records):
+    return [(chromosome, position, ref.replace("B", "N"), alt.replace("B", "N"), *others) for chromosome, position, ref, alt, *others in records]
+
+
 def under_deletion(position, genotype):
     """A variant on one copy, where the other copy has no base because of a deletion."""
     return record(position, base(position), f"{NEXT[base(position)]},*", genotype)
@@ -84,6 +92,9 @@ CASES = {
     "false on chrY, where the truth has no variant": ([], [snp(1000, "1", chromosome="chrY")]),
     "a variant under a deletion": ([deletion(7000, 10, "1|0"), under_deletion(7005, "2|1")], [deletion(7000, 10, "0/1"), under_deletion(7005, "1/2")]),
     "two different alleles": ([two_alleles(7400, "1|2")], [two_alleles(7400, "1/2")]),
+    "two different alleles in two records, as in a merged callset": (
+        [record(10600, GENOME["chr1"][10599:10602], f"{base(10600)},{base(10600)}TT{GENOME['chr1'][10600:10602]}", "1|2")],
+        [deletion(10600, 2, "./1"), insertion(10600, "TT", "./1")]),
     "one of two different alleles": ([two_alleles(7800, "1|2")], [snp(7800, "0/1")]),
     "close variants on two copies, called without a phase": ([snp(8000, "1|0"), snp(8003, "0|1")], [snp(8000, "0/1"), snp(8003, "0/1")]),
     "close variants on two copies, called on one": (
@@ -91,6 +102,9 @@ CASES = {
     "an insertion of 49 bases": ([insertion(9000, "ACGTGCT" * 7, "0|1")], [insertion(9000, "ACGTGCT" * 7, "0/1")]),
     "an insertion of 50 bases, missed": ([insertion(9500, "ACGTG" * 10, "0|1")], []),
     "a deletion of 50 bases, false": ([], [deletion(10000, 50, "0/1")]),
+    "a deletion over an open base": ([deletion(OPEN[0] - 3, 6, "0|1")], as_n([deletion(OPEN[0] - 3, 6, "0/1")])),
+    "an insertion after an open base": ([insertion(OPEN[1], "ACG", "0|1")], as_n([insertion(OPEN[1], "ACG", "0/1")])),
+    "a deletion after an open base, which is false": ([], as_n([deletion(OPEN[2], 3, "0/1")])),
 }
 
 
@@ -98,7 +112,7 @@ def vcf(records):
     order = list(GENOME)
     records = sorted(records, key=lambda record: (order.index(record[0]), record[1]))
     return "\n".join([
-        "##fileformat=VCFv4.2", *(f'##FILTER=<ID={name},Description="{name}">' for name in ("RefCall", "LowQual")),
+        "##fileformat=VCFv4.2", *(f'##FILTER=<ID={name},Description="{name}">' for name in ("RefCall", "LowQual", "check")),
         *(f"##contig=<ID={name},length={len(bases)}>" for name, bases in GENOME.items()),
         '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">', '##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set">',
         "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS",

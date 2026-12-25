@@ -1,138 +1,178 @@
 """Connect the Tasks of the benchmark. Those before the scores are the ones of production, with its science profile, but without its gates."""
 
+from dataclasses import replace
+from functools import cached_property
+
+from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, backbone
+from gwflow_ont_backbone import Reference as MergeReference
+from gwflow_ont_call_qc import CountParameters, SampleCalls, count_calls
+from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences, cnv_evidence
+from gwflow_ont_cutesv import Reference as CutesvReference
+from gwflow_ont_cutesv import cutesv_call
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters, deepvariant
-from gwflow_ont_deepvariant import Resources as DeepVariantResources
 from gwflow_ont_giab_reset import AlignedRun, GenomeRuns, giab_reads
 from gwflow_ont_giab_reset import DepthParameters as DownsampleParameters
 from gwflow_ont_giab_reset import Reference as SizeReference
-from gwflow_ont_giab_reset import Resources as ResetResources
 from gwflow_ont_karyotype import KaryotypeParameters, NotMeasured, WindowDepths, karyotype
-from gwflow_ont_karyotype import Resources as KaryotypeResources
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longcalld import Reference as LongcalldReference
-from gwflow_ont_longcalld import Resources as LongcalldResources
 from gwflow_ont_longcalld import longcalld_call
-from gwflow_ont_minimap2 import AlignParameters, AlignResources, ReferenceIndex, minimap2_align
+from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex, minimap2_align
 from gwflow_ont_mosdepth import DepthParameters, mosdepth_windows
-from gwflow_ont_mosdepth import Resources as DepthResources
 from gwflow_ont_read_intake import FilterParameters, PreparedRun, read_intake
-from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_samples import AlignedSample, Callset, SampleReads
 from gwflow_ont_science_profile import science_parameters
-from gwflow_ont_score_small import GenomeReference, PreparedCallset, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
-from gwflow_ont_score_small import Resources as ScoreResources
-from gwflow_ont_scores import TruthSet
+from gwflow_ont_sv_evidence import SvParameters, SvReferences, sv_evidence
+from gwflow_ont_svpg import Reference as SvpgReference
+from gwflow_ont_svpg import svpg_call
 
 from .models import ACCEPTED_MODELS
+from .scoring import DepthStage, Scores, Stage
+from .tasks import Tasks
 
-# The record that holds the resources of each stage.
-STAGES = {
-    "reset": ResetResources, "intake": IntakeResources, "align": AlignResources, "depth": DepthResources, "karyotype": KaryotypeResources,
-    "deepvariant": DeepVariantResources, "longcalld": LongcalldResources, "prepare": ScoreResources, "happy": ScoreResources, "vcfdist": ScoreResources,
-}
 ARM = "A3"  # Reads aligned with minimap2, as in production
-STRATUM = "benchmark_stratum_"
+NO_LIMIT = 1_000_000_000  # Longer than any chromosome
 
 
 def register_benchmark(workflow, campaign, *, bundle, resources, images=None):
     """Register the Tasks of every genome of a campaign.
 
     `bundle` is the reference bundle, with the truth sets and strata. `resources` holds the cores, memory, and walltime of every stage, and
-    `images` names local images by stage.
+    `images` names local images by stage. For a stage that is a Composite Task, both are keyed by child too.
     """
-    images = images or {}
-    if resources.keys() != STAGES.keys():
-        raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
-    if unknown := images.keys() - STAGES.keys():
-        raise ValueError(f"There is no stage named {', '.join(sorted(unknown))}")
-    options = {stage: {"resources": record(**resources[stage]), "image": images.get(stage)} for stage, record in STAGES.items()}
-    benchmark = Benchmark(workflow, bundle, options)
+    tasks = Tasks(workflow, resources, images or {})
     for genome in campaign.genomes:
-        truth, prepared_truth = benchmark.truth(genome.key)
-        reads = benchmark.reads(genome, campaign)
-        aligned = benchmark.minimap2(reads)
-        for callset in benchmark.small_callsets(aligned, genome.models):
-            benchmark.score(callset, truth, prepared_truth)
+        scores = Scores(tasks, bundle, genome.key, ARM)
+        calls = Calls(tasks, bundle, genome, campaign)
+        calls.count()
+        for stage in calls.stages:
+            scores.score(stage)
+        if scores.has_large_truth:
+            for stage in calls.unlimited_stages:
+                scores.score(stage)
+        scores.compare_errors()
 
 
-class Benchmark:
-    """Adds the Tasks to one workflow. Every method returns what later Tasks read. `options` holds the resources and the image of each stage."""
+class Calls:
+    """The callsets of one genome, from the Tasks of production. A Task is added when something reads its outputs."""
 
-    def __init__(self, workflow, bundle, options):
-        self.workflow, self.bundle, self.options = workflow, bundle, options
+    def __init__(self, tasks, bundle, genome, campaign):
+        self.tasks, self.bundle, self.genome, self.campaign = tasks, bundle, genome, campaign
+        self.key, self.directory = f"{genome.key}.{ARM}", f"{genome.key}/{ARM}"
         self.fasta, self.fai = bundle.path("fasta"), bundle.path("fai")
-        self.par_regions = bundle.path("par_regions") if "par_regions" in bundle.files else None  # Refused if the reference has chrX or chrY
-        self.strata = {name.removeprefix(STRATUM): file.path for name, file in bundle.files.items() if name.startswith(STRATUM)}
-        if not self.strata:
-            raise ValueError(f"The bundle {bundle.release} has no strata. Their names start with {STRATUM}")
-        self.scoring = {
-            "reference": GenomeReference(self.fasta, self.fai),
-            "parameters": SizeLimit(science_parameters("longcalld")["min_sv_length"]),  # Where production splits small and structural variants
-        }
+        self.par_regions = self.optional("par_regions")  # Refused if the reference has chrX or chrY
 
-    def add(self, stage, template, key, result_dir, **inputs):
-        """Add a Task, and return its outputs."""
-        return self.workflow.task(template(**inputs, **self.options[stage]), alias=stage, key=key, result_dir=result_dir).outputs
+    def optional(self, name):
+        return self.bundle.path(name) if name in self.bundle.files else None
 
-    def truth(self, genome):
-        """The truth set of a genome, and its small variants in the form for the scorers."""
-        vcf, tbi, regions = (f"benchmark_{genome}_small_{kind}" for kind in ("vcf", "tbi", "bed"))
-        callset = Callset(genome, self.bundle.path(vcf), self.bundle.path(tbi))
-        truth = TruthSet(genome, self.bundle.files[vcf].source["version"], callset.vcf, callset.tbi, self.bundle.path(regions))
-        return truth, self.prepared(callset, "truth", f"{genome}/truth")
+    def add(self, stage, template, **inputs):
+        """Add a Task for the aligned genome."""
+        return self.tasks.add(stage, template, self.key, f"{self.directory}/{stage}", **inputs)
 
-    def reads(self, genome, campaign):
-        """The reads of a genome at the depth of the campaign, filtered as in production."""
+    def callset(self, outputs, name=""):
+        return Callset(self.key, outputs[f"{name}vcf"], outputs[f"{name}tbi"])
+
+    @property
+    def stages(self):
+        """Every callset that is scored. Another one needs only another line here."""
+        merged, tiers = (self.callset(self.backbone, name) for name in ("merge_", "tiers_"))
+        return [
+            Stage("deepvariant", self.callset(self.deepvariant), small=True),
+            Stage("longcalld", self.callset(self.longcalld, "small_"), small=True),
+            Stage("longcalld_sv", self.callset(self.longcalld, "sv_"), large=True),
+            *(Stage(name, self.callset(self.sv, f"{name}_"), large=True) for name in ("sniffles2", "cutesv", "svpg", "consensus")),
+            Stage("merge", merged, small=True, large=True),
+            Stage("tiers_pass", tiers, small=True, large=True, filters=("PASS",)),
+            Stage("tiers_check", tiers, small=True, large=True, filters=("check",)),
+            DepthStage("read_depth", self.cnv["cnvs"]),
+            *(DepthStage(caller, self.cnv["cnvs"], caller) for caller in ("qdnaseq", "cnvpytor", "spectre") if f"{caller}_calls" in self.cnv),
+        ]
+
+    @property
+    def unlimited_stages(self):
+        """cuteSV and SVPG once more, without the limit on the length that they have in production."""
+        cutesv = self.add("cutesv_unlimited", cutesv_call, alignment=self.aligned, reference=CutesvReference(self.fasta, self.fai),
+                          parameters=replace(self.sv_parameters.cutesv, max_sv_length=NO_LIMIT))
+        svpg = self.add("svpg_unlimited", svpg_call, alignment=self.aligned, reference=SvpgReference(self.fasta, self.fai, self.sv_references.graph),
+                        parameters=replace(self.sv_parameters.svpg, max_sv_length=NO_LIMIT))
+        return [Stage("cutesv_unlimited", self.callset(cutesv), large=True), Stage("svpg_unlimited", self.callset(svpg), large=True)]
+
+    @cached_property
+    def reads(self):
+        """The reads of the genome at the depth of the campaign, filtered as in production."""
+        genome, key = self.genome, self.genome.key
         read_filter = FilterParameters(**science_parameters("intake"))
-        unaligned = self.add(
-            "reset", giab_reads, genome.key, f"{genome.key}/reset",
-            genome=GenomeRuns(genome.key, {run.key: AlignedRun(run.run_id, run.path, run.checksum) for run in genome.runs}),
-            reference=SizeReference(self.fasta), parameters=DownsampleParameters(campaign.depth, campaign.seed, read_filter.min_read_quality))
-        filtered = {run.key: self.add("intake", read_intake, f"{genome.key}.{run.key}", f"{genome.key}/intake/{run.key}", parameters=read_filter,
-                                      run=PreparedRun(run.run_id, *run.models, unaligned[f"reads_{run.key}"]))
+        unaligned = self.tasks.add(
+            "reset", giab_reads, key, f"{key}/reset",
+            genome=GenomeRuns(key, {run.key: AlignedRun(run.run_id, run.path, run.checksum) for run in genome.runs}),
+            reference=SizeReference(self.fasta), parameters=DownsampleParameters(self.campaign.depth, self.campaign.seed, read_filter.min_read_quality))
+        filtered = {run.key: self.tasks.add("intake", read_intake, f"{key}.{run.key}", f"{key}/intake/{run.key}", parameters=read_filter,
+                                            run=PreparedRun(run.run_id, *run.models, unaligned[f"reads_{run.key}"]))
                     for run in genome.runs}
-        return SampleReads(genome.key, {key: outputs["reads"] for key, outputs in filtered.items()})
+        return SampleReads(key, {run: outputs["reads"] for run, outputs in filtered.items()})
 
-    def minimap2(self, reads):
-        key = f"{reads.key}.{ARM}"
+    @cached_property
+    def aligned(self):
         index = ReferenceIndex(self.bundle.path("minimap2_index"), self.bundle.files["minimap2_index"].parameters.get("preset"))
-        aligned = self.add("align", minimap2_align, key, f"{reads.key}/{ARM}/align",
-                           reads=reads, index=index, parameters=AlignParameters(**science_parameters("align")))
-        return AlignedSample(key, aligned["bam"], aligned["bai"])
+        outputs = self.add("align", minimap2_align, reads=self.reads, index=index, parameters=AlignParameters(**science_parameters("align")))
+        return AlignedSample(self.key, outputs["bam"], outputs["bai"])
 
-    def small_callsets(self, aligned, models):
-        """The small variants of every caller."""
-        directory = aligned.key.replace(".", "/")
-        from_deepvariant = self.add(
-            "deepvariant", deepvariant, aligned.key, f"{directory}/deepvariant",
-            alignment=aligned, reference=CallingReference.from_index(self.fasta, self.fai, self.par_regions), karyotype=self.karyotype(aligned),
-            parameters=DeepVariantParameters(ACCEPTED_MODELS[models].caller_models["deepvariant"], **science_parameters("deepvariant")))
-        from_longcalld = self.add(
-            "longcalld", longcalld_call, aligned.key, f"{directory}/longcalld",
-            alignment=aligned, reference=LongcalldReference(self.fasta, self.fai), parameters=LongcalldParameters(**science_parameters("longcalld")))
-        return [Callset(f"{aligned.key}.deepvariant", from_deepvariant["vcf"], from_deepvariant["tbi"]),
-                Callset(f"{aligned.key}.longcalld", from_longcalld["small_vcf"], from_longcalld["small_tbi"])]
-
-    def karyotype(self, aligned):
-        """The karyotype that DeepVariant reads, from the same Tasks as in production. Nothing judges it."""
-        directory, limits = aligned.key.replace(".", "/"), science_parameters("alignment_gate")
-        depths = NotMeasured("The reference bundle has no depth_regions.")
-        if "depth_regions" in self.bundle.files:
-            depth = self.add("depth", mosdepth_windows, aligned.key, f"{directory}/depth", alignment=aligned,
-                             windows=self.bundle.path("depth_regions"), parameters=DepthParameters(limits["min_depth_mapping_quality"]))
+    @cached_property
+    def karyotype(self):
+        """The karyotype that the callers read, from the same Tasks as in production. Nothing judges it."""
+        limits, windows = science_parameters("alignment_gate"), self.optional("depth_regions")
+        if windows:
+            depth = self.add("depth", mosdepth_windows, alignment=self.aligned, windows=windows, parameters=DepthParameters(limits["min_depth_mapping_quality"]))
             depths = WindowDepths(depth["windows"])
-        return self.add("karyotype", karyotype, aligned.key, f"{directory}/karyotype", depths=depths,
-                        parameters=KaryotypeParameters(limits["max_copy_deviation"], limits["min_karyotype_depth"], limits["karyotype_bin_size"],
-                                                       limits["karyotype_bin_quantile"]))["karyotype"]
+        else:
+            depths = NotMeasured("The reference bundle has no depth_regions.")
+        parameters = KaryotypeParameters(limits["max_copy_deviation"], limits["min_karyotype_depth"], limits["karyotype_bin_size"], limits["karyotype_bin_quantile"])
+        return self.add("karyotype", karyotype, depths=depths, parameters=parameters)["karyotype"]
 
-    def prepared(self, callset, role, result_dir):
-        outputs = self.add("prepare", prepared_callset, callset.key, result_dir, callset=callset, role=role, **self.scoring)
-        return PreparedCallset(outputs["vcf"], outputs["tbi"], outputs["counts"])
+    @cached_property
+    def deepvariant(self):
+        model = ACCEPTED_MODELS[self.genome.models].caller_models["deepvariant"]
+        return self.add("deepvariant", deepvariant, alignment=self.aligned, reference=CallingReference.from_index(self.fasta, self.fai, self.par_regions),
+                        karyotype=self.karyotype, parameters=DeepVariantParameters(model, **science_parameters("deepvariant")))
 
-    def score(self, callset, truth, prepared_truth):
-        """Score one callset with both scorers."""
-        genome, arm, caller = callset.key.split(".")
-        directory = f"{genome}/{arm}/scores/{caller}"
-        scored = Scored(callset.key, self.prepared(callset, "calls", f"{directory}/calls"), truth, prepared_truth, self.strata)
-        for scorer, template in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
-            self.add(scorer, template, callset.key, f"{directory}/{scorer}", scored=scored, **self.scoring)
+    @cached_property
+    def longcalld(self):
+        return self.add("longcalld", longcalld_call, alignment=self.aligned, reference=LongcalldReference(self.fasta, self.fai),
+                        parameters=LongcalldParameters(**science_parameters("longcalld")))
+
+    @cached_property
+    def sv_parameters(self):
+        return SvParameters.from_profile(science_parameters("sv"))
+
+    @cached_property
+    def sv_references(self):
+        # SVPG reads the alleles of the graph. The graph of production holds HG002, so it would give SVPG a part of the truth.
+        return SvReferences(self.fasta, self.fai, tandem_repeats=self.bundle.path("tandem_repeats_bed"), graph=self.bundle.path("loo_minigraph_gfa"),
+                            par_regions=self.par_regions)
+
+    @cached_property
+    def sv(self):
+        return self.add("sv", sv_evidence, alignment=self.aligned, longcalld=self.callset(self.longcalld, "sv_"), karyotype=self.karyotype,
+                        references=self.sv_references, parameters=self.sv_parameters)
+
+    @cached_property
+    def cnv(self):
+        return self.add("cnv", cnv_evidence, alignment=self.aligned, karyotype=self.karyotype, parameters=CnvParameters.from_profile(science_parameters("cnv")),
+                        references=CnvReferences(self.fasta, self.fai, self.optional("qdnaseq_bins"), self.par_regions))
+
+    @cached_property
+    def backbone(self):
+        callsets = Callsets(
+            deepvariant=self.callset(self.deepvariant), longcalld=self.callset(self.longcalld, "small_"), longcalld_sv=self.callset(self.longcalld, "sv_"),
+            longcalld_mosaic=self.callset(self.longcalld, "mosaic_"), consensus=self.callset(self.sv, "consensus_"), raw_calls=self.sv["consensus_raw_calls"])
+        return self.add("backbone", backbone, calls=BackboneCalls(callsets, self.cnv["cnvs"]), karyotype=self.karyotype,
+                        reference=MergeReference(self.fasta, self.fai, self.bundle.path("tandem_repeats_bed"), self.par_regions),
+                        parameters=BackboneParameters.from_profile(science_parameters("backbone")))
+
+    def count(self):
+        """The numbers that the second gate of production judges, such as the heterozygosity of chrX. Here, nothing judges them."""
+        limits = science_parameters("calls_gate")
+        calls = SampleCalls(deepvariant_vcf=self.deepvariant["vcf"], deepvariant_gvcf=self.deepvariant["gvcf"], longcalld_small_vcf=self.longcalld["small_vcf"],
+                            longcalld_mosaic_vcf=self.longcalld["mosaic_vcf"], sv_vcf=self.sv["consensus_vcf"], cnvs=self.cnv["cnvs"])
+        self.add("counts", count_calls, calls=calls, karyotype=self.karyotype, fai=self.fai, par_regions=self.par_regions,
+                 parameters=CountParameters(limits["min_callable_genotype_quality"], limits["min_snvs_for_ratios"]))
