@@ -74,8 +74,15 @@ fi"""
 
 
 def _call(sample, contigs, model, cores):
-    """Call the contigs of one shard."""
-    return f"""{_choose_ploidy(contigs)}
+    """Call the contigs of one shard.
+
+    DeepVariant fails if it cannot read what the index lists. But it succeeds if the index was made from an alignment that is cut off.
+    """
+    return f"""if ! samtools quickcheck alignment.bam; then
+    echo "alignment.bam is damaged or cut off" >&2
+    exit 1
+fi
+{_choose_ploidy(contigs)}
 /opt/deepvariant/bin/run_deepvariant --model_type {model} --ref genome.fa --reads alignment.bam \\
     --regions "{' '.join(contigs)}" --sample_name {shlex.quote(sample)} "${{ploidy[@]}}" --phase_vcf=false \\
     --output_vcf {CALLS['vcf']} --output_gvcf {CALLS['gvcf']} \\

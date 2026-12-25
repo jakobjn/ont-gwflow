@@ -40,8 +40,8 @@ def genotypes(path):
 
 
 def exercise(work):
-    # The reads of make_files.py. chrX:500 is in a pseudoautosomal region. At chrX:2500, 21 of 30 reads differ, which is
-    # heterozygous for two copies of chrX, but not for the one that this sample has.
+    # The reads of make_files.py. chrX:500 is in a pseudoautosomal region. At chrX:2500, 24 of 30 reads differ, which is
+    # heterozygous for two copies of chrX, but not for the one that this sample has. The 15 at chrX:3500 are too few for one copy.
     expected = [("chr1", 1500, "0/1"), ("chr1", 2500, "1/1"), ("chrX", 500, "0/1"), ("chrX", 2500, "1/1"), ("chrY", 2000, "1/1")]
 
     def run():
