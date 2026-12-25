@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "karyotype": "46,XY",
+  "sex_chromosomes": "XY",
+  "reason": null,
+  "autosome_depth": 40.0,
+  "chromosomes": []
+}

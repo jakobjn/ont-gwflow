@@ -13,6 +13,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "gwflow>=1.2.0,<2",
     "gwflow-ont-clinical-report==0.1.0",
+    "gwflow-ont-cnv-evidence==0.1.0",
     "gwflow-ont-deepvariant==0.1.0",
     "gwflow-ont-gated-alignment==0.1.0",
     "gwflow-ont-longcalld==0.1.0",

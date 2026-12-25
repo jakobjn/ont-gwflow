@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "caller": "qdnaseq",
+  "regions": [
+    {"chromosome": "chr1", "start": 0, "end": 5000000, "expected_copies": 2, "reason": null},
+    {"chromosome": "chr2", "start": 0, "end": 4000000, "expected_copies": 2, "reason": null}
+  ],
+  "calls": [
+    {"chromosome": "chr1", "start": 990000, "end": 1200000, "type": "DEL", "copies": 0.95},
+    {"chromosome": "chr1", "start": 1250000, "end": 1405000, "type": "DEL", "copies": 1.1},
+    {"chromosome": "chr2", "start": 660000, "end": 760000, "type": "DUP", "copies": 3.2}
+  ]
+}

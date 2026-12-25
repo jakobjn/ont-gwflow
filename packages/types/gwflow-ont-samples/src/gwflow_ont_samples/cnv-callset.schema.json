@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:cnv-callset:1",
+  "title": "CNV callset",
+  "description": "The merged copy-number variants of all read-depth callers. The callers share one error mode, so a CNV that several of them support is still one line of evidence. Positions start at 0 and exclude the end, as in BED.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "error_mode", "not_assessed", "regions", "cnvs"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "error_mode": {"description": "The one error mode of every CNV in this callset, whatever its callers.", "const": "read_depth"},
+    "not_assessed": {
+      "description": "The callers that did not run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caller", "reason"],
+        "properties": {
+          "caller": {"$ref": "#/$defs/caller"},
+          "reason": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "regions": {
+      "description": "What each caller had to judge, as in its own document.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caller", "chromosome", "start", "end", "expected_copies", "reason"],
+        "properties": {
+          "caller": {"$ref": "#/$defs/caller"},
+          "chromosome": {"$ref": "#/$defs/chromosome"},
+          "start": {"type": "integer", "minimum": 0},
+          "end": {"type": "integer", "minimum": 1},
+          "expected_copies": {"type": ["integer", "null"], "minimum": 0},
+          "reason": {"type": ["string", "null"], "minLength": 1}
+        }
+      }
+    },
+    "cnvs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "chromosome", "start", "end", "type", "callers", "calls"],
+        "properties": {
+          "id": {"description": "The same for the same type and position, also in the VCF.", "type": "string", "minLength": 1},
+          "chromosome": {"$ref": "#/$defs/chromosome"},
+          "start": {"description": "The first position of any of its calls.", "type": "integer", "minimum": 0},
+          "end": {"description": "The last position of any of its calls.", "type": "integer", "minimum": 1},
+          "type": {"enum": ["DEL", "DUP"]},
+          "callers": {
+            "description": "The names of the callers with a call here. This is not a number of votes.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"$ref": "#/$defs/caller"}
+          },
+          "calls": {
+            "description": "The calls as each caller made them.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["caller", "start", "end", "copies"],
+              "properties": {
+                "caller": {"$ref": "#/$defs/caller"},
+                "start": {"type": "integer", "minimum": 0},
+                "end": {"type": "integer", "minimum": 1},
+                "copies": {"type": ["number", "null"], "minimum": 0}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "caller": {"enum": ["spectre", "qdnaseq", "cnvpytor"]},
+    "chromosome": {"type": "string", "pattern": "^chr([1-9]|1[0-9]|2[0-2]|X|Y)$"}
+  }
+}

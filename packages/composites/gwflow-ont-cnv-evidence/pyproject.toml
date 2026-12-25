@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-cnv-evidence"
+version = "0.1.0"
+description = "Copy-number variants from the read depth of up to three callers, with gwflow"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gwflow>=1.2.0,<2",
+    "gwflow-ont-cnv-merge==0.1.0",
+    "gwflow-ont-cnvpytor==0.1.0",
+    "gwflow-ont-mosdepth==0.1.0",
+    "gwflow-ont-qdnaseq==0.1.0",
+    "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-spectre==0.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

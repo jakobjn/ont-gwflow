@@ -2,6 +2,7 @@
 
 from dataclasses import fields
 
+from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences, cnv_evidence
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters, deepvariant
 from gwflow_ont_deepvariant import Resources as DeepVariantResources
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
@@ -13,14 +14,14 @@ from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
 from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
-from gwflow_ont_samples import AlignedSample, ManifestError, SampleReads
+from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
 
 from .manifest import accepted_models, caller_model
 from .review import Reviews
 from .science import provisional_parameters, science_parameters
 from .validate import describe
 
-STAGES = "intake", "align", "deepvariant", "longcalld", "review", "report"
+STAGES = "intake", "align", "deepvariant", "longcalld", "cnv", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -47,8 +48,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     limits = GateParameters(**science_parameters("alignment_gate"), provisional=provisional_parameters("alignment_gate"))
     index = ReferenceIndex(bundle.path("minimap2_index"), bundle.files["minimap2_index"].parameters.get("preset"))
     # The checks whose files a bundle lacks are not assessed, and the verdict says so.
-    references = GateReferences(**{field.name: bundle.path(field.name) for field in fields(GateReferences)
-                                   if field.name in bundle.files or field.name in ("fasta", "fai")})
+    references = _references(GateReferences, bundle)
 
     par_regions = bundle.path("par_regions") if "par_regions" in bundle.files else None  # Refused if the reference has chrX or chrY
     calling_reference = CallingReference.from_index(bundle.path("fasta"), bundle.path("fai"), par_regions)
@@ -59,6 +59,9 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     longcalld_reference = LongcalldReference(bundle.path("fasta"), bundle.path("fai"))
     longcalld_parameters = LongcalldParameters(**science_parameters("longcalld"))
     longcalld_resources = LongcalldResources(**resources["longcalld"])
+
+    cnv_references = _references(CnvReferences, bundle)  # The callset names the callers whose files a bundle lacks.
+    cnv_parameters = CnvParameters.from_profile(science_parameters("cnv"))
 
     reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
 
@@ -91,4 +94,16 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
                            resources=longcalld_resources, image=images.get("longcalld")),
             alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
         )
+        tasks["cnv"] = workflow.task(
+            cnv_evidence(alignment=aligned, karyotype=gated.outputs["karyotype"], references=cnv_references, parameters=cnv_parameters,
+                         small_variants=Callset(aligned.key, tasks["deepvariant"].outputs["vcf"], tasks["deepvariant"].outputs["tbi"]),
+                         resources=resources["cnv"], images=images.get("cnv")),
+            alias="cnv", key=aligned.key, result_dir=f"{sample.key}/{ARM}/cnv",
+        )
         reviews.register(workflow, sample, ARM, tasks)
+
+
+def _references(record, bundle):
+    """The files of a bundle that a record names. Those that the bundle lacks are left out, but every bundle needs the genome."""
+    return record(**{field.name: bundle.path(field.name) for field in fields(record)
+                     if field.name in bundle.files or field.name in ("fasta", "fai")})
