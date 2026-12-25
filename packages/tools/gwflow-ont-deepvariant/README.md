@@ -89,7 +89,7 @@ directory shared by the submission host and workers. A staged SIF passed
 as `image=` takes precedence. Development builds require that path.
 
 `./dev image gwflow-ont-deepvariant` builds the image. It has 2.0 GB. The [definition](images/runtime/Apptainer.def) only names the
-official CPU image `google/deepvariant:1.10.0` by its digest, and tests what the commands need.
+official CPU image `google/deepvariant:1.10.0` by its digest, and tests what the commands need, except for samtools.
 
 The [example](example/workflow.py) has invented reads of a sample with one chrX and one chrY. [make_files.py](example/make_files.py) wrote them. Set
 `WORKFLOW_SIF` to the absolute path of your image when using a development build.
