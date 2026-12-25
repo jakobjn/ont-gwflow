@@ -65,6 +65,8 @@ The share on chr1 to chr22 is the yardstick. So the ancestry of the person and t
 
 We measured these values in public nanopore callsets of the 1000 Genomes Project, from two women and two men of each of its five groups of populations (doi:10.1101/gr.279273.124). The definition
 was the same, except that we also left out the region at 89 to 93 Mb, which resembles chrY. The caller was Clair3, and the genotypes of the men on chrX were diploid. **They were not measured with longcallD.**
+The files are those of flow cell R10 in `s3://1000g-ont/PROCESSED_DATA/ALIGNED_TO_HG38/CLAIR3/UNPHASED_VCF`, of the women GM19038, GM19238, GM20847, HG00097, HG00102, HG00513, HG00581, HG01052, HG01061, HG02601, and the men GM19429, HG00109, HG00112, HG00463, HG00533, HG00553, HG00731, HG02334, HG02780, HG03009. The limits in
+[gwflow-ont-science-profile](../../types/gwflow-ont-science-profile) use the same files.
 
 | It can show | It cannot show |
 | --- | --- |
