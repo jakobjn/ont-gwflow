@@ -15,6 +15,8 @@ import pytest
 import synthetic_reads as synthetic
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
+from gwflow_ont_production.register import STAGES
+from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_production.science import provisional_parameters, science_parameters
 from gwflow_ont_read_intake import samtools_command
 
@@ -27,7 +29,7 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last two.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # The stages after the gate, with one Task for each sample
+CALLERS = "deepvariant", "longcalld", "sv", "cnv", "review"  # The stages after the gate, with one Task for each sample
 SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the stage `sv`
 # The files that the callers of structural variants cannot do without, and that the bundle in fixtures/reference lacks
 SV_FILES = "tandem_repeats_bed", "minigraph_gfa"
@@ -79,8 +81,9 @@ def write_site(run, bundle):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
+    single = "intake", "deepvariant", "longcalld", "review", "report"
     by_stage, aligning, combining, counting = (
-        "".join(f'{name} = "{image}"\n' for name in names) for names in (("intake", *CALLERS[:2]), CHILDREN, SV_CHILDREN, CNV_CHILDREN))
+        "".join(f'{name} = "{image}"\n' for name in names) for names in (single, CHILDREN, SV_CHILDREN, CNV_CHILDREN))
     run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{aligning}[images.sv]\n{combining}[images.cnv]\n{counting}")
 
 
@@ -401,6 +404,14 @@ def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
     assert later >= set(called("S1"))
     for name in later:
         assert gated in upstream(dependencies, name), f"{name} can run although the sample was stopped"
+    whole = {name for name in later if "/" not in name}  # The review needs a Composite Task, and not each of its children
+    assert dependencies["review__S1.A3"] == whole - {"review__S1.A3"} | {gated}, "The reviewers must know of every result"
+
+
+def test_the_report_names_the_results_of_every_caller():
+    """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found."""
+    assert not CALLSETS.keys() & NOT_SHOWN.keys()
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} == set(STAGES) - {"intake", "align", "review", "report"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):

@@ -1,0 +1,144 @@
+"""Exercise the same workflow a user runs, against a fresh Conda installation."""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+from importlib.metadata import version
+from importlib.resources import files
+from pathlib import Path
+
+from gwf.backends.local import get_socket_path
+
+ROOT = Path(__file__).resolve().parents[2]
+GWFLOW = Path(sys.prefix, "bin", "gwflow")
+REVIEW, REPORT = "review__S1", "report__S1"
+MARK = "Not validated for clinical use"
+
+
+def gwflow(*args):
+    return subprocess.run([GWFLOW, "-b", "local", *args], text=True, check=True,
+                          stdout=subprocess.PIPE if "--json" in args else None)
+
+
+def status():
+    return {row["name"]: row for row in json.loads(gwflow("status", "--json").stdout)["tasks"]}
+
+
+def actions():
+    return {name: row["next_action"] for name, row in status().items()}
+
+
+def sign(work):
+    """What two people add to the unsigned review."""
+    record = json.loads((work / "results/S1/review/unsigned.json").read_text())
+    record["sample_id"] = "LAB-1"
+    record["candidates"] = [{"callset": "small/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
+                             "decision": "report", "comment": "Fits the referral."}]
+    record["signatures"] = [{"name": name, "staff_id": staff_id, "signed_on": "2026-12-20", "comment": ""}
+                            for name, staff_id in (("Ada Example", "AE1"), ("Bo Sample", "BS2"))]
+    (work / "signed.json").write_text(json.dumps(record))
+
+
+def exercise(work):
+    def run():
+        gwflow("run")
+        gwflow("wait", "--interval", "1", "--timeout", "600")
+        assert set(actions().values()) == {"reuse"}, status()
+        return {name: row["attempt_id"] for name, row in status().items()}
+
+    report = work / "results/S1/report/report.html"
+    assert actions() == {REVIEW: "run"}, status()
+    reviewed = run()
+    sign(work)
+    assert actions() == {REVIEW: "reuse", REPORT: "run"}, status()
+    first = run()
+    assert first[REVIEW] == reviewed[REVIEW]
+    text = report.read_text()
+    assert MARK in text and "chr20:100123 A &gt; G" in text and "Ada Example" in text, text
+    assert json.loads(report.with_name("versions.json").read_text())["python"].startswith("3.12.")
+    gwflow("clean", "--delete")
+    assert run() == first and report.read_text() == text
+    profile = work / "profile.toml"
+    profile.write_text(profile.read_text().replace("# [acceptance]", "[acceptance]").replace("# record", "record").replace("# accepted", "accepted"))
+    assert actions() == {REVIEW: "reuse", REPORT: "run"}, status()
+    second = run()
+    assert first[REPORT] != second[REPORT] and MARK not in report.read_text()
+    return {"initial_attempts": first, "changed_attempts": second}
+
+
+def setup(work, image):
+    for name in ("workflow.py", "profile.toml", "verdict.json", "calls.vcf.gz"):
+        shutil.copy(ROOT / "example" / name, work)
+    package = files("gwflow_ont_clinical_report")
+    assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())
+    manifest = json.loads(package.joinpath("image-manifest.json").read_text())
+    with image.open("rb") as stream:
+        sha = hashlib.file_digest(stream, "sha256").hexdigest()
+    if manifest:
+        assert manifest["runtime"]["sif_sha256"] == sha
+    return {
+        "gwflow": version("gwflow"),
+        "package": version("gwflow-ont-clinical-report"),
+        "sif_sha256": sha,
+        "image_registry_ref": manifest.get("runtime", {}).get("registry_ref"),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--image", required=True, type=Path, help="Path to the cluster's Apptainer runtime SIF")
+    parser.add_argument("--workdir", required=True, type=Path, help="Empty or new scratch directory")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("The fixture requires Python assertions enabled")
+    if platform.system() != "Linux" or platform.machine() != "x86_64" or sys.version_info[:2] != (3, 12):
+        parser.error("Use native x86-64 Linux with Python 3.12")
+    image = args.image.resolve(strict=True)
+    if not image.is_file():
+        parser.error("--image must name a local SIF file")
+    if not os.access(GWFLOW, os.X_OK) or not shutil.which("apptainer"):
+        parser.error("Install gwflow in the active Python environment and put apptainer on PATH")
+    work = args.workdir.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    if any(work.iterdir()):
+        parser.error("--workdir must be empty")
+    os.chdir(work)
+    evidence = setup(work, image)
+    if evidence["image_registry_ref"]:
+        os.environ.pop("WORKFLOW_SIF", None)
+        cache = work / "image-cache"
+        os.environ["GWFLOW_IMAGE_CACHE"] = str(cache)
+    else:
+        os.environ["WORKFLOW_SIF"] = str(image)
+    gwflow("config", "set", "backend", "local")
+    with (work / "workers.log").open("w") as log:
+        worker = subprocess.Popen([GWFLOW, "-b", "local", "workers", "-n", "2", "--max-memory", "4g"],
+                                  stdout=log, stderr=subprocess.STDOUT)
+        try:
+            socket = get_socket_path(str(work))
+            deadline = time.monotonic() + 30
+            while not socket.is_socket():
+                if worker.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError(f"Local worker startup failed. See {work / 'workers.log'}")
+                time.sleep(0.1)
+            evidence.update(exercise(work))
+            if evidence["image_registry_ref"]:
+                cached, = cache.glob("*.sif")
+                with cached.open("rb") as stream:
+                    evidence["cached_sif_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+                assert evidence["cached_sif_sha256"] == evidence["sif_sha256"], cached
+        finally:
+            worker.terminate()
+            worker.wait(timeout=30)
+    (work / "fixture-evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
+    print(f"Fixture passed. Results and logs are in {work}")
+
+
+if __name__ == "__main__":
+    main()

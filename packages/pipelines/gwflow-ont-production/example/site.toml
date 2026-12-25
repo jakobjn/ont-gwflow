@@ -11,6 +11,10 @@ walltime = "06:00:00"
 [reference]
 bundle = "/shared/reference/results/bundles/GRCh38_GIABv3/bundle.json"
 
+# The manifest of this pipeline release, with its acceptance record. Without one, every report says that it is not validated for clinical use.
+# [release]
+# manifest = "/shared/releases/gwflow-ont-production-1.0.0.json"
+
 [resources.intake]
 cores = 4
 memory = "2g"
@@ -106,11 +110,22 @@ walltime = "06:00:00"
 memory = "1g"
 walltime = "00:10:00"
 
+# This reads every result of a sample once for its checksum, also the alignment.
+[resources.review]
+memory = "1g"
+walltime = "04:00:00"
+
+[resources.report]
+memory = "1g"
+walltime = "01:00:00"
+
 # Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, and `cnv`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
 # longcalld = "/shared/images/gwflow-ont-longcalld.sif"
+# review = "/shared/images/gwflow-ont-clinical-report.sif"
+# report = "/shared/images/gwflow-ont-clinical-report.sif"
 # [images.align]
 # align = "/shared/images/gwflow-ont-minimap2.sif"
 # read_qc = "/shared/images/gwflow-ont-read-qc.sif"
