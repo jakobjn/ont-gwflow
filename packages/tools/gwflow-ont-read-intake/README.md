@@ -6,6 +6,7 @@ Reads delivered uBAM and uCRAM files, for the `validate` command and for the int
 | --- | --- |
 | `read_intake(run=, parameters=, resources=, image=)` | The Task. It turns the delivered files of one run into one filtered uBAM. |
 | `FilterParameters(min_read_quality=)` | The quality cut-off. It has no default, because it belongs to the science profile of a pipeline. |
+| `PreparedRun(run_id=, basecall_model=, modified_base_model=, reads=)` | A run whose reads another Task made. `read_intake` takes it in place of a delivered `Run`. |
 | `inspect(path, ...)` | Checks one file in a single pass: format, end-of-file marker, SHA-256 checksum, alignment, read groups, methylation tags, and Q-scores |
 | `name_writer`, `repeated_names` | Find read IDs that occur twice, in one file or in several |
 | `samtools_command(image)` | Runs samtools from the image outside a Task |
@@ -25,6 +26,9 @@ file again, and fails unless the reads match that identity.
 
 The header of `reads.bam` joins the headers of the files. If several files describe the same read group or program ID, the first
 description is kept, as in `samtools merge -c -p`. That can happen when some reads were basecalled after the run.
+
+The benchmark makes its reads in a Task, and passes them as a `PreparedRun`. The Task then does the same, except that it has no identity to compare them with, because
+gwflow already follows the file. Production never does this.
 
 A run without any read above the cut-off still succeeds, with an empty uBAM and metrics of 0. The quality gate of the pipeline judges it.
 
@@ -64,6 +68,14 @@ plan the results storage for it.
 **References.** Unaligned reads are stored in CRAM without a reference, so none is needed. A file whose header lists
 reference sequences is refused as aligned before any read is decoded, even if its reads are marked as unaligned. `REF_PATH` points nowhere,
 so samtools never asks a server for a reference.
+
+**Reads from an alignment.** Tools such as `samtools reset` remove the reference sequences, and give reads that look like those of a sequencer. `inspect` therefore also refuses
+
+- a file whose header names `samtools reset`, `RevertSam`, or an aligner in a `@PG` line,
+- a file with a tag that only aligners write, such as `NM`, `MD`, or `tp`, on any read, and
+- the [public runs](../../types/gwflow-ont-samples/README.md#public-reads) of the GIAB genomes, by the run ID in the read group.
+
+A file without any of these traces is accepted. It would need another run ID, no history, and no such tags.
 
 ## Record digest
 

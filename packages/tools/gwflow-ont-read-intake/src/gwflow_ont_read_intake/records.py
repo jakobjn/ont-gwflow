@@ -321,9 +321,9 @@ def main(descriptor, min_read_quality, threads):
                     if quality >= min_read_quality:
                         after.add(record.length, quality)
                         write(record)
-    if found.identity() != run["identity"]["records"]:
-        sys.exit(f"The delivered reads are not the ones that were validated.\n"
-                 f"Expected {run['identity']['records']}\nFound    {found.identity()}")
+    expected = run["identity"].get("records")  # Reads that another Task made have none.
+    if expected and found.identity() != expected:
+        sys.exit(f"The delivered reads are not the ones that were validated.\nExpected {expected}\nFound    {found.identity()}")
     write_json("records.json", found.identity())
     write_json("metrics.json", {"schema_version": 1, "run_id": run["identity"]["run_id"], "min_read_quality": min_read_quality,
                                 "before_filter": before.summary(), "after_filter": after.summary()})

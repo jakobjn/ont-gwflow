@@ -11,6 +11,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `QC_METRICS_SCHEMA`, `VERDICT_SCHEMA`, `KARYOTYPE_SCHEMA` | The JSON Schemas of the [QC metrics](#qc-metrics), the [verdict](#verdict), and the [karyotype](#karyotype), each version 1 |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
+| `PUBLIC_RUNS` | The [public reads](#public-reads) of the GIAB genomes by run ID, each a `PublicRun` |
 | `AlignedSample`, `Callset` | An alignment or a compressed VCF with its index. Each file is a path or a Retained output. |
 
 ## Run manifest
@@ -132,6 +133,14 @@ their jobs to choose the ploidy.
 - **Call chrX and chrY as haploid only if `sex_chromosomes` is exactly `XY`.** For every other value, including `not_confident`, call them as diploid.
   Then no heterozygous variant is lost.
 - `copies` is the number of copies before rounding, relative to `autosome_depth`, which stands for two copies.
+
+## Public reads
+
+[public-reads.json](src/gwflow_ont_samples/public-reads.json) describes the 14 alignments of HG001 to HG007 that Oxford Nanopore published in January 2025, with two flow cells for each genome:
+the URL, the publisher's MD5 checksum, the run ID, the version, and the license. Production refuses these runs, and the benchmark checks its files against them. They are not in a definition of
+[gwflow-ont-reference](../../pipelines/gwflow-ont-reference), because each reference release would then fetch 2 TB of reads.
+
+The license is CC BY-NC 4.0, which excludes commercial use. Somebody must decide whether the validation of a clinical pipeline is allowed under it.
 
 ## Schema checks
 

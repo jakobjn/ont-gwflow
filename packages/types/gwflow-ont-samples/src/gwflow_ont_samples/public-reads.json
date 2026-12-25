@@ -1,0 +1,106 @@
+{
+  "version": "Oxford Nanopore Open Data, giab_2025.01, basecalled with sup@v5.0.0 by Dorado 0.8.2",
+  "license": "CC BY-NC 4.0",
+  "clinical_use": "unclear",
+  "note": "The registry of open data on AWS states the license, which excludes commercial use: https://github.com/awslabs/open-data-registry/blob/main/datasets/ont-open-data.yaml. The checksums are from the md5sums.txt beside each file.",
+  "runs": [
+    {
+      "genome": "HG001",
+      "flow_cell": "PAW79146",
+      "run_id": "4af91fd650576e28ea38ce126f4698868bb465d5",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG001/PAW79146/calls.sorted.bam",
+      "checksum": "md5:5e0b40817974524bb351a064cc61b9a8"
+    },
+    {
+      "genome": "HG001",
+      "flow_cell": "PAW81754",
+      "run_id": "062ac2e7c55466a517ac9e1743c13b2955e2e618",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG001/PAW81754/calls.sorted.bam",
+      "checksum": "md5:90497bdff927d0070503183ea6793b07"
+    },
+    {
+      "genome": "HG002",
+      "flow_cell": "PAW70337",
+      "run_id": "de8117b1abf27d6d4ac91526772636b9a5ca7fde",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG002/PAW70337/calls.sorted.bam",
+      "checksum": "md5:065602389e6ff232fc7ec24a7e6e4e90"
+    },
+    {
+      "genome": "HG002",
+      "flow_cell": "PAW71238",
+      "run_id": "11d77535b149da7c6f7153939924a9fe29559cc7",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG002/PAW71238/calls.sorted.bam",
+      "checksum": "md5:57c392d93783613330ec0a99a4cf5daa"
+    },
+    {
+      "genome": "HG003",
+      "flow_cell": "PAY87794",
+      "run_id": "5da671d21089870116e0b96e0f0fba1055f2416f",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG003/PAY87794/calls.sorted.bam",
+      "checksum": "md5:9b2b9905758500d7ee827c0e97fcee12"
+    },
+    {
+      "genome": "HG003",
+      "flow_cell": "PAY87954",
+      "run_id": "70eb6e24d3fa466002d6394f3ad558a46ab22393",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG003/PAY87954/calls.sorted.bam",
+      "checksum": "md5:0ea4c2c458ec940205243364b9655627"
+    },
+    {
+      "genome": "HG004",
+      "flow_cell": "PAY87778",
+      "run_id": "4cc7b9e6115bf1b7526fcaa36f2f4c9edbed36af",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG004/PAY87778/calls.sorted.bam",
+      "checksum": "md5:51b1e6c509c0aa15eb62a32e40202403"
+    },
+    {
+      "genome": "HG004",
+      "flow_cell": "PAY88428",
+      "run_id": "f3e1fd6232cc407c2d101a1c8c02f8dc6f4ccda5",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG004/PAY88428/calls.sorted.bam",
+      "checksum": "md5:d0130e85a582b235a6233f5778e36047"
+    },
+    {
+      "genome": "HG005",
+      "flow_cell": "PAW87816",
+      "run_id": "cb358aebdab3a85a68a2180f8cfcf5dae3cd451c",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG005/PAW87816/calls.sorted.bam",
+      "checksum": "md5:18e66579cac44af8940366d50af60f98"
+    },
+    {
+      "genome": "HG005",
+      "flow_cell": "PAW88001",
+      "run_id": "a8d5af552ff51e897800ec22cbadf6e3d71b0af8",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG005/PAW88001/calls.sorted.bam",
+      "checksum": "md5:7986e53306f389b01367e85de682def4"
+    },
+    {
+      "genome": "HG006",
+      "flow_cell": "PAY77227",
+      "run_id": "61e9a8b04aec8d872546e359d0652e83190c08d7",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG006/PAY77227/calls.sorted.bam",
+      "checksum": "md5:89e642bd6459e33b75f6361fb65ff895"
+    },
+    {
+      "genome": "HG006",
+      "flow_cell": "PBA16846",
+      "run_id": "f1d42bf1f2c49f3e88113b5d70b8490b578e2b42",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG006/PBA16846/calls.sorted.bam",
+      "checksum": "md5:6dd7bd2e3b61c725ef283f684dfde860"
+    },
+    {
+      "genome": "HG007",
+      "flow_cell": "PAY12990",
+      "run_id": "28b61cc727e43b9ebdd2c7a28779e982fbc720b7",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG007/PAY12990/calls.sorted.bam",
+      "checksum": "md5:0d3d2b48679818dd5c386c0f78f882a1"
+    },
+    {
+      "genome": "HG007",
+      "flow_cell": "PBA20413",
+      "run_id": "15a513017b8fbd758d4a4cb102fd34fc5167cef6",
+      "url": "https://ont-open-data.s3.amazonaws.com/giab_2025.01/basecalling/sup/HG007/PBA20413/calls.sorted.bam",
+      "checksum": "md5:4083e97162094d54afd6a79f1be4bb9b"
+    }
+  ]
+}

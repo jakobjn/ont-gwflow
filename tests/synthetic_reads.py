@@ -84,6 +84,8 @@ def _record(read, aligned):
         record += (name + kind).encode()
         if kind == "Z":
             record += value.encode() + b"\0"
+        elif kind == "A":
+            record += value
         elif kind == "B":
             record += b"C" + struct.pack("<I", len(value)) + bytes(value)
         else:
