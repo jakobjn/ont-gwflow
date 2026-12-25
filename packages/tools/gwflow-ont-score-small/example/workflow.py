@@ -3,9 +3,8 @@ import tomllib
 from pathlib import Path
 
 from gwflow import Workflow
-from gwflow_ont_score_small import (
-    Callset, GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores,
-)
+from gwflow_ont_samples import Callset
+from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
 from gwflow_ont_scores import TruthSet
 
 profile = tomllib.loads(Path(__file__).with_name("profile.toml").read_text())
@@ -19,15 +18,15 @@ truth = TruthSet("HG001", "an invented truth", vcf="truth.vcf.gz", tbi="truth.vc
 gwf = Workflow()
 
 
-def prepared(key, role, callset):
-    task = gwf.task(prepared_callset(callset=callset, role=role, **shared), alias=role, key=key, result_dir=f"{key}/{role}")
+def prepared(callset, role):
+    task = gwf.task(prepared_callset(callset=callset, role=role, **shared), alias=role, key=callset.key, result_dir=f"{callset.key}/{role}")
     return PreparedCallset(*(task.outputs[name] for name in ("vcf", "tbi", "counts")))
 
 
 scored = Scored(
     "HG001.example", truth=truth,
-    prepared_truth=prepared("HG001", "truth", Callset(truth.vcf, truth.tbi)),
-    calls=prepared("HG001.example", "calls", Callset("calls.vcf.gz", "calls.vcf.gz.tbi")),
+    prepared_truth=prepared(Callset("HG001", truth.vcf, truth.tbi), "truth"),
+    calls=prepared(Callset("HG001.example", "calls.vcf.gz", "calls.vcf.gz.tbi"), "calls"),
     strata={name: f"{name}.bed" for name in ("edge", "nothing", "outside")},
 )
 for name, scores in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):

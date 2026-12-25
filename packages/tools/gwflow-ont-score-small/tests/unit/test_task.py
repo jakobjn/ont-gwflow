@@ -1,8 +1,7 @@
 import unittest
 
-from gwflow_ont_score_small import (
-    Callset, GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores,
-)
+from gwflow_ont_samples import Callset
+from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
 from gwflow_ont_scores import TruthSet
 
 REFERENCE = GenomeReference("/bundle/genome.fa", "/bundle/genome.fa.fai")
@@ -16,7 +15,7 @@ def scored(genome="HG002", callset="HG002.A3.deepvariant", strata=("MHC", "segdu
 
 
 def prepare(role="calls", limit=50, image=IMAGE):
-    return prepared_callset(callset=Callset("/calls/a.vcf.gz", "/calls/a.vcf.gz.tbi"), role=role, reference=REFERENCE, parameters=SizeLimit(limit), image=image)
+    return prepared_callset(callset=Callset("HG002.A3.deepvariant", "/calls/a.vcf.gz", "/calls/a.vcf.gz.tbi"), role=role, reference=REFERENCE, parameters=SizeLimit(limit), image=image)
 
 
 def score(template, item=None, limit=50, **options):

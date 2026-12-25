@@ -17,14 +17,6 @@ class Files:
 
 
 @dataclass(frozen=True)
-class Callset(Files):
-    """A VCF file with one sample, compressed with bgzip, and its tabix index."""
-
-    vcf: object
-    tbi: object
-
-
-@dataclass(frozen=True)
 class PreparedCallset(Files):
     """What `prepared_callset` retains."""
 

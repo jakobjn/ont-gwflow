@@ -4,9 +4,10 @@ from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
+from gwflow_ont_samples import Callset
 from gwflow_ont_scores import GENOMES, genome_limitations
 
-from .inputs import Callset, GenomeReference, PreparedCallset, Scored
+from .inputs import GenomeReference, PreparedCallset, Scored
 from .parameters import SizeLimit
 from .resources import Resources
 
