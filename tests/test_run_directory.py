@@ -93,22 +93,27 @@ def test_workers_and_their_jobs_never_outlive_the_test(tmp_path, ending):
             while run.status("measure__A")["measure__A"]["state"] != "running":
                 time.sleep(0.2)
             print(run.workers.pid, run.path, flush=True)
+            sys.stdin.read()  # Until the test has seen the processes
             if {ending!r} == "raise":
                 raise RuntimeError("a failing test")
-            if {ending!r} == "killed":
-                time.sleep(600)
     """))
-    with subprocess.Popen([sys.executable, script], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as session:
+    with subprocess.Popen([sys.executable, script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as session:
         workers, path = session.stdout.readline().split()
-        jobs = [int(entry.name) for entry in Path("/proc").iterdir() if entry.name.isdigit() and in_directory(entry, path)]
-        assert int(workers) in jobs and len(jobs) > 1, "The workers and at least one job should be running"
+        until(lambda: len(processes_in(path)) > 1)  # The state is "running" just before the process of the job starts.
+        jobs = processes_in(path)
+        assert int(workers) in jobs
         if ending == "killed":
             session.send_signal(signal.SIGKILL)
+        session.stdin.close()
         session.wait(60)
     until(lambda: not any(map(alive, jobs)))
     if ending == "killed":
         shutil.rmtree(path)
     assert not Path(path).exists()
+
+
+def processes_in(path):
+    return [int(entry.name) for entry in Path("/proc").iterdir() if entry.name.isdigit() and in_directory(entry, path)]
 
 
 def in_directory(entry, path):
