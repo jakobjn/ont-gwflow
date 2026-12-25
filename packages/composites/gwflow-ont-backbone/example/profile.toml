@@ -12,6 +12,19 @@ deepvariant_error_mode = "pileup"
 min_depth_overlap = 0.5
 # Much shorter than for a real genome
 min_depth_visible_length = 1000
+graph_error_mode = "graph_genotyping"
+
+[parameters.windows]
+max_regions = 100
+max_allele_length = 10000
+min_homopolymer_length = 7
+
+[parameters.graph]
+min_genotype_quality = 20
+min_reads = 10
+max_window_reads = 200
+min_sequence_similarity = 0.95
+min_homopolymer_length = 7
 
 [resources.merge]
 cores = 1
@@ -19,5 +32,27 @@ memory = "1g"
 walltime = "00:10:00"
 
 [resources.tiers]
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.windows]
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.graph]
+map_cores = 1
+map_memory = "1g"
+map_walltime = "00:10:00"
+split_memory = "1g"
+split_walltime = "00:10:00"
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.resolve]
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.verdict]
 memory = "1g"
 walltime = "00:10:00"

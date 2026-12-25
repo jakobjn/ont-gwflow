@@ -1,7 +1,10 @@
 from gwflow_ont_aardvark import Resources as MergeResources
+from gwflow_ont_graph_genotype import GenotypeResources, WindowResources
+from gwflow_ont_quality_gate import Resources as VerdictResources
 from gwflow_ont_support_tiers import Resources as TierResources
 
-RESOURCES = {"merge": MergeResources, "tiers": TierResources}
+RESOURCES = {"merge": MergeResources, "tiers": TierResources, "windows": WindowResources, "graph": GenotypeResources, "resolve": TierResources,
+             "verdict": VerdictResources}
 CHILDREN = ", ".join(RESOURCES)
 
 
