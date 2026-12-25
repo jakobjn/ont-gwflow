@@ -11,7 +11,8 @@ from in_image import alignment
 
 PACKAGE = Path(__file__).resolve().parents[2]
 EXAMPLE, ENTRY = PACKAGE / "example", Path(__file__).with_name("samples.py")
-KARYOTYPE = json.loads((EXAMPLE / "karyotype.json").read_text())
+# An autosome says nothing about the ploidy of chrX and chrY.
+UNCLEAR_AUTOSOME = json.loads((EXAMPLE / "karyotype.json").read_text()) | {"karyotype": "not_confident", "reason": "A part of chr9 differs from the rest."}
 CONTIGS = {"chr1": 4000, "chr2": 2000, "chrX": 4000, "chrY": 3000}
 # The genotype and filter of the sites in the example. Of the 30 reads, 6 differ at chrX:1700, 24 at chrX:2500, and 15 at chrX:3500.
 # DeepVariant itself gave the same.
@@ -27,7 +28,7 @@ def register(run_directory, stand_in):
         image, needed = stand_in("gwflow-ont-deepvariant")
         names = ("genome.fa", "genome.fa.fai", "par.bed", "alignment.bam", "alignment.bam.bai")
         files = {name: EXAMPLE / name for name in names} | (files or {}) | {
-            f"karyotypes/{key}.json": KARYOTYPE | {"sex_chromosomes": sex} for key, (sex, *_) in samples.items()}
+            f"karyotypes/{key}.json": UNCLEAR_AUTOSOME | {"sex_chromosomes": sex} for key, (sex, *_) in samples.items()}
         files["samples.json"] = {key: {"bam": "alignment.bam", "shards": 3} | dict(*options) for key, (_, *options) in samples.items()}
         return run_directory(ENTRY, files=files, env={"WORKFLOW_SIF": image} | needed | env, cores=4)
     return register
@@ -69,6 +70,12 @@ def test_only_a_confident_xy_is_called_as_haploid(register):
             assert genotypes(run.results / key / name) == (HAPLOID if key == "S1" else DIPLOID), (key, name)
             assert records(run.results / key / name)[0] == key
         assert covered(run.results / key / "calls.g.vcf.gz") == CONTIGS
+
+    # Other users can read the job logs. DeepVariant shows its options, so they would tell who has one chrX and one chrY.
+    logs = [path for path in (run.path / ".gwf/logs").rglob("*") if path.is_file()]
+    assert any(path.stat().st_mode & 0o004 for path in logs) and not [path for path in logs if b"haploid" in path.read_bytes()]
+    messages = [path for path in run.path.rglob("deepvariant.log") if b"--haploid_contigs" in path.read_bytes()]
+    assert messages and not any(path.stat().st_mode & 0o007 for path in messages)
 
 
 def test_contigs_without_reads(register, runtime_image, tmp_path):
@@ -113,7 +120,7 @@ def test_an_incomplete_shard_stops_the_gather(register, fault, reason):
 
 def test_a_wrong_input_stops_the_calling(register):
     run = register({"S1": ["XX"], "S2": ["XY"]}, {"par.bed": "X\t0\t1000\nY\t0\t1000\n"})
-    run.write("karyotypes/S2.json", KARYOTYPE | {"schema_version": 2})
+    run.write("karyotypes/S2.json", UNCLEAR_AUTOSOME | {"schema_version": 2})
     run.run()
     with pytest.raises(AssertionError, match="par.bed has no region on chrX"):
         run.wait("deepvariant__S1")
