@@ -5,6 +5,10 @@ from dataclasses import fields
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters, deepvariant
 from gwflow_ont_deepvariant import Resources as DeepVariantResources
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
+from gwflow_ont_longcalld import CallParameters as LongcalldParameters
+from gwflow_ont_longcalld import Reference as LongcalldReference
+from gwflow_ont_longcalld import Resources as LongcalldResources
+from gwflow_ont_longcalld import longcalld_call
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
 from gwflow_ont_quality_gate import StatedValues
 from gwflow_ont_read_intake import FilterParameters, read_intake
@@ -16,7 +20,7 @@ from .manifest import accepted_models, caller_model
 from .science import provisional_parameters, science_parameters
 from .validate import describe
 
-STAGES = "intake", "align", "deepvariant"
+STAGES = "intake", "align", "deepvariant", "longcalld"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -45,11 +49,16 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
     # The checks whose files a bundle lacks are not assessed, and the verdict says so.
     references = GateReferences(**{field.name: bundle.path(field.name) for field in fields(GateReferences)
                                    if field.name in bundle.files or field.name in ("fasta", "fai")})
+
     par_regions = bundle.path("par_regions") if "par_regions" in bundle.files else None  # Refused if the reference has chrX or chrY
     calling_reference = CallingReference.from_index(bundle.path("fasta"), bundle.path("fai"), par_regions)
     deepvariant_parameters = {sample.key: DeepVariantParameters(caller_model(bundle, "deepvariant", sample), **science_parameters("deepvariant"))
                               for sample in manifest.open_samples}
     deepvariant_resources = DeepVariantResources(**resources["deepvariant"])
+
+    longcalld_reference = LongcalldReference(bundle.path("fasta"), bundle.path("fai"))
+    longcalld_parameters = LongcalldParameters(**science_parameters("longcalld"))
+    longcalld_resources = LongcalldResources(**resources["longcalld"])
 
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
@@ -75,4 +84,9 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
             deepvariant(alignment=aligned, reference=calling_reference, karyotype=gated.outputs["karyotype"],
                         parameters=deepvariant_parameters[sample.key], resources=deepvariant_resources, image=images.get("deepvariant")),
             alias="deepvariant", key=aligned.key, result_dir=f"{sample.key}/{ARM}/deepvariant",
+        )
+        workflow.task(
+            longcalld_call(alignment=aligned, reference=longcalld_reference, parameters=longcalld_parameters,
+                           resources=longcalld_resources, image=images.get("longcalld")),
+            alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
         )

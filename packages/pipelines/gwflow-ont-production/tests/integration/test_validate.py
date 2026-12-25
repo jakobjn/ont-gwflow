@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import synthetic_reads as synthetic
 from gwflow_ont_gated_alignment import GateParameters
+from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_production.science import provisional_parameters, science_parameters
 from gwflow_ont_read_intake import samtools_command
 
@@ -26,7 +27,7 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last three.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "identity", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "deepvariant",  # The stages after the gate, with one Task for each sample
+CALLERS = "deepvariant", "longcalld"  # The stages after the gate, with one Task for each sample
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -406,12 +407,12 @@ def upstream(dependencies, name):
     return dependencies[name].union(*(upstream(dependencies, needed) for needed in dependencies[name]))
 
 
-def test_the_limits_of_the_gate_are_provisional_and_have_a_source():
+@pytest.mark.parametrize("stage, record", [("alignment_gate", GateParameters), ("longcalld", LongcalldParameters)])
+def test_the_values_of_a_stage_are_provisional_and_have_a_source(stage, record):
     profile = files("gwflow_ont_production").joinpath("science-profile.toml").read_text()
-    limits = science_parameters("alignment_gate")
-    assert set(provisional_parameters("alignment_gate")) == limits.keys() == {
-        field.name for field in dataclasses.fields(GateParameters)} - {"provisional"}
-    table = profile.split("[alignment_gate.provisional]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
+    assert set(provisional_parameters(stage)) == science_parameters(stage).keys() == {
+        field.name for field in dataclasses.fields(record)} - {"provisional"}
+    table = profile.split(f"[{stage}.provisional]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
     assert re.fullmatch(r"((#.*\n)+(\w+ = \S+\n)+)+", table), "A value has no comment above it"
 
 
