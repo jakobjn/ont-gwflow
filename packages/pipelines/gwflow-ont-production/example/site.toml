@@ -49,9 +49,16 @@ walltime = "00:10:00"
 memory = "1g"
 walltime = "00:10:00"
 
+# longcallD needs about 2 GB for each thread at 40x, and more for mosaic calls.
+[resources.longcalld]
+cores = 16
+memory = "64g"
+walltime = "12:00:00"
+
 # Development builds have no published images. Name local ones by stage, and by Task within the stage `align`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
+# longcalld = "/shared/images/gwflow-ont-longcalld.sif"
 # [images.align]
 # align = "/shared/images/gwflow-ont-minimap2.sif"
 # read_qc = "/shared/images/gwflow-ont-read-qc.sif"

@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 4
+version = 5
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -31,3 +31,23 @@ min_karyotype_depth = 2
 # A chromosome counts if it is this near to a whole number of copies. DRAGEN accepts 0.5 copies for the sex chromosomes, which leaves
 # no zone without an answer. This is half of that, and an assumption.
 max_copy_deviation = 0.25
+
+# longcallD calls small variants, structural variants, and mosaic variants in one run.
+[longcalld.provisional]
+# These are the defaults of longcallD 0.0.12 for nanopore reads, by its option --help. Its README gives no reason for them:
+# github.com/yangao07/longcallD.
+min_mapping_quality = 30
+min_base_quality = 10
+min_depth = 5
+min_alt_reads = 2
+min_alt_fraction = 0.2
+# From this length, longcallD handles a variant as a structural one. A mosaic insertion or deletion must be at least as long.
+caller_min_sv_length = 30
+# Mosaic variants: the reads that support one, those that support an inserted mobile element, and how many there can be in a window.
+min_mosaic_reads = 2
+min_mosaic_mei_reads = 1
+max_mosaic_in_window = 5
+mosaic_window = 1000
+# The limit between the small and the structural callset. The benchmark for structural variants of Genome in a Bottle starts at 50 bases:
+# doi:10.1038/s41587-020-0538-8.
+min_sv_length = 50
