@@ -40,16 +40,17 @@ They have a schema of their own, with a row for each stratum, type, and length. 
 
 ## The table of events
 
-`events.tsv.gz` has one line for each variant of the truth and of the calls that has a count.
+`events.tsv.gz` of [gwflow-ont-score-svs](../../tools/gwflow-ont-score-svs) has one line for each variant of the truth and of the calls that has a count. `errors.tsv.gz` of
+[gwflow-ont-score-small](../../tools/gwflow-ont-score-small) has only those that were missed or are false, and lacks `refined` and `called_as`.
 
 | Column | Meaning |
 | --- | --- |
 | `side`, `result` | `truth` with `found` or `missed`, or `calls` with `true`, `false`, or `outside_confident` |
 | `refined` | `yes` if it matches only when all bases of its region are compared |
-| `genotype` | For a found variant: `right`, `wrong`, `missing`, or `not_compared` |
+| `genotype` | For a found variant: `right`, `wrong`, `missing`, or `not_compared`. For a small variant, `wrong` says that the genotype is the only error. |
 | `chromosome`, `start`, `end` | The changed bases of the reference, as in BED. For an insertion, both positions are the same. |
 | `type`, `length` | |
-| `id` | For the truth, it is the same in the tables of all callsets that were scored with the same Task and truth |
+| `id` | For the truth, it is the same in the tables of all callsets that were scored with the same Task and truth. For a small variant, it holds the alleles. |
 | `called_as` | The ID of the record in the callset or the truth |
 | `strata` | The strata of the variant, with commas between them |
 

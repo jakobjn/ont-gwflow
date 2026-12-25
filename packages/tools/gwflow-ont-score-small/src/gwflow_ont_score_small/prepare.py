@@ -7,7 +7,9 @@ import json
 import re
 import sys
 
-SEQUENCE = re.compile("[ACGTNacgtn]+")
+SEQUENCE = re.compile("[ACGTNRYSWKMBDHV]+", re.IGNORECASE)
+# GRCh38 has a few bases that are open, such as a B, and a caller can write N there. The scorers lose variants with such a base, so it is N everywhere.
+OPEN = re.compile("[RYSWKMBDHV]", re.IGNORECASE)
 # The phase set of variants whose phase holds for the whole chromosome. A numbered one becomes twice its number, and a variant without a phase
 # gets an odd one of its own. vcfdist gives 0 to homozygous variants, which have none.
 WHOLE_CHROMOSOME = 2
@@ -28,10 +30,10 @@ class Prepared:
         if others:
             sys.exit("The file has more than one sample.")
         self.counts["records"] += 1
-        if passed not in self.filters:
+        if not self.filters.issuperset(passed.split(";")):
             return self.leave_out("not_pass")
         call = dict(zip(keys.split(":"), values.split(":")))
-        genotype, alleles = call.get("GT", "."), [ref, *alt.split(",")]
+        genotype, alleles = call.get("GT", "."), [without_open_bases(allele) for allele in (ref, *alt.split(","))]
         copies = [None if number == "." else int(number) for number in re.split("[/|]", genotype)]
         if len(copies) > 2:
             sys.exit(f"{chromosome}:{position} has a genotype with {len(copies)} copies.")
@@ -54,7 +56,7 @@ class Prepared:
             self.counts["half_missing"] += 1
             copies = [copy or 0 for copy in copies]
         copies, phase_set = self.phase(chromosome, int(position), len(ref), copies, "|" in genotype, call.get("PS", "."))
-        return "\t".join([chromosome, position, ".", ref, alt, quality, "PASS", ".", "GT:PS", f"{copies[0]}|{copies[1]}:{phase_set}"])
+        return "\t".join([chromosome, position, ".", alleles[0], ",".join(alleles[1:]), quality, "PASS", ".", "GT:PS", f"{copies[0]}|{copies[1]}:{phase_set}"])
 
     def leave_out(self, reason):
         self.counts[reason] += 1
@@ -77,8 +79,13 @@ class Prepared:
         return copies, phase_set
 
 
-def main(role, min_sv_length, index):
-    prepared = Prepared({"PASS", "."} if role == "truth" else {"PASS"}, min_sv_length)
+def without_open_bases(allele):
+    """An allele with N for each open base. A symbolic allele stays as it is."""
+    return OPEN.sub("N", allele) if SEQUENCE.fullmatch(allele) else allele
+
+
+def main(role, min_sv_length, index, *filters):
+    prepared = Prepared(set(filters), min_sv_length)
     print("##fileformat=VCFv4.2")
     with open(index) as contigs:
         for name, length, *_ in (line.split("\t") for line in contigs):
@@ -94,4 +101,4 @@ def main(role, min_sv_length, index):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), sys.argv[3])
+    main(sys.argv[1], int(sys.argv[2]), *sys.argv[3:])

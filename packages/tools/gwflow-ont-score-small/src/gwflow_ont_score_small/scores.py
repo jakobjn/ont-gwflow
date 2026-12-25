@@ -7,6 +7,8 @@ import collections
 import csv
 import gzip
 import json
+import os
+import re
 import sys
 
 TYPES = "SNP", "INDEL"
@@ -58,6 +60,57 @@ def phase_dependent(path):
     return counts
 
 
+ERROR_COLUMNS = "side", "result", "genotype", "chromosome", "start", "end", "type", "length", "id", "strata"
+
+
+def errors(path, strata):
+    """The missed variants and the false calls in the annotated VCF of hap.py. A wrong genotype is both."""
+    with gzip.open(path, "rt") as lines:
+        for line in lines:
+            if line.startswith("#"):
+                continue
+            chromosome, position, _, ref, alts, _, _, info, keys, truth, calls = line.rstrip("\n").split("\t")
+            info = dict(item.partition("=")[::2] for item in info.split(";"))
+            regions = info.get("Regions", "").split(",")
+            for side, result, decision, values in (("truth", "missed", "FN", truth), ("calls", "false", "FP", calls)):
+                sample = dict(zip(keys.split(":"), values.split(":")))
+                if sample["BD"] != decision:
+                    continue
+                numbers = {int(number) for number in re.split("[/|]", sample["GT"]) if number not in (".", "0")}
+                alleles = sorted(changed_bases(int(position) - 1, ref, alts.split(",")[number - 1]) for number in numbers)
+                yield {
+                    "side": side, "result": result, "genotype": "wrong" if sample["BK"] == "am" else ".", "chromosome": chromosome,
+                    "start": min(start for start, _, _ in alleles), "end": max(start + len(old) for start, old, _ in alleles),
+                    "type": sample["BVT"], "length": max(abs(len(new) - len(old)) for _, old, new in alleles),
+                    # A variant with two alternative alleles is one variant.
+                    "id": "+".join(f"{chromosome}:{start}:{old}>{new}" for start, old, new in alleles),
+                    "strata": [name for name in strata if name in regions],
+                }
+
+
+def changed_bases(start, ref, alt):
+    """An allele without the bases that it shares with the reference at its ends. The position counts from 0."""
+    after = len(os.path.commonprefix([ref[::-1], alt[::-1]]))
+    ref, alt = ref[:len(ref) - after], alt[:len(alt) - after]
+    before = len(os.path.commonprefix([ref, alt]))
+    return start + before, ref[before:], alt[before:]
+
+
+def write_errors(found, rows):
+    """Write one line for each error, and make sure that they are those that the scores count."""
+    counts = collections.Counter()
+    with gzip.open("errors.tsv.gz", "wt") as stream:
+        table = csv.DictWriter(stream, ERROR_COLUMNS, delimiter="\t", lineterminator="\n")
+        table.writeheader()
+        for error in found:
+            counts.update((stratum, error["type"], error["result"]) for stratum in ("all", *error["strata"]))
+            table.writerow(error | {"strata": ",".join(error["strata"]) or "."})
+    for row in rows:
+        group = row["stratum"], row["type"]
+        if (row["truth_fn"], row["calls_fp"]) != (counts[*group, "missed"], counts[*group, "false"]):
+            sys.exit(f"The errors in the annotated VCF are not those that hap.py counted in {row['stratum']}, {row['type']}.")
+
+
 def size(path):
     """The bases of a BED file whose regions do not overlap."""
     with open(path) as lines:
@@ -88,13 +141,17 @@ def rows(strata, report, phase):
             }
 
 
-def main(document, strata, report, annotated=None):
-    document = json.loads(document)
+def main(document, strata, report, annotated):
+    document, strata = json.loads(document), json.loads(strata)
     document["input"] = {}
     for side in ("truth", "calls"):
         with open(f"{side}.counts.json") as stream:
             document["input"][side] = json.load(stream)
-    document["rows"] = list(rows(json.loads(strata), reported(report), annotated and phase_dependent(annotated)))
+    if document["unit"] == "alleles":  # Of vcfdist
+        document["rows"] = list(rows(strata, reported(report), phase_dependent(annotated)))
+    else:
+        document["rows"] = list(rows(strata, reported(report), None))
+        write_errors(errors(annotated, strata), document["rows"])
     with open("scores.json", "w") as stream:
         json.dump(document, stream, indent=2)
         stream.write("\n")

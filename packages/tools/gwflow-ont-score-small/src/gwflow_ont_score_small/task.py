@@ -1,5 +1,6 @@
 import json
 import shlex
+from collections.abc import Sequence
 from importlib.resources import files
 from pathlib import Path
 
@@ -11,10 +12,11 @@ from .inputs import GenomeReference, PreparedCallset, Scored
 from .parameters import SizeLimit
 from .resources import Resources
 
-ROLES = "truth", "calls"
+ROLES = {"truth": ("PASS", "."), "calls": ("PASS",)}  # The FILTER values of the variants.
 PREPARED = {"vcf": "small.vcf.gz", "tbi": "small.vcf.gz.tbi", "counts": "counts.json", "versions": "versions.json"}
 SCORES = {"scores": "scores.json", "counts": "counts.csv", "annotated_vcf": "annotated.vcf.gz", "annotated_tbi": "annotated.vcf.gz.tbi",
           "versions": "versions.json"}
+ERRORS = {"errors": "errors.tsv.gz"}
 
 # hap.py runs from an environment of its own, because it needs Python 2. The other tools are in the runtime environment.
 RUNTIME = "micromamba run -p /opt/conda/envs/runtime"
@@ -26,18 +28,21 @@ zcat --force regions | cut -f 1-3 > regions.bed
 for stratum in {strata}; do
     zcat --force "strata/$stratum" | sed '/^#/d' | cut -f 1-3 > "$stratum.bed"
     printf '%s\\t%s\\n' "$stratum" "$stratum.bed" >> strata.tsv
-done"""
-HAPPY = """rtg format --output genome.sdf genome.fa
-hap.py truth.vcf.gz calls.vcf.gz --reference genome.fa --false-positives regions.bed --stratification strata.tsv \\
+done
+# GRCh38 has a few open bases, such as a B. They are N in the prepared callsets too, because the scorers lose variants with another one.
+sed '/^>/!s/[RYSWKMBDHV]/N/Ig' genome.fa > known.fa
+cp genome.fa.fai known.fa.fai"""
+HAPPY = """rtg format --output genome.sdf known.fa
+hap.py truth.vcf.gz calls.vcf.gz --reference known.fa --false-positives regions.bed --stratification strata.tsv \\
     --location "$(cut -f 1 regions.bed | sort -u | paste -sd ,)" --pass-only --gender none --threads {cores} \\
     --engine vcfeval --engine-vcfeval-path "$(command -v rtg)" --engine-vcfeval-template genome.sdf --report-prefix report"""
 # vcfdist has no strata. Its documentation names qfy.py, which is a part of hap.py, for that.
 # The low threshold makes vcfdist swap the haplotypes of a group whenever that fits better, because most phases are arbitrary.
 VCFDIST = """mkdir vcfdist
-{runtime} vcfdist calls.vcf.gz truth.vcf.gz genome.fa --bed regions.bed --filter PASS --largest-variant {largest} \\
+{runtime} vcfdist calls.vcf.gz truth.vcf.gz known.fa --bed regions.bed --filter PASS --largest-variant {largest} \\
     --max-threads {cores} --max-ram {gigabytes} --prefix vcfdist/
 {runtime} bcftools view --no-version --output-type z --write-index=tbi --output compared.vcf.gz vcfdist/summary.vcf
-qfy.py compared.vcf.gz --type ga4gh --reference genome.fa --false-positives regions.bed --stratification strata.tsv --write-vcf \\
+qfy.py compared.vcf.gz --type ga4gh --reference known.fa --false-positives regions.bed --stratification strata.tsv --write-vcf \\
     --threads {cores} --report-prefix report"""
 # Neither hap.py nor its package name a version on the command line, so it comes from the record of the package.
 VERSIONS = """version() { sed -n 's/^ *"version": "\\(.*\\)".*/\\1/p' /opt/conda/envs/"$1"/conda-meta/"$2"-[0-9]*.json; }
@@ -77,12 +82,20 @@ def prepared_callset(
     role: str,
     reference: GenomeReference,
     parameters: SizeLimit,
+    filters: Sequence[str] | None = None,
     resources: Resources = Resources(cores=1, memory="2g", walltime="02:00:00"),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain the small variants of a truth set or a callset in a form that both scorers read in the same way."""
+    """Retain the small variants of a truth set or a callset in a form that both scorers read in the same way.
+
+    Only records whose FILTER has no other value than `filters` are variants. The default is PASS, and also a dot for the truth.
+    """
     if role not in ROLES:
         raise ValueError(f"role must be one of {', '.join(ROLES)}")
+    if filters is None:
+        filters = ROLES[role]
+    if isinstance(filters, str) or not filters:
+        raise ValueError("filters must be a list of FILTER values")
     if not isinstance(callset, Callset) or not isinstance(reference, GenomeReference):
         raise TypeError("Expected Callset and GenomeReference")
     if not isinstance(parameters, SizeLimit) or not isinstance(resources, Resources):
@@ -92,7 +105,7 @@ def prepared_callset(
     prepare = task.target("prepare", inputs=task.inputs, stage_as=staged, outputs=[*PREPARED.values()],
                           cores=resources.cores, memory=resources.memory, walltime=resources.walltime, image=_image(image))
     prepare << _command(f"""bcftools view input.vcf.gz \\
-    | {_python("prepare.py", role, parameters.min_sv_length, "genome.fa.fai")} \\
+    | {_python("prepare.py", role, parameters.min_sv_length, "genome.fa.fai", *filters)} \\
     | bcftools view --no-version --output-type z --write-index=tbi --output small.vcf.gz -
 printf '{{"bcftools": "%s"}}\\n' "$(bcftools --version | sed -n '1s/.* //p')" > versions.json""")
     for name, path in PREPARED.items():
@@ -147,16 +160,15 @@ def _score(scored, reference, parameters, resources, image, *, compare, scorer, 
         ],
     }
 
-    annotated = ["report.vcf.gz"] if uses_phase else []  # The errors that depend on the phase are counted from it.
-
+    outputs = SCORES if uses_phase else SCORES | ERRORS
     task = Task(inputs=[*staged.values()])
-    score = task.target("score", inputs=task.inputs, stage_as=staged, outputs=[*SCORES.values()],
+    score = task.target("score", inputs=task.inputs, stage_as=staged, outputs=[*outputs.values()],
                         cores=resources.cores, memory=resources.memory, walltime=resources.walltime, image=_image(image))
     values = {"cores": resources.cores, "gigabytes": resources.scorer_gigabytes, "strata": " ".join(scored.strata), "runtime": RUNTIME, "largest": limit - 1}
     score << _command("\n".join([
         INPUTS.format(**values), compare.format(**values),
-        f"{RUNTIME} {_python('scores.py', json.dumps(document), json.dumps([*scored.strata]), 'report.extended.csv', *annotated)}",
+        f"{RUNTIME} {_python('scores.py', json.dumps(document), json.dumps([*scored.strata]), 'report.extended.csv', 'report.vcf.gz')}",
         "mv report.extended.csv counts.csv", "mv report.vcf.gz annotated.vcf.gz", "mv report.vcf.gz.tbi annotated.vcf.gz.tbi", VERSIONS]), "happy")
-    for name, path in SCORES.items():
+    for name, path in outputs.items():
         task.retain(name, source=score.output(path), path=path)
     return task

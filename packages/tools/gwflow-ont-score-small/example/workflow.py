@@ -18,15 +18,15 @@ truth = TruthSet("HG001", "an invented truth", vcf="truth.vcf.gz", tbi="truth.vc
 gwf = Workflow()
 
 
-def prepared(callset, role):
-    task = gwf.task(prepared_callset(callset=callset, role=role, **shared), alias=role, key=callset.key, result_dir=f"{callset.key}/{role}")
+def prepared(callset, role, **options):
+    task = gwf.task(prepared_callset(callset=callset, role=role, **options, **shared), alias=role, key=callset.key, result_dir=f"{callset.key}/{role}")
     return PreparedCallset(*(task.outputs[name] for name in ("vcf", "tbi", "counts")))
 
 
 scored = Scored(
     "HG001.example", truth=truth,
     prepared_truth=prepared(Callset("HG001", truth.vcf, truth.tbi), "truth"),
-    calls=prepared(Callset("HG001.example", "calls.vcf.gz", "calls.vcf.gz.tbi"), "calls"),
+    calls=prepared(Callset("HG001.example", "calls.vcf.gz", "calls.vcf.gz.tbi"), "calls", filters=tuple(profile["calls"]["filters"])),
     strata={name: f"{name}.bed" for name in ("edge", "nothing", "outside")},
 )
 for name, scores in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
