@@ -77,7 +77,7 @@ def test_every_pair_shares_the_errors_that_were_counted_by_hand(compare):
     assert rows[2]["missed_ratio"] == ""
 
 
-@pytest.mark.parametrize("change", [{"truth": "another"}, {"genome": "HG003"}, {"scorer": "overlap"}, {"rows": 1}])
+@pytest.mark.parametrize("change", [{"truth": "another"}, {"genome": "HG003"}, {"scorer": "overlap"}, {"min_length": 60}, {"rows": 1}])
 def test_tables_of_different_truths_are_not_compared(compare, change):
     document = json.loads((EXAMPLE / "svs/svpg.json").read_text())
     if "rows" in change:  # The truth has one deletion more.

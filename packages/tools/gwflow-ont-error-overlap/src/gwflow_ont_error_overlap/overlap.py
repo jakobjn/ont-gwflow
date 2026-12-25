@@ -8,6 +8,8 @@ import itertools
 import json
 import sys
 
+# What the scores of all callsets must have in common. The last two are the limits on the length for small and for large variants.
+SAME = "genome", "truth", "scorer", "min_sv_length", "min_length"
 COUNTS = ("truth", "missed_first", "missed_second", "missed_both", "missed_both_expected", "missed_ratio", "found_both", "false_first", "false_second",
           "false_first_shared", "false_second_shared", "false_first_near", "false_second_near", "false_if_both")
 
@@ -34,7 +36,7 @@ class Callset:
         self.reach = {chromosome: [*itertools.accumulate((call["end"] for call in calls), max)] for chromosome, calls in self.by_chromosome.items()}
 
     def is_about_the_same_truth_as(self, other):
-        return self.truth == other.truth and all(self.scores[name] == other.scores[name] for name in ("genome", "truth", "scorer"))
+        return self.truth == other.truth and all(self.scores.get(name) == other.scores.get(name) for name in SAME)
 
     def false_near(self, call, max_distance):
         calls = self.by_chromosome.get(call["chromosome"], [])
