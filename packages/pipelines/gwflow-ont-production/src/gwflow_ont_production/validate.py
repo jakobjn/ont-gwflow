@@ -1,6 +1,5 @@
 """Check a delivery against its run manifest and the accepted basecall models."""
 
-import hashlib
 import os
 import tempfile
 from collections import defaultdict
@@ -76,28 +75,9 @@ def validate(document, directory, *, accepted, report, samtools=None, jobs=1):
     for name, content in contents.items():
         if not (content.count or refused):
             refuse(f"{name}: the files have no reads")
-    for problem in genotype_problems(document, directory):
-        refuse(problem)
     if refused:
         return None
     return normalised(RunManifest.from_json(document), directory, contents)
-
-
-def genotype_problems(document, directory):
-    """Compare the independent genotypes of the open samples with their checksums. The Task reads their content."""
-    for sample in members(document, "samples"):
-        genotype = sample.get("genotype")
-        if sample.get("closed") is True or not isinstance(genotype, dict) or not isinstance(genotype.get("path"), str):
-            continue
-        name = f"{sample.get('key')} {genotype['path']}"
-        try:
-            with absolute(directory, genotype["path"]).open("rb") as stream:
-                found = hashlib.file_digest(stream, "sha256").hexdigest()
-        except OSError as error:
-            yield f"{name} cannot be read: {error.strerror}"
-            continue
-        if found != genotype.get("sha256"):
-            yield f"{name} has the SHA-256 checksum {found}, but the manifest says {genotype.get('sha256')}"
 
 
 def read_file(file, samtools, names, number):
@@ -148,8 +128,5 @@ def normalised(manifest, directory, contents):
         return replace(run, files=tuple(replace(file, path=str(absolute(directory, file.path))) for file in run.files),
                        records=Records(**content.identity()) if content else run.records)
 
-    def with_absolute_paths(sample):
-        genotype = sample.genotype and replace(sample.genotype, path=str(absolute(directory, sample.genotype.path)))
-        return replace(sample, genotype=genotype, runs=tuple(run_with_records(sample, run) for run in sample.runs))
-
-    return replace(manifest, samples=tuple(map(with_absolute_paths, manifest.samples)))
+    return replace(manifest, samples=tuple(
+        replace(sample, runs=tuple(run_with_records(sample, run) for run in sample.runs)) for sample in manifest.samples))

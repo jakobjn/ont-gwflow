@@ -45,39 +45,38 @@ def estimate(windows, umask=-1, **options):
 
 class KaryotypeTests(unittest.TestCase):
     def test_whole_chromosomes(self):
-        for depths, expected, sex_chromosomes, sex in (
-            (FEMALE, "46,XX", "XX", "female"),
-            (MALE, "46,XY", "XY", "male"),
-            (MALE | {"chr21": 45.0}, "47,XY,+21", "XY", "male"),
-            (FEMALE | {"chr13": 45.0, "chr21": 15.0}, "46,XX,+13,-21", "XX", "female"),
-            (FEMALE | {"chr21": 60.0}, "48,XX,+21,+21", "XX", "female"),
-            (FEMALE | {"chrX": 15.0}, "45,X", "X", "female"),
-            (FEMALE | {"chrY": 15.0}, "47,XXY", "XXY", "male"),
-            (MALE | {"chrY": 30.0}, "47,XYY", "XYY", "male"),
-            (FEMALE | {"chrX": 45.0}, "47,XXX", "XXX", "female"),
-            (MALE | {"chrX": 18.0, "chrY": 12.0}, "46,XY", "XY", "male"),  # 1.2 and 0.8 copies
+        for depths, expected, sex_chromosomes in (
+            (FEMALE, "46,XX", "XX"),
+            (MALE, "46,XY", "XY"),
+            (MALE | {"chr21": 45.0}, "47,XY,+21", "XY"),
+            (FEMALE | {"chr13": 45.0, "chr21": 15.0}, "46,XX,+13,-21", "XX"),
+            (FEMALE | {"chr21": 60.0}, "48,XX,+21,+21", "XX"),
+            (FEMALE | {"chrX": 15.0}, "45,X", "X"),
+            (FEMALE | {"chrY": 15.0}, "47,XXY", "XXY"),
+            (MALE | {"chrY": 30.0}, "47,XYY", "XYY"),
+            (FEMALE | {"chrX": 45.0}, "47,XXX", "XXX"),
+            (MALE | {"chrX": 18.0, "chrY": 12.0}, "46,XY", "XY"),  # 1.2 and 0.8 copies
         ):
             with self.subTest(expected=expected):
                 found, metrics = estimate(depths)
                 self.assertEqual((found["karyotype"], found["sex_chromosomes"], found["reason"]), (expected, sex_chromosomes, None))
-                self.assertEqual((metrics["karyotype"], metrics["sex"]), ((expected, None), (sex, None)))
+                self.assertEqual(metrics.keys(), {"karyotype", "x_copies", "y_copies"})
+                self.assertEqual(metrics["karyotype"], (expected, None))
                 self.assertEqual(found["autosome_depth"], 30.0)
 
     def test_a_depth_between_whole_copies_is_not_confident(self):
         """An autosome leaves the sex chromosomes known, and the other way round."""
-        for depths, sex_chromosomes, sex, reason in (
-            (MALE | {"chr8": 36.0}, "XY", "male", "chr8 has 2.4 copies"),
-            (MALE | {"chrY": 6.0}, "not_confident", None, "chrY has 0.4 copies"),
-            (FEMALE | {"chrX": 24.0}, "not_confident", "female", "chrX has 1.6 copies"),
-            (MALE | {"chrX": 0.0}, "not_confident", "male", "no copy of chrX"),
+        for depths, sex_chromosomes, reason in (
+            (MALE | {"chr8": 36.0}, "XY", "chr8 has 2.4 copies"),
+            (MALE | {"chrY": 6.0}, "not_confident", "chrY has 0.4 copies"),
+            (FEMALE | {"chrX": 24.0}, "not_confident", "chrX has 1.6 copies"),
+            (MALE | {"chrX": 0.0}, "not_confident", "no copy of chrX"),
         ):
             with self.subTest(reason=reason):
                 found, metrics = estimate(depths)
                 self.assertEqual((found["karyotype"], found["sex_chromosomes"]), ("not_confident", sex_chromosomes))
                 self.assertIn(reason, found["reason"])
                 self.assertEqual(metrics["karyotype"], (None, found["reason"]))
-                self.assertEqual(metrics["sex"][0], sex)
-                self.assertEqual(metrics["sex"][1] is None, sex is not None)
 
     def test_the_median_ignores_a_few_windows_with_another_depth(self):
         windows = [(chromosome, depth) for chromosome, depth in MALE.items() for depth in (depth, depth, 0.0, depth, 900.0)]
@@ -89,10 +88,9 @@ class KaryotypeTests(unittest.TestCase):
         self.assertEqual(estimate(slightly, deviation=0.25)[0]["karyotype"], "46,XY")
         self.assertEqual(estimate(slightly, deviation=0.1)[0]["karyotype"], "not_confident")
         self.assertEqual(estimate(MALE, depth=30)[0]["karyotype"], "46,XY")
-        found, metrics = estimate(MALE, depth=30.5)
+        found, _ = estimate(MALE, depth=30.5)
         self.assertEqual((found["karyotype"], found["sex_chromosomes"]), ("not_confident", "not_confident"))
         self.assertIn("below 30.5", found["reason"])
-        self.assertIsNone(metrics["sex"][0])
 
     def test_what_cannot_be_measured_has_a_reason(self):
         empty = dict.fromkeys(MALE, 0.0)

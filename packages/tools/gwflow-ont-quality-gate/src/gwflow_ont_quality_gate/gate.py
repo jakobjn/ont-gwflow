@@ -1,7 +1,7 @@
 """Fail if a verdict says stop. The gate Task carries this text in its command, so it uses only the standard library.
 
-Other users can often read job logs. So a message never shows a text, such as a karyotype or what the referral states, or a reason,
-which can repeat one. The retained verdict has them.
+Other users can often read job logs. So a message never shows a text, such as a karyotype, or a reason, which can
+repeat one. The retained verdict has them.
 """
 
 import json

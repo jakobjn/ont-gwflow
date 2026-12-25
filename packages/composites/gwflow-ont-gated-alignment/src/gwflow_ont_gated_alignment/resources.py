@@ -3,13 +3,12 @@ from gwflow_ont_minimap2 import AlignResources
 from gwflow_ont_mosdepth import Resources as DepthResources
 from gwflow_ont_quality_gate import Resources as GateResources
 from gwflow_ont_read_qc import Resources as ReadResources
-from gwflow_ont_somalier import Resources as IdentityResources
 from gwflow_ont_verifybamid2 import Resources as ContaminationResources
 
 # The children by alias, with the record that holds the resources of each.
 CHILDREN = {
-    "align": AlignResources, "read_qc": ReadResources, "identity": IdentityResources, "contamination": ContaminationResources,
-    "depth": DepthResources, "karyotype": KaryotypeResources, "verdict": GateResources, "gate": GateResources,
+    "align": AlignResources, "read_qc": ReadResources, "contamination": ContaminationResources, "depth": DepthResources,
+    "karyotype": KaryotypeResources, "verdict": GateResources, "gate": GateResources,
 }
 
 

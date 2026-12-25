@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 6
+version = 7
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -15,19 +15,13 @@ preset = "lr:hq"
 
 # The gate after the alignment. The verdict marks every check that uses a provisional value.
 [alignment_gate.provisional]
-# The agreement with a genotype from an independent assay, as somalier's `concordance`. Its documentation says that good samples of
-# one person are above 0.95, and different people below 0.4: github.com/brentp/somalier, cancer-concordance-contamination.md.
-min_identity_concordance = 0.95
-# An assumption: with fewer compared sites, the agreement is not trusted.
-min_identity_sites = 100
 # The Medical Genome Initiative reports that laboratories fail a sample above 2%, and some of them blood samples above 1%:
 # doi:10.1038/s41525-020-00154-9, Table 3.
 flag_contamination = 0.01
 stop_contamination = 0.02
-# The mean depth of the autosomes. The same table has 30x and 40x as the limits of clinical laboratories. They use short reads.
-min_mean_depth = 30
-# Only alignments of at least this mapping quality count. 20 is the default of Picard's CollectWgsMetrics, and the value in the
-# definition of the mean autosome coverage in the GA4GH standard for quality control of whole genomes.
+# Only alignments of at least this mapping quality count for the mean depth and the karyotype. 20 is the default of Picard's
+# CollectWgsMetrics, and the value in the definition of the mean autosome coverage in the GA4GH standard for quality control of
+# whole genomes.
 min_depth_mapping_quality = 20
 # An N50 of 7.6 kb went with a low recall of indels in nanopore genomes: doi:10.1038/s41525-024-00445-5.
 min_read_n50 = 7600

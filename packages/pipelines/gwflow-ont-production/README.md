@@ -3,6 +3,11 @@
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
 a sample whose alignment cannot be used, and calls the variants of the others.
 
+**This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
+sequencing. Confirm the identity in another way before results are used.
+
+**No minimum depth is set**, so a sample with a low mean depth can pass. Every [verdict](#when-a-sample-stops) states both in `limitations`.
+
 ## Check a delivery
 
 Write a [run manifest](../../types/gwflow-ont-samples/README.md#run-manifest) for the samples, and check it in the run directory.
@@ -32,7 +37,6 @@ gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --ima
 | Different barcodes or different models within one sample | They point to mixed samples, or to a configuration that was not validated. |
 | Reads without a read group, or without `MM` and `ML` although the read group names a modified-base model | The file was changed after basecalling. |
 | Reads without the mean Q-score `qs:f` | The quality filter needs it. See [its definition](../../tools/gwflow-ont-read-intake/README.md#quality-of-a-read). |
-| An independent genotype that is missing, or different from its checksum | It shows whether a sample was swapped. The `identity` Task reads its content later, and compares the checksum again. |
 | A read ID that occurs twice anywhere in the manifest | The same data was delivered twice, or under two samples. |
 | Everything that the manifest's schema forbids, such as long Instance keys | See the [schema](../../types/gwflow-ont-samples/src/gwflow_ont_samples/run-manifest.schema.json). |
 
@@ -68,18 +72,13 @@ samples continue. Any other failure is a technical one.
 3. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way.
 
 A **flag** does not stop a sample. Someone has to look at it before the report. An abnormal karyotype is a flag. So is a check that could not run, for example because the
-sample has no independent genotype, or because the reference bundle lacks its files. The names in the bundle are `identity_sites`, `contamination_ud`, `contamination_mu`,
-`contamination_bed`, and `depth_regions`. See the [checks of the gate](../../composites/gwflow-ont-gated-alignment/README.md#checks), and why another sex than the referral
-states can be a stop.
-
-Do not change `run.json` while a `verdict` job runs. gwflow then refuses the job, because the manifest has the stated sex, and it has to be run again.
+reference bundle lacks its files. The names in the bundle are `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. See the
+[checks of the gate](../../composites/gwflow-ont-gated-alignment/README.md#checks). A sample is not a flag because its identity was not verified, as that holds for every sample.
 
 **The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
 file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)
-contain the sample ID. Deliver to folders without it if other users must not see it. The same holds
-for **the folder of an independent genotype** while the `identity` Task runs. The name of that file is in no argument, and our jobs do not log it. But if the
-file is missing when gwflow prepares the job, gwflow writes the whole path to a job log, which other users can often read. So give the file and its folder neutral names, for example
-`genotypes/S1.vcf.gz` with the key of the sample. No other command line of the pipeline holds the sample ID.
+contain the sample ID. Deliver to folders without it if other users must not see it. No other command line
+of the pipeline holds the sample ID.
 
 ## Site profile
 
@@ -108,4 +107,4 @@ read-quality cut-off. It is part of the package, so it changes only with a relea
 ## Test a checkout
 
 Run `./dev check gwflow-ont-production` from the repository root. The tests use synthetic reads. Most of them only plan Tasks. One runs the
-pipeline from `validate` to the callers with the real tools and this science profile, on two invented samples. Only DeepVariant has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). See the repository's [contributor instructions](../../../AGENTS.md).
+pipeline from `validate` to the callers with the real tools and this science profile, on three invented samples. Only DeepVariant has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). See the repository's [contributor instructions](../../../AGENTS.md).

@@ -5,7 +5,7 @@
   "description": "The judgment of one quality gate on one sample. It is retained whatever the outcome.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "sample", "gate", "outcome", "checks", "information"],
+  "required": ["schema_version", "sample", "gate", "outcome", "checks", "information", "limitations"],
   "properties": {
     "schema_version": {"const": 1},
     "sample": {"description": "The Instance key of the sample.", "type": "string", "minLength": 1},
@@ -15,7 +15,12 @@
       "enum": ["pass", "flag", "stop"]
     },
     "checks": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/check"}},
-    "information": {"description": "Metrics that the gate does not judge.", "type": "array", "items": {"$ref": "#/$defs/metric"}}
+    "information": {"description": "Metrics that the gate does not judge.", "type": "array", "items": {"$ref": "#/$defs/metric"}},
+    "limitations": {
+      "description": "What this gate never checks. It is the same for every sample, and changes no outcome.",
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
   },
   "$defs": {
     "check": {
@@ -51,8 +56,7 @@
           "type": "array",
           "items": {"type": "string"}
         },
-        "otherwise": {"enum": ["flag", "stop"]},
-        "stop_unless_passed": {"description": "A flag becomes a stop unless the check of this metric passed.", "$ref": "#/$defs/name"}
+        "otherwise": {"enum": ["flag", "stop"]}
       },
       "description": "The limits of the check. A value on a limit passes."
     },

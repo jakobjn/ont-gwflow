@@ -63,20 +63,6 @@ class Genome:
         """A BED file with windows in the middle of every chromosome, where the reads of a `Person` have an even depth."""
         return "".join(f"{name}\t{left}\t{left + step}\n" for name in self.sequences for left in range(start, end, step))
 
-    def vcf(self, person=None, sample="PERSON"):
-        """The variants with their allele frequency, or with the genotypes of a person."""
-        header = ["##fileformat=VCFv4.2", '##INFO=<ID=AF,Number=A,Type=Float,Description="Allele frequency">',
-                  '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
-                  *(f"##contig=<ID={name},length={length}>" for name, length in self.lengths),
-                  "\t".join(["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", *(["FORMAT", sample] if person else [])])]
-        rows = []
-        for variant in self.variants:
-            columns = [variant.chromosome, variant.start + 1, ".", variant.ref, variant.alt, ".", "PASS", f"AF={variant.frequency}"]
-            if person:
-                columns += ["GT", "/".join(str(int(copy[variant])) for copy in person.copies[variant.chromosome])]
-            rows.append("\t".join(map(str, columns)))
-        return "\n".join([*header, *rows, ""])
-
 
 class Person:
     """The alleles of each copy of each chromosome."""
@@ -87,16 +73,6 @@ class Person:
         self.genome = genome
         self.copies = {name: [{variant: source.random() < variant.frequency for variant in genome.variants
                                if variant.chromosome == name} for _ in range(number)] for name, number in copies.items()}
-
-    @classmethod
-    def child(cls, seed, *parents, copies=FEMALE):
-        """A person who gets each autosomal allele from one of the two copies of each parent. Variants are not linked."""
-        source = random.Random(f"child {seed}")
-        child = cls(parents[0].genome, seed, copies)
-        for name in AUTOSOMES:
-            child.copies[name] = [{variant: source.choice(parent.copies[name])[variant] for variant in parent.copies[name][0]}
-                                  for parent in parents]
-        return child
 
     def reads(self, depth=5, length=1000):
         """Error-free (chromosome, start, bases) tuples that cover the middle of each copy evenly to the given depth."""

@@ -7,17 +7,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from gwflow_ont_quality_gate import StatedValues, quality_gate, quality_verdict
+from gwflow_ont_quality_gate import quality_gate, quality_verdict
 
 LAUNCH = "micromamba run -p /opt/conda/envs/runtime python "
 IMAGE = "/local/example.sif"
 
 
-def verdict_task(rules, documents=1, sex=None, **options):
-    stated = StatedValues({"sex": sex}, {"manifest": "run.json"}) if sex else None
+def verdict_task(rules, documents=1, **options):
     return quality_verdict(**{
         "sample": "S1", "gate": "alignment", "metrics": [f"/results/{number}/metrics.json" for number in range(documents)],
-        "rules": rules, "stated": stated, "image": IMAGE} | options)
+        "rules": rules, "image": IMAGE} | options)
 
 
 def run(target, work, **options):
@@ -27,13 +26,12 @@ def run(target, work, **options):
                           text=True, capture_output=True, **options)
 
 
-def judge(rules, *documents, sex=None, **options):
+def judge(rules, *documents, **options):
     """The completed verdict command, the verdict, and the completed gate command."""
     with tempfile.TemporaryDirectory() as work:
         for number, metrics in enumerate(documents):
             Path(work, f"metrics_{number}.json").write_text(json.dumps({"schema_version": 1, "metrics": metrics}))
-        Path(work, "stated.json").write_text(json.dumps({"identity": {"sex": sex}, "files": {"manifest": "run.json"}}))
-        written = run(verdict_task(rules, len(documents), sex, **options).targets["verdict"], work)
+        written = run(verdict_task(rules, len(documents), **options).targets["verdict"], work)
         if written.returncode:
             return written, None, None
         verdict = json.loads(Path(work, "verdict.json").read_text())

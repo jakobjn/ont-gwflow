@@ -4,21 +4,20 @@ from gwflow import CompositeTask, task_template
 from gwflow_ont_karyotype import KaryotypeParameters, NotMeasured, WindowDepths, karyotype
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex, minimap2_align
 from gwflow_ont_mosdepth import DepthParameters, mosdepth_windows
-from gwflow_ont_quality_gate import StatedValues, quality_gate, quality_verdict
+from gwflow_ont_quality_gate import quality_gate, quality_verdict
 from gwflow_ont_read_qc import RunMetrics, read_qc
-from gwflow_ont_samples import AlignedSample, Genotype, SampleReads
-from gwflow_ont_somalier import IdentityParameters, IdentitySites, somalier_identity
+from gwflow_ont_samples import AlignedSample, SampleReads
 from gwflow_ont_verifybamid2 import ContaminationPanel, verifybamid2_contamination
 
 from .inputs import PANEL, GateReferences
 from .parameters import GateParameters
 from .resources import CHILDREN, check_children, child_resources
-from .rules import alignment_rules
+from .rules import LIMITATIONS, alignment_rules
 
-# The metric with a rule of its own, for each child that the references may leave out.
-JUDGED = {"identity": "identity_concordance", "contamination": "contamination", "depth": "mean_depth"}
+# The metric of each child that does not run if the references lack its files.
+MEASURED = {"contamination": "contamination", "depth": "mean_depth"}
 # The outputs that callers read keep the name that the child gives them. The others get the alias of the child in front.
-NAMES = "bam", "bai", "karyotype", "verdict", "sketch"
+NAMES = "bam", "bai", "karyotype", "verdict"
 
 
 @task_template
@@ -28,29 +27,24 @@ def gated_alignment(
     read_metrics: RunMetrics,
     index: ReferenceIndex,
     references: GateReferences,
-    stated: StatedValues,
     alignment: AlignParameters,
     parameters: GateParameters,
     resources: Mapping[str, Mapping[str, object]],
     images: Mapping[str, object] | None = None,
-    genotype: Genotype | None = None,
 ) -> CompositeTask:
     """Align a sample with minimap2, judge the result, and fail if it cannot be used.
 
-    The verdict is retained in both cases. Whatever reads an output of this Task waits for the gate. `stated` holds the sex
-    that the referral states. `genotype` names a VCF of the same person from an independent assay, and its checksum, which
-    the job compares. `resources` and `images` are keyed by child.
+    The verdict is retained in both cases. Whatever reads an output of this Task waits for the gate. The identity of
+    the sample is not verified, and the verdict says so. `resources` and `images` are keyed by child.
     """
     if not isinstance(references, GateReferences) or not isinstance(parameters, GateParameters):
         raise TypeError("Expected GateReferences and GateParameters")
-    if not isinstance(stated, StatedValues) or "sex" not in stated.values:
-        raise ValueError("Provide the stated sex. It can be unknown.")
     skipped = missing_files(references)
     resources = child_resources(resources, [child for child in CHILDREN if child not in skipped])
     images = images or {}
     check_children(images, "images")
 
-    used = [references.fasta, references.fai, references.identity_sites, *references.panel, references.depth_regions]
+    used = [references.fasta, references.fai, *references.panel, references.depth_regions]
     gated = CompositeTask(inputs=[*reads.runs.values(), *read_metrics.runs.values(), index.mmi, *filter(None, used)])
     children = {}
 
@@ -61,10 +55,6 @@ def gated_alignment(
     aligned = add("align", minimap2_align, reads=reads, index=index, parameters=alignment)
     sample = AlignedSample(reads.key, aligned["bam"], aligned["bai"])
     checks = [add("read_qc", read_qc, metrics=read_metrics, alignment=sample)]
-    if "identity" not in skipped:
-        checks.append(add("identity", somalier_identity, alignment=sample, genotype=genotype,
-                          sites=IdentitySites(references.identity_sites, references.fasta, references.fai),
-                          parameters=IdentityParameters(parameters.min_identity_sites)))
     if "contamination" not in skipped:
         checks.append(add("contamination", verifybamid2_contamination, alignment=sample,
                           panel=ContaminationPanel(*references.panel, references.fasta, references.fai)))
@@ -77,8 +67,8 @@ def gated_alignment(
     checks.append(add("karyotype", karyotype, depths=depths,
                       parameters=KaryotypeParameters(parameters.max_copy_deviation, parameters.min_karyotype_depth)))
     judged = add("verdict", quality_verdict, sample=reads.key, gate="alignment", metrics=[check["metrics"] for check in checks],
-                 rules=alignment_rules(parameters), stated=stated,
-                 not_assessed={JUDGED[child]: reason for child, reason in skipped.items()})
+                 rules=alignment_rules(parameters), limitations=LIMITATIONS,
+                 not_measured={MEASURED[child]: reason for child, reason in skipped.items()})
     add("gate", quality_gate, verdict=judged["verdict"])
 
     # A clean-up removes the results of a child that the composite does not retain.
@@ -90,6 +80,5 @@ def gated_alignment(
 
 def missing_files(references):
     """The children that cannot run, because the references lack their files, each with that reason."""
-    needed = {"identity": ("identity_sites", references.identity_sites), "contamination": (", ".join(PANEL), references.panel),
-              "depth": ("depth_regions", references.depth_regions)}
+    needed = {"contamination": (", ".join(PANEL), references.panel), "depth": ("depth_regions", references.depth_regions)}
     return {child: f"The reference bundle has no {names}." for child, (names, files) in needed.items() if not files}
