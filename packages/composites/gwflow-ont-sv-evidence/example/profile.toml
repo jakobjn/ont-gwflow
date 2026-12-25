@@ -1,12 +1,12 @@
 # `auto` lets Sniffles2 choose the support from the depth. The mapping quality is its default.
-[sniffles2]
+[parameters.sniffles2]
 min_support = "auto"
 min_mapping_quality = 20
 min_sv_length = 50
 
 # The last four are what cuteSV suggests for nanopore reads. The support is lower than the default of 10, because the invented reads
 # have a depth of 10 for each copy of a chromosome.
-[cutesv]
+[parameters.cutesv]
 min_support = 5
 min_mapping_quality = 20
 min_sv_length = 50
@@ -17,14 +17,14 @@ max_cluster_bias_del = 100
 diff_ratio_merging_del = 0.3
 
 # These are the defaults of SVPG.
-[svpg]
+[parameters.svpg]
 min_support = 2
 min_mapping_quality = 20
 min_sv_length = 50
 max_sv_length = 100000
 
 # The four values for the comparison are the defaults of `truvari collapse`, and the last two are defaults of kanpig.
-[sv_consensus]
+[parameters.consensus]
 min_sv_length = 50
 max_distance = 500
 min_sequence_similarity = 0.95

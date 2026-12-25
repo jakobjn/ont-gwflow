@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import asdict
 
 from gwflow_ont_samples import AlignedSample, Callset
 from gwflow_ont_sv_evidence import (
@@ -46,6 +47,14 @@ class EvidenceTests(unittest.TestCase):
                               lambda: build(resources=RESOURCES | {"svpg": ONE | {"partition": "gpu"}})):
             with self.subTest(), self.assertRaises(TypeError):
                 build_invalid()
+
+    def test_the_parameters_come_from_one_table_of_a_science_profile(self):
+        table = {name: asdict(getattr(PARAMETERS, name)) for name in CHILDREN}
+        self.assertEqual(SvParameters.from_profile(table), PARAMETERS)
+        for wrong in ({**table, "longcalld": {}}, {name: table[name] for name in CHILDREN if name != "svpg"},
+                      {**table, "svpg": table["svpg"] | {"depth": 30}}):
+            with self.subTest(names=[*wrong]), self.assertRaises(TypeError):
+                SvParameters.from_profile(wrong)
 
     def test_every_file_of_every_child_is_retained(self):
         raw = {f"{caller}_{name}" for caller in ("sniffles2", "cutesv", "svpg") for name in ("vcf", "tbi", "versions")}

@@ -62,8 +62,8 @@ def exercise(work):
 
     # Another way to combine the calls does not call them again.
     profile = work / "profile.toml"
-    before, after = profile.read_text().split("[sv_consensus]\n")
-    profile.write_text(f"{before}[sv_consensus]\n{after.replace('min_sv_length = 50', 'min_sv_length = 130')}")
+    before, after = profile.read_text().split("[parameters.consensus]\n")
+    profile.write_text(f"{before}[parameters.consensus]\n{after.replace('min_sv_length = 50', 'min_sv_length = 130')}")
     second = run([call for call in CONSENSUS if call[:2] != ("chr2", 2999)])
     assert {name for name in first if first[name] != second[name]} == {TASK, f"{TASK}/consensus"}
     return {"initial_attempts": first, "changed_attempts": second}

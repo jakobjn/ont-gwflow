@@ -21,6 +21,7 @@ dependencies = [
     "gwflow-ont-reference-bundle==0.1.0",
     "gwflow-ont-reference-fetch==0.1.0",
     "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-sv-evidence==0.1.0",
 ]
 
 [project.scripts]

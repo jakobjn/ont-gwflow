@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 6
+version = 7
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -56,3 +56,51 @@ mosaic_window = 1000
 # The limit between the small and the structural callset. The benchmark for structural variants of Genome in a Bottle starts at 50 bases:
 # doi:10.1038/s41587-020-0538-8.
 min_sv_length = 50
+
+# Structural variants, called three more times and combined with those of longcallD. Two callers need a fixed number of supporting reads, which
+# fits only some depths. No value here assumes a depth of the sample: each is the caller's own rule or default.
+[sv.provisional.sniffles2]
+# Sniffles2 2.8.1 finds the number of supporting reads from the depth, most of all from that near the variant: a tenth of it, and 1.5 more,
+# rounded.
+min_support = "auto"
+# The default of Sniffles2.
+min_mapping_quality = 20
+# The same limit between small and structural variants as for longcallD.
+min_sv_length = 50
+
+[sv.provisional.cutesv]
+# A fixed number, and the default of cuteSV 2.1.4. Its documentation names no depth for it. Its authors used 1 to 10 reads for 5x to 69x of
+# PacBio reads: doi:10.1186/s13059-020-02107-y.
+min_support = 10
+# These two are defaults of cuteSV.
+min_mapping_quality = 20
+max_sv_length = 100000
+# The same limit between small and structural variants as for longcallD.
+min_sv_length = 50
+# How far apart and how different in length the signs of one variant can be in nanopore reads, by the option --help of cuteSV.
+max_cluster_bias_ins = 100
+diff_ratio_merging_ins = 0.3
+max_cluster_bias_del = 100
+diff_ratio_merging_del = 0.3
+
+[sv.provisional.svpg]
+# A fixed number, and the default of SVPG 1.5.0. For nanopore reads, its README suggests 2 below 10x, 3 from 10x to 20x, 4 from 20x to 50x,
+# and 10 from 50x.
+min_support = 2
+# These two are defaults of SVPG.
+min_mapping_quality = 20
+max_sv_length = 100000
+# The same limit between small and structural variants as for longcallD.
+min_sv_length = 50
+
+[sv.provisional.consensus]
+# The same limit between small and structural variants as for longcallD.
+min_sv_length = 50
+# How similar two calls of one event are. These are the defaults of `truvari collapse` 5.5.0.
+max_distance = 500
+min_sequence_similarity = 0.95
+min_size_similarity = 0.95
+max_breakend_distance = 100
+# These two are defaults of kanpig 2.0.2, which gives the genotypes. It has no minimum number of reads.
+max_genotyped_length = 10000
+min_genotype_mapping_quality = 5

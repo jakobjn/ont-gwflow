@@ -10,6 +10,7 @@ The structural variants of one sample, as one Composite Task. Three callers run 
 `sv_evidence` takes the `AlignedSample`, the `Callset` of longcallD, a karyotype document, `SvReferences`, and `SvParameters` with the parameters of each child.
 
 - `SvReferences(fasta, fai, tandem_repeats, graph, par_regions)`: the names in the reference bundle are `fasta`, `fai`, `tandem_repeats_bed`, `minigraph_gfa`, and `par_regions`. Only Sniffles2 uses the tandem repeats, and only SVPG uses the graph.
+- `SvParameters.from_profile(table)` reads the parameters from a science profile that has a table for each child, as in the [example](example/profile.toml).
 - `resources` holds the cores, memory, and walltime of each child, and `images` can name a local image for each. Any other name is an error.
 - Every file of every child is retained, with the name of the child in front: `sniffles2_vcf`, `consensus_vcf`, `consensus_raw_calls`, and so on.
 
