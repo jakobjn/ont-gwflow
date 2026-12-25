@@ -31,7 +31,10 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last two.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "deepvariant", "longcalld", "cnv", "review"  # The stages after the gate, with one Task for each sample
+CALLERS = "deepvariant", "longcalld", "sv", "cnv", "review"  # The stages after the gate, with one Task for each sample
+SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the stage `sv`
+# The files that the callers of structural variants cannot do without, and that the bundle in fixtures/reference lacks
+SV_FILES = "tandem_repeats_bed", "minigraph_gfa"
 # The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
 
@@ -56,20 +59,34 @@ def deliver(run_directory):
     def deliver(files, *samples, families=(), **options):
         manifest = {"schema_version": 1, "samples": list(samples) or [sample(files, **options)], "families": list(families)}
         run = run_directory(EXAMPLE, files={"delivery.json": manifest, **files})
-        write_site(run)
+        write_site(run, write_bundle(run))
         return run
     return deliver
 
 
-def write_site(run, bundle=BUNDLE):
+def write_bundle(run, names=SV_FILES):
+    """Copy the bundle of the fixtures into the run directory, and add files with these names. Nothing reads their content here."""
+    shutil.copytree(REFERENCE, run.path / "reference", dirs_exist_ok=True)
+    path = run.path / BUNDLE.relative_to(REFERENCE.parent)
+    bundle = json.loads(BUNDLE.read_text())
+    for name in names:
+        run.write(path.with_name(name), "x")
+        bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
+                                 "source": bundle["files"]["fasta"]["source"]}
+    run.write(path, bundle)
+    return path
+
+
+def write_site(run, bundle):
     """The example's site profile, with a bundle and images that are enough for planning."""
     example = (EXAMPLE / "site.toml").read_text()
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
     single = "intake", "deepvariant", "longcalld", "review", "report"
-    by_stage, aligning, counting = ("".join(f'{name} = "{image}"\n' for name in names) for names in (single, CHILDREN, CNV_CHILDREN))
-    run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{aligning}[images.cnv]\n{counting}")
+    by_stage, aligning, combining, counting = (
+        "".join(f'{name} = "{image}"\n' for name in names) for names in (single, CHILDREN, SV_CHILDREN, CNV_CHILDREN))
+    run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{aligning}[images.sv]\n{combining}[images.cnv]\n{counting}")
 
 
 def validate(run, *options):
@@ -344,7 +361,6 @@ def test_wrong_use_is_not_reported_as_a_refusal(deliver):
 
 def test_a_changed_reference_bundle_is_not_used(deliver):
     run = deliver({"reads.bam": GOOD})
-    shutil.copytree(REFERENCE, run.path / "reference")
     index = run.path / "reference/indexes/tiny_1/genome.fa.fai"
     run.write(index, index.read_bytes().replace(b"chr", b"CHR"))
     result = validate(run, "--bundle", "reference/bundles/tiny_1/bundle.json")
@@ -367,20 +383,14 @@ def aligned(key, children=WITHOUT_FILES):
 
 def called(key, cnv_children=("merge",)):
     """The names of the Tasks that call the variants of a sample."""
-    return [f"{caller}__{key}.A3" for caller in CALLERS] + [f"cnv__{key}.A3/{child}" for child in cnv_children]
+    return [f"{caller}__{key}.A3" for caller in CALLERS] + [f"sv__{key}.A3/{child}" for child in SV_CHILDREN] + [
+        f"cnv__{key}.A3/{child}" for child in cnv_children]
 
 
 def with_panels(run):
-    """Give the run a bundle that has files for every check and caller. Nothing reads their content here."""
-    shutil.copytree(REFERENCE, run.path / "reference")
-    path = run.path / "reference/bundles/tiny_1/bundle.json"
-    bundle = json.loads(path.read_text())
-    for name in ("contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins", "par_regions"):
-        run.write(path.with_name(name), "x")
-        bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
-                                 "source": bundle["files"]["fasta"]["source"]}
-    run.write(path, bundle)
-    write_site(run, path)
+    """Give the run a bundle that has files for every check and caller."""
+    write_site(run, write_bundle(run, (*SV_FILES, "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins",
+                                       "par_regions")))
 
 
 def test_a_check_or_a_caller_is_planned_only_if_the_bundle_has_its_files(deliver):
@@ -426,6 +436,26 @@ def test_the_report_names_the_results_of_every_caller():
     assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} == set(STAGES) - {"intake", "align", "review", "report"}
 
 
+def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    dependencies = run.dependencies()
+    consensus = dependencies.pop("sv__S1.A3/consensus")
+    callers = {f"sv__S1.A3/{caller}" for caller in SV_CHILDREN[:3]}
+    assert consensus == {*callers, "longcalld__S1.A3", "align__S1.A3"}
+    assert all(dependencies[caller] == {"align__S1.A3"} for caller in callers)
+    assert [name for name in dependencies if "longcalld" in name] == ["longcalld__S1.A3"]
+
+
+@pytest.mark.parametrize("missing", SV_FILES)
+def test_a_bundle_without_a_file_that_a_caller_needs_is_refused(deliver, missing):
+    """Leaving the caller out would look like a sample without its variants."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    write_site(run, write_bundle(run, [name for name in SV_FILES if name != missing]))
+    assert f"it has no {missing}, only " in refused_plan(run)
+
+
 def upstream(dependencies, name):
     """Everything that a Task needs, directly or through other Tasks."""
     return dependencies[name].union(*(upstream(dependencies, needed) for needed in dependencies[name]))
@@ -436,6 +466,12 @@ def test_the_values_of_a_stage_are_provisional_and_have_a_source(stage, record):
     assert set(provisional_parameters(stage)) == science_parameters(stage).keys() == {
         field.name for field in dataclasses.fields(record)} - {"provisional"}
     assert_every_value_has_a_comment(f"{stage}.provisional")
+
+
+@pytest.mark.parametrize("child", SV_CHILDREN)
+def test_the_values_of_a_structural_variant_caller_are_provisional_and_have_a_source(child):
+    assert science_parameters("sv").keys() == set(provisional_parameters("sv")) == set(SV_CHILDREN)
+    assert_every_value_has_a_comment(f"sv.provisional.{child}")
 
 
 @pytest.mark.parametrize("child", CNV_CHILDREN)
@@ -474,8 +510,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     """The site profile can name another bundle than the one that the delivery was checked against."""
     run = deliver({"reads.bam": GOOD})
     accepted(run)
-    shutil.copytree(REFERENCE, run.path / "reference")
-    bundle = run.path / "reference/bundles/tiny_1/bundle.json"
+    bundle = write_bundle(run)
     run.write(bundle, bundle.read_text().replace(before, after))
     write_site(run, bundle)
     assert reason in refused_plan(run)
@@ -484,11 +519,12 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
 @pytest.mark.parametrize("before, after, reason", [
     ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align, deepvariant"),
     ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
+    ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
-], ids=["resources of an unknown stage", "resources of an unknown check", "unknown CNV caller", "image of an unknown stage", "image of an unknown check", "a queue"])
+], ids=["resources of an unknown stage", "resources of an unknown check", "unknown SV caller", "unknown CNV caller", "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
     run = deliver({"reads.bam": GOOD})
     accepted(run)

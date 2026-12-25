@@ -16,12 +16,13 @@ from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
+from gwflow_ont_sv_evidence import SvParameters, SvReferences, sv_evidence
 
 from .manifest import accepted_models, caller_model
 from .review import Reviews
 from .validate import describe
 
-STAGES = "intake", "align", "deepvariant", "longcalld", "cnv", "review", "report"
+STAGES = "intake", "align", "deepvariant", "longcalld", "sv", "cnv", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -62,6 +63,11 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     longcalld_parameters = LongcalldParameters(**science_parameters("longcalld"))
     longcalld_resources = LongcalldResources(**resources["longcalld"])
 
+    # Every release must have these files. Without a caller, a sample would look as if it had none of its variants.
+    sv_references = SvReferences(bundle.path("fasta"), bundle.path("fai"), tandem_repeats=bundle.path("tandem_repeats_bed"),
+                                 graph=bundle.path("minigraph_gfa"), par_regions=par_regions)
+    sv_parameters = SvParameters.from_profile(science_parameters("sv"))
+
     cnv_references = _references(CnvReferences, bundle)  # The callset names the callers whose files a bundle lacks.
     cnv_parameters = CnvParameters.from_profile(science_parameters("cnv"))
 
@@ -93,6 +99,12 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             longcalld_call(alignment=aligned, reference=longcalld_reference, parameters=longcalld_parameters,
                            resources=longcalld_resources, image=images.get("longcalld")),
             alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
+        )
+        tasks["sv"] = workflow.task(
+            sv_evidence(alignment=aligned, longcalld=Callset(aligned.key, tasks["longcalld"].outputs["sv_vcf"], tasks["longcalld"].outputs["sv_tbi"]),
+                        karyotype=gated.outputs["karyotype"], references=sv_references, parameters=sv_parameters,
+                        resources=resources["sv"], images=images.get("sv")),
+            alias="sv", key=aligned.key, result_dir=f"{sample.key}/{ARM}/sv",
         )
         tasks["cnv"] = workflow.task(
             cnv_evidence(alignment=aligned, karyotype=gated.outputs["karyotype"], references=cnv_references, parameters=cnv_parameters,

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-sv-evidence"
+version = "0.1.0"
+description = "Structural variants of four callers, and one callset that names who supports each"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gwflow>=1.2.0,<2",
+    "gwflow-ont-cutesv==0.1.0",
+    "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-sniffles2==0.1.0",
+    "gwflow-ont-sv-consensus==0.1.0",
+    "gwflow-ont-svpg==0.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

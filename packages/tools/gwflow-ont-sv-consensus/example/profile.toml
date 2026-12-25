@@ -1,0 +1,14 @@
+# The four values for the comparison are the defaults of `truvari collapse`, and the last two are defaults of kanpig.
+[consensus]
+min_sv_length = 50
+max_distance = 500
+min_sequence_similarity = 0.95
+min_size_similarity = 0.95
+max_breakend_distance = 100
+max_genotyped_length = 10000
+min_genotype_mapping_quality = 5
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"

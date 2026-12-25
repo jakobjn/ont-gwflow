@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-svpg"
+version = "0.1.0"
+description = "Call structural variants of nanopore reads with SVPG and a pangenome graph"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-samples==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gwflow_ont_svpg = ["image-manifest.json"]

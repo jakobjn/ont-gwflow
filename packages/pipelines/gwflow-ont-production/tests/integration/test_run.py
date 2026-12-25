@@ -21,6 +21,7 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 FIXTURE = json.loads((Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json").read_text())
 IMAGES = {"align": "minimap2", "read_qc": "read-qc", "contamination": "verifybamid2", "depth": "mosdepth",
           "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate"}
+SV_IMAGES = {"sniffles2": "sniffles2", "cutesv": "cutesv", "svpg": "svpg", "consensus": "sv-consensus"}
 CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
@@ -36,9 +37,12 @@ def sha256(content):
 
 
 def write_bundle(directory, runtime_image):
-    """A reference bundle with files for every check of the gate."""
+    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq."""
+    graph = "".join(f"S\ts{number}\t{bases}\tLN:i:{len(bases)}\tSN:Z:{name}\tSO:i:0\tSR:i:0\n"
+                    for number, (name, bases) in enumerate(GENOME.sequences.items(), start=1))
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()),
-             "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n")} | {
+             "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n"),
+             "tandem_repeats_bed": ("repeats.bed", "chr1\t5000\t5100\n"), "minigraph_gfa": ("graph.gfa", graph)} | {
         f"contamination_{suffix.lower()}": (f"panel.{suffix}", text) for suffix, text in GENOME.panel().items()}
     for name, text in files.values():
         (directory / name).write_text(text)
@@ -72,10 +76,11 @@ def run(run_directory, runtime_image, stand_in, tmp_path):
     site = (EXAMPLE / "site.toml").read_text()
     for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^cores = .*$", "cores = 1"), (r"^memory = .*$", 'memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
-    by_stage, by_child, by_caller = ("".join(f'{stage} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for stage, name in names.items())
-                                     for names in (STAGE_IMAGES, IMAGES, CNV_IMAGES))
+    by_stage, by_child, by_sv_caller, by_cnv_caller = (
+        "".join(f'{stage} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for stage, name in names.items())
+        for names in (STAGE_IMAGES, IMAGES, SV_IMAGES, CNV_IMAGES))
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
-    site += f'\n[images]\ndeepvariant = "{deepvariant}"\n{by_stage}[images.align]\n{by_child}[images.cnv]\n{by_caller}'
+    site += f'\n[images]\ndeepvariant = "{deepvariant}"\n{by_stage}[images.align]\n{by_child}[images.sv]\n{by_sv_caller}[images.cnv]\n{by_cnv_caller}'
     path, containers = recording(tmp_path)
     run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
                         files=files | {"site.toml": site, "delivery.json": {"schema_version": 1, "samples": samples}})
@@ -88,7 +93,7 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     run.run()
     with pytest.raises(AssertionError, match="QUALITY STOP: Sample S3 did not pass the alignment gate"):
         run.wait("align__S3.A3", timeout=300)
-    run.wait(*(f"{caller}__{key}.A3" for caller in ("deepvariant", "longcalld", "cnv") for key in ("S1", "S2")), timeout=300)
+    run.wait(*(f"{caller}__{key}.A3" for caller in ("deepvariant", "longcalld", "sv", "cnv") for key in ("S1", "S2")), timeout=600)
 
     verdicts = {key: json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text()) for key in SAMPLES}
     assert {key: verdict["outcome"] for key, verdict in verdicts.items()} == {"S1": "pass", "S2": "flag", "S3": "stop"}
@@ -103,6 +108,13 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
             assert f"\tFORMAT\t{key}" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
         assert not (run.results / "S3/A3" / name).parent.exists()
 
+    # The people have no structural variants. Every caller must say so with a valid callset, and the consensus must work with four of them.
+    for key in ("S1", "S2"):
+        for path in ("sniffles2/sv.vcf.gz", "cutesv/sv.vcf.gz", "svpg/sv.vcf.gz", "consensus/consensus.vcf.gz"):
+            *_, last = gzip.decompress((run.results / f"{key}/A3/sv" / path).read_bytes()).decode().splitlines()
+            assert last.startswith("#CHROM") and last.endswith(f"\tFORMAT\t{key}"), (path, last)
+    assert not (run.results / "S3/A3/sv").exists()
+
     # The bundle has no bins for QDNAseq, and the invented chromosomes are shorter than a few bins.
     for key in ("S1", "S2"):
         callset = json.loads((run.results / f"{key}/A3/cnv/merge/cnvs.json").read_text())
@@ -113,7 +125,8 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     report = report_after_two_signatures(run, "S2", closed="S3")
     for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
                  "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
-                 "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs."):
+                 "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
+                 "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs."):
         assert text in report, text
     assert not (run.results / "S1/A3/report").exists() and not (run.results / "S3/A3/report").exists()
     assert_only_settings_in_use_are_listed(report, planned=run.plan())

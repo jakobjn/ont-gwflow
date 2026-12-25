@@ -85,6 +85,7 @@ def look_up(candidate, number, callsets):
     if candidate["callset"] not in callsets:
         sys.exit(f"Candidate {number} of the review record is from {candidate['callset']}, but the callsets are {', '.join(callsets)}.")
     start = [candidate["chromosome"], str(candidate["position"])]
+    problem = f"is not a variant of this sample in {candidate['callset']}. Compare its position and alleles with the callset."
     with gzip.open(Path("results", candidate["callset"]), "rt") as lines:
         for line in lines:
             if line.split("\t", 2)[:2] == start:
@@ -92,11 +93,13 @@ def look_up(candidate, number, callsets):
                 genotype = dict(zip(names.split(":"), values.split(":")))["GT"]
                 codes = {bases: str(code) for code, bases in enumerate(alternatives.split(","), start=1)}
                 called = re.split("[/|]", genotype)
-                copies = called.count(codes.get(candidate["alternative"]))
-                if reference == candidate["reference"] and copies:
+                if reference != candidate["reference"] or candidate["alternative"] not in codes:
+                    continue
+                if copies := called.count(codes[candidate["alternative"]]):
                     return passed, f"{copies} of {len(called)} (GT {genotype})"
-    sys.exit(f"Candidate {number} of the review record is not a variant of this sample in {candidate['callset']}. Compare its position and alleles "
-             "with the callset.")
+                if set(called) == {"."}:
+                    problem = f"has no genotype in {candidate['callset']}, so this report cannot show it. Its decision can only be leave_out."
+    sys.exit(f"Candidate {number} of the review record {problem}")
 
 
 class Page:

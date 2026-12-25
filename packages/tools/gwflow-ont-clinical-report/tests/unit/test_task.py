@@ -29,6 +29,8 @@ chr1	100	.	A	G	50	PASS	.	GT:GQ	0/1:50
 chr1	200	.	C	T,G	50	PASS	.	GT:GQ	0/2:50
 chr1	300	.	C	T	3	RefCall	.	GT:GQ	0/0:50
 chrX	400	.	G	GT	50	PASS	.	GQ:GT	50:1/1
+chrX	500	.	G	<INV>	.	.	END=900	GT:GQ	./.:.
+chrX	600	.	G	<DEL>	.	.	END=900	GT:GQ	.:.
 """
 
 
@@ -242,6 +244,14 @@ class ReportTests(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 self.assert_refused("Candidate 2 of the review record is not a variant of this sample in small/vcf", candidates=[candidate(), wrong])
         self.assert_refused("Candidate 1 of the review record is from other/vcf", candidates=[candidate(callset="other/vcf")])
+
+    def test_a_variant_without_a_genotype_is_refused_for_that_reason(self):
+        """The callers did find it, so nobody may read that the sample does not have it."""
+        for position, alternative in (500, "<INV>"), (600, "<DEL>"):
+            unknown = candidate(position, "G", alternative, chromosome="chrX")
+            with self.subTest(alternative=alternative):
+                self.assert_refused("Candidate 1 of the review record has no genotype in small/vcf, so this report cannot show it.", candidates=[unknown])
+                self.assertIn("left out: 1.", self.page(candidates=[unknown | {"decision": "leave_out"}]).sections["Reported variants"])
 
     def test_without_a_reported_variant_the_report_does_not_read_as_negative(self):
         text = self.page().sections["Reported variants"]

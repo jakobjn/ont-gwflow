@@ -21,7 +21,7 @@ The workflow checks a record before it plans the report. The job checks again wh
 - The record names the checksums of the current results, and the files that the job reads have these checksums.
 - No verdict says stop.
 - Each variant to report is in its callset, and the sample carries it. The filter and the genotype in the report come from the callset, so
-  nobody types them. Only the job can check this, because it reads the whole file.
+  nobody types them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.
 
 A message names the result or the number of the candidate, but never a person or a finding, because other users can often read job logs.
 
