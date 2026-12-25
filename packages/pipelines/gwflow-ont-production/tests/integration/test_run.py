@@ -38,11 +38,9 @@ def sha256(content):
 
 def write_bundle(directory, runtime_image):
     """A reference bundle with files for every check of the gate, and for every caller but QDNAseq."""
-    graph = "".join(f"S\ts{number}\t{bases}\tLN:i:{len(bases)}\tSN:Z:{name}\tSO:i:0\tSR:i:0\n"
-                    for number, (name, bases) in enumerate(GENOME.sequences.items(), start=1))
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()),
              "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n"),
-             "tandem_repeats_bed": ("repeats.bed", "chr1\t5000\t5100\n"), "minigraph_gfa": ("graph.gfa", graph)} | {
+             "tandem_repeats_bed": ("repeats.bed", "chr1\t5000\t5100\n"), "minigraph_gfa": ("graph.gfa", GENOME.graph())} | {
         f"contamination_{suffix.lower()}": (f"panel.{suffix}", text) for suffix, text in GENOME.panel().items()}
     for name, text in files.values():
         (directory / name).write_text(text)

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-gated-calls"
+version = "0.1.0"
+description = "Call the variants of a sample with every caller, and stop it if the calls look wrong, with gwflow"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gwflow>=1.2.0,<2",
+    "gwflow-ont-call-qc==0.1.0",
+    "gwflow-ont-cnv-evidence==0.1.0",
+    "gwflow-ont-deepvariant==0.1.0",
+    "gwflow-ont-longcalld==0.1.0",
+    "gwflow-ont-quality-gate==0.1.0",
+    "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-sv-evidence==0.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

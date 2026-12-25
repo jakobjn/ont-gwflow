@@ -1,0 +1,148 @@
+# These limits fit the invented samples, and not a human genome. Their SNVs are random, so half as many are transitions as transversions.
+[gate]
+min_callable_genotype_quality = 20
+min_snvs_for_ratios = 20
+flag_many_snvs = 500
+stop_many_snvs = 1000
+stop_low_ti_tv = 0.1
+flag_low_ti_tv = 0.2
+flag_high_ti_tv = 1.5
+stop_high_ti_tv = 3.0
+flag_low_het_hom = 1.0
+flag_high_het_hom = 12.0
+flag_chrx_difference = 0.5
+provisional = ["flag_chrx_difference"]
+
+[deepvariant]
+model = "ONT_R104"
+shards = 2
+
+# These are longcallD's own defaults, and the common limit of 50 bases for a structural variant.
+[longcalld]
+min_mapping_quality = 30
+min_base_quality = 10
+min_depth = 5
+min_alt_reads = 2
+min_alt_fraction = 0.2
+caller_min_sv_length = 30
+min_mosaic_reads = 2
+min_mosaic_mei_reads = 1
+max_mosaic_in_window = 5
+mosaic_window = 1000
+min_sv_length = 50
+
+# `auto` lets Sniffles2 choose the support from the depth. The mapping quality is its default.
+[sv.sniffles2]
+min_support = "auto"
+min_mapping_quality = 20
+min_sv_length = 50
+
+# The last four are what cuteSV suggests for nanopore reads. The support is lower than the default of 10, because the invented reads
+# have a depth of 10 for each copy of a chromosome.
+[sv.cutesv]
+min_support = 5
+min_mapping_quality = 20
+min_sv_length = 50
+max_sv_length = 100000
+max_cluster_bias_ins = 100
+diff_ratio_merging_ins = 0.3
+max_cluster_bias_del = 100
+diff_ratio_merging_del = 0.3
+
+# These are the defaults of SVPG.
+[sv.svpg]
+min_support = 2
+min_mapping_quality = 20
+min_sv_length = 50
+max_sv_length = 100000
+
+# The four values for the comparison are the defaults of `truvari collapse`, and the last two are defaults of kanpig.
+[sv.consensus]
+min_sv_length = 50
+max_distance = 500
+min_sequence_similarity = 0.95
+min_size_similarity = 0.95
+max_breakend_distance = 100
+max_genotyped_length = 10000
+min_genotype_mapping_quality = 5
+
+# Spectre is off. QDNAseq does not run, because the example has no bins for it.
+[cnv]
+with_spectre = false
+
+[cnv.coverage]
+min_mapping_quality = 20
+
+[cnv.spectre]
+bin_size = 1000
+min_length = 100000
+
+[cnv.qdnaseq]
+min_mapping_quality = 37
+segment_alpha = 1e-10
+segment_undo_sd = 1.0
+loss_below = 1.5
+gain_above = 2.5
+
+[cnv.cnvpytor]
+bin_size = 1000
+max_p_value = 0.001
+max_low_mapq_fraction = 0.5
+max_gap_fraction = 0.5
+
+[cnv.merge]
+min_overlap = 0.5
+
+[resources.deepvariant]
+cores = 1
+memory = "700m"
+walltime = "00:10:00"
+gather_memory = "200m"
+gather_walltime = "00:10:00"
+
+[resources.longcalld]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.sv.sniffles2]
+cores = 1
+memory = "700m"
+walltime = "00:10:00"
+
+[resources.sv.cutesv]
+cores = 1
+memory = "700m"
+walltime = "00:10:00"
+
+[resources.sv.svpg]
+cores = 1
+memory = "700m"
+walltime = "00:10:00"
+
+[resources.sv.consensus]
+cores = 1
+memory = "700m"
+walltime = "00:10:00"
+
+[resources.cnv.cnvpytor]
+memory = "700m"
+walltime = "00:10:00"
+
+[resources.cnv.merge]
+memory = "200m"
+walltime = "00:10:00"
+
+[resources.counts]
+memory = "200m"
+walltime = "00:10:00"
+
+[resources.verdict]
+memory = "200m"
+walltime = "00:10:00"
+
+[resources.gate]
+memory = "200m"
+walltime = "00:10:00"
+
+# Development builds have no published images. Add an [images] table with a local image for each child, and one for each child of `sv` and `cnv`.
