@@ -144,7 +144,7 @@ Each caller of copy-number variants retains this document: [Spectre](../../tools
   "schema_version": 1, "caller": "cnvpytor",
   "regions": [
     {"chromosome": "chrX", "start": 2781479, "end": 155701383, "expected_copies": 1, "reason": null},
-    {"chromosome": "chrY", "start": 2781479, "end": 56887903, "expected_copies": 0, "reason": "The karyotype has no copy of this chromosome, …"}
+    {"chromosome": "chrY", "start": 2781479, "end": 56887902, "expected_copies": 0, "reason": "The karyotype has no copy of this chromosome, …"}
   ],
   "calls": [{"chromosome": "chrX", "start": 31000000, "end": 31200000, "type": "DEL", "copies": 0.04}]
 }
