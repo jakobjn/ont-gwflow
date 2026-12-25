@@ -50,7 +50,9 @@ The mappability in the files of QDNAseq.hg38 is that of **reads of 50 bases**. L
 ## What was tested
 
 The tests run QDNAseq on synthetic reads and synthetic bins: a deletion, a duplication, no variant, a low depth, mostly empty bins, no reads, and damaged files. The simulations above used the real bins, and
-synthetic reads. **It has not run on real reads or on a whole genome.** The limits in the example are not validated, and the default resources are estimates.
+synthetic reads. With the file of 15,000 bases that
+the [human release](../../pipelines/gwflow-ont-reference) names, the program of this package also ran by hand on random reads for all of chr1 to chr22, with 1 read for each 1,000 bases. It found the two changes of
+3,000,000 bases in them, and nothing else. **It has not run on real reads.** The limits in the example are not validated, and the default resources are estimates.
 
 ## Install for a workflow
 
