@@ -187,28 +187,22 @@ def test_a_record_that_does_not_fit_is_refused_and_stops_no_other_sample(start):
 
 
 RELEASE = Release("1.0.0", 7, "tiny_1")
-MANIFEST = release_manifest(BUNDLE, packages=["gwflow-ont-one", "gwflow-ont-two"], pipeline="1.0.0", science_profile=7)
+MANIFEST = release_manifest(BUNDLE, pipeline="1.0.0", science_profile=7)
 ACCEPTED = {"outcome": "accepted", "release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "tiny_1"},
             "manifest_sha256": content_sha256(MANIFEST), "record": "ACC-7", "accepted_on": "2027-03-01"}
 
 
 @pytest.fixture
-def environment(tmp_path):
-    """What Conda records about an environment that has exactly the packages of the release."""
-    checksums = [package["sha256"] for package in MANIFEST["environment"]["packages"].values()]
-    checksums += [package["conda_sha256"] for package in MANIFEST["packages"].values()]
-    records = tmp_path / "environment/conda-meta"
-    records.mkdir(parents=True)
-    for number, checksum in enumerate(checksums):
-        (records / f"{number}.json").write_text(json.dumps({"name": str(number), "sha256": checksum}))
-    return records.parent
+def installed(monkeypatch):
+    """Let the installation be that of the release. tests/test_release.py tests its check in real Conda environments."""
+    monkeypatch.setattr("gwflow_ont_production.release.installation_problem", lambda manifest: None)
 
 
-def test_an_accepted_release_loses_the_mark(environment):
+def test_an_accepted_release_loses_the_mark(installed):
     # The order and the layout of a manifest are not its content.
     manifest = {"acceptance": ACCEPTED} | dict(reversed(MANIFEST.items()))
-    assert read_acceptance(manifest, RELEASE, local_images=False, environment=environment) == Acceptance("ACC-7", "2027-03-01")
-    assert read_acceptance(manifest, RELEASE, local_images=True, environment=environment).startswith("The site profile names local images")
+    assert read_acceptance(manifest, RELEASE, local_images=False) == Acceptance("ACC-7", "2027-03-01")
+    assert read_acceptance(manifest, RELEASE, local_images=True).startswith("The site profile names local images")
 
 
 @pytest.mark.parametrize("change, reason", [
@@ -220,37 +214,26 @@ def test_an_accepted_release_loses_the_mark(environment):
     ({"record": ""}, "The acceptance record lacks its name or its date."),
     ({"accepted_on": None}, "The acceptance record lacks its name or its date."),
 ])
-def test_an_acceptance_record_that_does_not_count_leaves_the_mark(environment, change, reason):
+def test_an_acceptance_record_that_does_not_count_leaves_the_mark(installed, change, reason):
     manifest = MANIFEST | {"acceptance": ACCEPTED | change}
-    assert read_acceptance(manifest, RELEASE, local_images=False, environment=environment).startswith(reason)
+    assert read_acceptance(manifest, RELEASE, local_images=False).startswith(reason)
 
 
 @pytest.mark.parametrize("part", [name for name in MANIFEST if name != "schema_version"])
-def test_a_manifest_that_changes_after_the_acceptance_loses_it(environment, part):
+def test_a_manifest_that_changes_after_the_acceptance_loses_it(installed, part):
     changed = MANIFEST[part] | {"changed": {}}
-    found = read_acceptance(MANIFEST | {"acceptance": ACCEPTED, part: changed}, RELEASE, local_images=False, environment=environment)
+    found = read_acceptance(MANIFEST | {"acceptance": ACCEPTED, part: changed}, RELEASE, local_images=False)
     assert found == "The release manifest changed after the acceptance."
 
 
-def test_a_release_without_an_acceptance_record_has_the_mark(environment):
+def test_a_release_without_an_acceptance_record_has_the_mark(installed):
     for manifest, reason in ((None, "This release has no acceptance record."),
                              (MANIFEST, "The release manifest has no acceptance record."),
                              (MANIFEST | {"acceptance": None}, "The release manifest has no acceptance record.")):
-        assert read_acceptance(manifest, RELEASE, local_images=False, environment=environment) == reason
+        assert read_acceptance(manifest, RELEASE, local_images=False) == reason
 
 
-@pytest.mark.parametrize("change", ["another package", "one more package", "one package less", "no checksum", "no Conda environment"])
-def test_an_environment_that_is_not_the_one_of_the_release_leaves_the_mark(environment, change):
-    record = environment / "conda-meta/2.json"
-    if change == "another package":
-        record.write_text(json.dumps({"name": "2", "sha256": "0" * 64}))
-    elif change == "one more package":
-        record.with_name("3.json").write_text(json.dumps({"name": "3", "sha256": "0" * 64}))
-    elif change == "one package less":
-        record.unlink()
-    elif change == "no checksum":
-        record.write_text(json.dumps({"name": "2"}))
-    else:
-        environment = environment / "nothing"
-    found = read_acceptance(MANIFEST | {"acceptance": ACCEPTED}, RELEASE, local_images=False, environment=environment)
-    assert found == "The installed packages are not exactly those in the release manifest."
+def test_a_development_checkout_has_the_mark_even_with_an_acceptance_record():
+    """These tests run in one, so nothing is replaced here."""
+    found = read_acceptance(MANIFEST | {"acceptance": ACCEPTED}, RELEASE, local_images=False)
+    assert found == "The package gwf is not imported from the environment of the release."

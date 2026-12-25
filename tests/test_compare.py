@@ -7,6 +7,7 @@ import sys
 
 import pytest
 from conftest import ROOT
+from release_manifests import engine
 
 ALL = "B1, B2, B3, B4, B5, B6"
 
@@ -26,7 +27,7 @@ MANIFEST = {
     "schema_version": 1,
     "release": {"pipeline": "0.1.0", "science_profile": 3, "reference_bundle": "tiny_1"},
     "source": {"commit": "a" * 40},
-    "engine": {"gwflow": "1.2.0", "gwf": "3.0.0", "python": "3.12.13", "apptainer": "1.6.0"},
+    "engine": {"gwflow": engine("gwflow", "1.2.0"), "gwf": engine("gwf", "3.0.0"), "python": "3.12.13", "apptainer": "1.6.0"},
     "environment": {"lock_sha256": "lock", "packages": {"click": {"version": "8.1.8", "build": "py_0", "sha256": "click"}}},
     "packages": {
         "gwflow-ont-production": package("production", ["gwflow-ont-aligner", "gwflow-ont-caller", "gwflow-ont-gate", "gwflow-ont-records"], "B6"),
@@ -115,7 +116,9 @@ def line(lines, section, text):
     ("Locks", "changed", "gwflow-ont-gate", "B6", put("new", "images", "gwflow-ont-gate", "locks", "envs/runtime/conda-linux-64.lock")),
     ("Locks", "changed", "conda-linux-64.lock", ALL, put("new", "environment", "lock_sha256")),
     ("Environment", "changed", "click", ALL, put("8.2.0", "environment", "packages", "click", "version")),
-    ("Engine", "changed", "gwflow", ALL, put("1.3.0", "engine", "gwflow")),
+    ("Engine", "changed", "python", ALL, put("3.12.14", "engine", "python")),
+    # The version of a gwflow with a local fix is the same.
+    ("Engine", "changed", "gwflow", ALL, put("new", "engine", "gwflow", "code_sha256")),
     ("Science profile", "changed", "intake.min_read_quality", ALL, put(10.0, "profiles", "science-profile", "values", "intake.min_read_quality", "value")),
     ("Science profile", "changed", "deepvariant.shards", "B3, B4, B5, B6", put(15, "profiles", "science-profile", "values", "deepvariant.shards", "value")),
     ("Science profile", "removed", "alignment_gate.min_read_n50", "B6", put(None, "profiles", "science-profile", "values", "alignment_gate.min_read_n50")),

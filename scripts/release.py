@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from image import fingerprint, image_record, printed_versions, runtime_image
-from installed import PROFILE, Installed
+from installed import PROFILE, Installed, check_installation
 from workspace import LOCK_LINE, PREFIX, ROOT, layout_problems, packages, run, sha256
 
 PIPELINE = f"{PREFIX}production"
@@ -60,6 +60,7 @@ def write_release(directory, bundle):
             "reference_bundle": reference["release"],
         }
         (release / "release.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        check_installation(work / "environment", release / "release.json")
         release.rename(directory)
     return directory / "release.json"
 
@@ -154,6 +155,7 @@ def rebuild(release, prefix):
         raise ValueError(f"The channel does not have exactly the packages in the manifest: {', '.join(sorted(wrong))}")
     with TemporaryDirectory() as temporary:
         create_environment(release / "channel", prefix.absolute(), Path(temporary))
+    check_installation(prefix, release / "release.json")
 
 
 def progress(message):

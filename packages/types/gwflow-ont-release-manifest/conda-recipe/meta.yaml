@@ -25,7 +25,7 @@ test:
   imports:
     - gwflow_ont_release_manifest
   commands:
-    - python -c "from gwflow_ont_release_manifest import RELEASE_SCHEMA, content_sha256"
+    - python -c "from gwflow_ont_release_manifest import RELEASE_SCHEMA, content_sha256, installation_problem"
 
 about:
   summary: {{ project["description"] }}

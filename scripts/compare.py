@@ -63,7 +63,7 @@ class Release:
             for lock, digest in record.pop("locks").items():
                 self.items["Locks", f"{name}: {lock}"] = Item(stage, {"": digest})
         for name, version in manifest.pop("engine").items():
-            self.items["Engine", name] = Item(EVERYTHING, {"": version})
+            self.items["Engine", name] = Item(EVERYTHING, version if isinstance(version, dict) else {"": version})
         environment = manifest["environment"]
         self.items["Locks", "conda-linux-64.lock"] = Item(EVERYTHING, {"": environment.pop("lock_sha256")})
         for name, package in environment.pop("packages").items():

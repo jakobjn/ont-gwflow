@@ -71,14 +71,70 @@
       "additionalProperties": false,
       "properties": {
         "gwflow": {
-          "description": "not empty",
-          "type": "string",
-          "pattern": "[^ ]"
+          "description": "The version, and the code that was installed from the Conda package. Both files and package are those of the lock, not of a source checkout.",
+          "type": "object",
+          "required": [
+            "version",
+            "code_sha256",
+            "conda_package",
+            "conda_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "description": "not empty",
+              "type": "string",
+              "pattern": "[^ ]"
+            },
+            "code_sha256": {
+              "description": "64 lowercase hexadecimal digits: the files that Python imports in the environment that was built, as for the packages of this repository.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "conda_package": {
+              "description": "the file name of the Conda package that these files come from",
+              "type": "string",
+              "pattern": "^[^/]+[.]conda$"
+            },
+            "conda_sha256": {
+              "description": "64 lowercase hexadecimal digits",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
         },
         "gwf": {
-          "description": "not empty",
-          "type": "string",
-          "pattern": "[^ ]"
+          "description": "The version, and the code that was installed from the Conda package. Both files and package are those of the lock, not of a source checkout.",
+          "type": "object",
+          "required": [
+            "version",
+            "code_sha256",
+            "conda_package",
+            "conda_sha256"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "description": "not empty",
+              "type": "string",
+              "pattern": "[^ ]"
+            },
+            "code_sha256": {
+              "description": "64 lowercase hexadecimal digits: the files that Python imports in the environment that was built, as for the packages of this repository.",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "conda_package": {
+              "description": "the file name of the Conda package that these files come from",
+              "type": "string",
+              "pattern": "^[^/]+[.]conda$"
+            },
+            "conda_sha256": {
+              "description": "64 lowercase hexadecimal digits",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
         },
         "python": {
           "description": "not empty",
@@ -174,7 +230,7 @@
             "pattern": "^[0-9a-f]{64}$"
           },
           "code_sha256": {
-            "description": "64 lowercase hexadecimal digits: the installed files of the Python modules. It is the same for the same source.",
+            "description": "64 lowercase hexadecimal digits: the files that Python imports, without the profiles. It is the same for the same source.",
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           },

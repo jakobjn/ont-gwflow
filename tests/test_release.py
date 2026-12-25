@@ -1,6 +1,6 @@
 """A release that is built on this machine, checked from the command line on a small example repository.
 
-The repository has the example Task with its real image, and a pipeline that only holds a science profile.
+The repository has the example Task with its real image, a pipeline that only holds a science profile, and the real check of an installation.
 """
 
 import fcntl
@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from gwflow_ont_reference_bundle import schema_problems
 from gwflow_ont_release_manifest import RELEASE_SCHEMA
 
 BUNDLE = ROOT / "fixtures/reference/bundles/tiny_1/bundle.json"
-TOOL, PIPELINE = "gwflow-ont-line-count", "gwflow-ont-production"
+TOOL, PIPELINE, CHECK = "gwflow-ont-line-count", "gwflow-ont-production", "gwflow-ont-release-manifest"
 IMAGE_LOCK = "images/runtime/envs/runtime/conda-linux-64.lock"
 PROFILE = "version = 3\n\n[intake.provisional]\nmin_read_quality = 9.0\n\n[cnv]\nwith_spectre = false\n"
 
@@ -29,6 +30,7 @@ def example(path):
     tool = shutil.copytree(ROOT / "packages/tools" / TOOL, path / "packages/tools" / TOOL, ignore=shutil.ignore_patterns("__pycache__"))
     recipe = tool / "conda-recipe/meta.yaml"
     recipe.write_text(recipe.read_text().replace("benchmark-stage: none", f"benchmark-stage: B3\n  tool-versions: echo \"bash ${{BASH_VERSINFO[0]}}\""))
+    shutil.copytree(ROOT / "packages/types" / CHECK, path / "packages/types" / CHECK, ignore=shutil.ignore_patterns("__pycache__"))
     pipeline = repository.add("pipelines", PIPELINE, requires=[f"{TOOL}==0.1.0"])
     for name in ("LICENSE", "README.md"):
         shutil.copy(tool / name, pipeline)
@@ -99,13 +101,18 @@ def test_the_manifest_records_what_was_built(released):
 
     lock = repository.path / "conda-linux-64.lock"
     python = re.search(r"/python-([0-9.]+)-", lock.read_text())[1]
-    assert manifest["engine"].items() >= {"gwflow": "1.2.0", "gwf": "3.0.0", "python": python}.items()
+    assert manifest["engine"]["python"] == python
     assert re.fullmatch(r"[0-9.]+", manifest["engine"]["apptainer"])
+    for name, version in (("gwflow", "1.2.0"), ("gwf", "3.0.0")):
+        engine = manifest["engine"][name]
+        assert engine["version"] == version
+        assert locked(lock)[engine["conda_package"]] == engine["conda_sha256"], "The digest is that of the files in the locked package"
+        assert re.fullmatch("[0-9a-f]{64}", engine["code_sha256"])
     environment = manifest["environment"]
     assert environment["lock_sha256"] == sha256(lock)
     assert {package["sha256"] for package in environment["packages"].values()} == set(locked(lock).values())
 
-    assert manifest["packages"].keys() == {TOOL, PIPELINE}
+    assert manifest["packages"].keys() == {TOOL, PIPELINE, CHECK}
     for name, package in manifest["packages"].items():
         assert package["conda_sha256"] == sha256(directory / f"channel/noarch/{name}-0.1.0-py_0.conda")
     assert manifest["packages"][PIPELINE]["requires"] == {TOOL: "==0.1.0 py_0"}
@@ -193,7 +200,7 @@ def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, tmp
     second = build(repository, tmp_path / "release")
     assert list(second) == sorted(second)
     comparison = repository.dev("compare", first / "release.json", tmp_path / "release/release.json")
-    assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}", "The releases have the same content."]
+    assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}, {CHECK}", "The releases have the same content."]
     for name in second["packages"]:
         # Conda writes the time and the directory of a build into the package. The README of the repository says so.
         second["packages"][name]["conda_sha256"] = sha256(first / f"channel/noarch/{name}-0.1.0-py_0.conda")
@@ -238,3 +245,146 @@ def test_a_changed_package_is_not_installed(released, tmp_path):
     assert result.returncode != 0
     assert TOOL in result.stderr and "Traceback" not in result.stderr
     assert not (tmp_path / "environment").exists()
+
+
+ENTRY = """
+import json
+from pathlib import Path
+
+from gwflow import Workflow
+from gwflow_ont_release_manifest import installation_problem
+
+gwf = Workflow()
+Path("problem.json").write_text(json.dumps(installation_problem(json.loads(Path("release.json").read_text()))))
+"""
+
+
+@pytest.fixture(scope="module")
+def rebuilt(released, tmp_path_factory, worker_id):
+    """An environment that `rebuild` made. All processes of a test session share it, so a test works on a copy."""
+    base = tmp_path_factory.getbasetemp()
+    prefix = (base if worker_id == "master" else base.parent) / "rebuilt"
+    repository, release = released
+    with prefix.with_suffix(".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not prefix.exists():
+            result = repository.dev("rebuild", release, prefix)
+            assert result.returncode == 0, result.stderr
+    return prefix
+
+
+@pytest.fixture
+def installation(rebuilt, released, tmp_path):
+    """A copy of the rebuilt environment. Call it for the reason why its code is not that of the release, as an entry file of gwflow sees it."""
+    prefix = shutil.copytree(rebuilt, tmp_path / "environment", symlinks=True, copy_function=os.link)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "workflow.py").write_text(ENTRY)
+    shutil.copy(released[1] / "release.json", run)
+
+    def installation(**variables):
+        (run / "problem.json").unlink(missing_ok=True)
+        # The command `gwflow` in this copy would start the Python of the first environment.
+        command = "import sys; from gwflow.cli import console_main; sys.exit(console_main())"
+        result = subprocess.run([prefix / "bin/python", "-c", command, "-b", "local", "status"], cwd=run, text=True, capture_output=True,
+                                env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)} | {name: str(value) for name, value in variables.items()})
+        assert (run / "problem.json").exists(), result.stderr
+        return json.loads((run / "problem.json").read_text())
+    installation.prefix, installation.run = prefix, run
+    installation.modules = prefix / "lib/python3.12/site-packages"
+    return installation
+
+
+def edit(path):
+    """Change a file. Other environments have a link to the same one, so this writes a new file."""
+    content = path.read_bytes()
+    path.unlink()
+    path.write_bytes(content + b"\n")
+
+
+def other_code(name):
+    return f"The code of the package {name} is not the one in the release manifest."
+
+
+def elsewhere(name):
+    return f"The package {name} is not imported from the environment of the release."
+
+
+def test_a_clean_installation_has_the_code_of_the_release(installation):
+    assert installation() is None
+
+
+@pytest.mark.parametrize("name, package", [
+    ("gwflow_ont_line_count/task.py", TOOL), ("gwflow_ont_release_manifest/release-manifest.schema.json", CHECK),
+    ("gwflow/__init__.py", "gwflow"), ("gwf/utils.py", "gwf"),
+])
+def test_an_edited_file_is_found(installation, name, package):
+    edit(installation.modules / name)
+    assert installation() == other_code(package)
+
+
+def test_an_added_file_is_found(installation):
+    (installation.modules / "gwflow_ont_line_count/more.py").write_text("")
+    assert installation() == other_code(TOOL)
+
+
+def test_an_edited_science_profile_is_found(installation):
+    edit(installation.modules / "gwflow_ont_production/science-profile.toml")
+    assert installation() == "The science profile is not the one in the release manifest."
+
+
+def pip(installation, *args):
+    subprocess.run([installation.prefix / "bin/python", "-Im", "pip", "install", "--quiet", "--no-deps", "--no-build-isolation", "--no-index",
+                    "--force-reinstall", *args], check=True, capture_output=True, env={"PATH": os.environ["PATH"], "HOME": str(installation.run)})
+
+
+@pytest.fixture
+def development(released, tmp_path):
+    """A development copy of the example package, with other code."""
+    copy = shutil.copytree(released[0].path / "packages/tools" / TOOL, tmp_path / "development")
+    edit(copy / "src/gwflow_ont_line_count/task.py")
+    return copy
+
+
+def test_a_development_copy_over_a_package_is_found(installation, development):
+    """This is what `./dev install` does."""
+    pip(installation, development)
+    assert installation() == other_code(TOOL)
+
+
+def test_an_editable_installation_is_found_although_its_code_is_the_same(installation, released, tmp_path):
+    copy = shutil.copytree(released[0].path / "packages/tools" / TOOL, tmp_path / "same")
+    pip(installation, "--editable", copy)
+    assert installation() == elsewhere(TOOL)
+
+
+def test_a_package_from_the_python_path_is_found(installation, development):
+    assert installation(PYTHONPATH=development / "src") == elsewhere(TOOL)
+
+
+def test_a_package_from_the_site_packages_of_the_user_is_found(installation, development, tmp_path):
+    shutil.copytree(development / "src", tmp_path / "user/lib/python3.12/site-packages")
+    assert installation(PYTHONUSERBASE=tmp_path / "user") == elsewhere(TOOL)
+    assert installation(PYTHONUSERBASE=tmp_path / "user", PYTHONNOUSERSITE=1) is None
+
+
+@pytest.mark.parametrize("place", ["the Python path", "the run directory"])
+def test_another_package_from_elsewhere_is_found(installation, tmp_path, place):
+    """gwflow imports click. A helper beside the entry file is not a part of the release either."""
+    if place == "the Python path":
+        shutil.copytree(installation.modules / "click", tmp_path / "other/click")
+        assert installation(PYTHONPATH=tmp_path / "other") == elsewhere("click")
+    else:
+        (installation.run / "helper.py").write_text("")
+        (installation.run / "workflow.py").write_text("import helper\n" + ENTRY)
+        assert installation() == elsewhere("helper")
+
+
+def test_a_removed_package_is_found(installation):
+    shutil.rmtree(installation.modules / "gwflow_ont_line_count")
+    assert installation() == f"The package {TOOL} of the release is not installed."
+
+
+def test_other_conda_packages_are_found(installation):
+    next(installation.prefix.glob("conda-meta/click-*.json")).unlink()
+    assert installation() == "The installed packages are not exactly those in the release manifest."
