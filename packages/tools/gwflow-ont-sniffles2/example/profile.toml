@@ -1,0 +1,10 @@
+# `auto` lets Sniffles2 choose the support from the depth. The mapping quality is its default.
+[call]
+min_support = "auto"
+min_mapping_quality = 20
+min_sv_length = 50
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
