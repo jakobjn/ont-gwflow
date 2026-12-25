@@ -35,6 +35,7 @@ Both scorers retain the same files:
 | A base of GRCh38 that is open, such as the `B` at chr3:16,902,883 | It becomes `N` in the truth, in the calls, and in the genome that the scorers read. longcallD writes `N` there. Otherwise the scorers lose variants next to it without a word. |
 | A genotype without an alternative allele | Left out |
 | Half of a genotype is missing: `./1`, `.\|1` | The missing half counts as the reference. |
+| Two alternative alleles in two records with `./1`, as [gwflow-ont-aardvark](../gwflow-ont-aardvark) writes them | They match one record of the truth with both. |
 | A haploid genotype on chrX or chrY: `1` | Counts as `1\|1`. So `1` and `1/1` are the same, and `0/1` is a wrong genotype. |
 | The allele `*` | The reference on that copy. The record of the deletion says the rest. |
 | A symbolic allele such as `<DEL>` | The record is left out. |
@@ -55,7 +56,7 @@ A variant is in a stratum if its bases are in a region of it. Coordinates of BED
 
 ## What was tested
 
-- The tests run both real scorers on 27 constructed cases, and compare every count with values that were worked out by hand. See [test_scores.py](tests/integration/test_scores.py).
+- The tests run both real scorers on 28 constructed cases, and compare every count with values that were worked out by hand. See [test_scores.py](tests/integration/test_scores.py).
 - They also score a callset without records.
 - By hand, once: hap.py scored chr21 of a public Nanopore callset of HG002 against GIAB v5.0q in 20 seconds, and the table of errors had exactly the errors that hap.py counted.
 - **It has not run on a whole genome.** The default resources are estimates.

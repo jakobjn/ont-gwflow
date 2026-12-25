@@ -40,7 +40,8 @@ def exercise(work):
             assert document["scorer"] == tool, document
             # test_scores.py compares all counts with values that were worked out by hand.
             indels = next(row for row in document["rows"] if (row["stratum"], row["type"]) == ("all", "INDEL"))
-            assert (indels["truth_tp"], indels["truth_fn"], indels["calls_tp"], indels["calls_fp"]) == (5, 0, 5, 1), indels
+            found = 6 if tool.startswith("hap.py") else 7  # Two different alleles at one site count once for hap.py, and twice for vcfdist.
+            assert (indels["truth_tp"], indels["truth_fn"], indels["calls_tp"], indels["calls_fp"]) == (found, 0, found, 1), indels
             assert json.loads((results / "versions.json").read_text()) == {"hap.py": "0.3.15", "rtg-tools": "3.12.1", "vcfdist": "2.6.4"}
         row = status()
         assert row["next_action"] == "reuse" and row["attempt_id"], row
@@ -56,7 +57,7 @@ def exercise(work):
     gwflow("run", TASK)
     gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
     indels = next(row for row in json.loads((work / "results/HG001/happy/scores.json").read_text())["rows"] if row["type"] == "INDEL")
-    assert indels["truth_tp"] == 4, "The insertion of 49 bases is now structural"
+    assert indels["truth_tp"] == 5, "The insertion of 49 bases is now structural"
     assert status()["attempt_id"] != first
     return {"initial_attempt": first, "changed_attempt": status()["attempt_id"]}
 

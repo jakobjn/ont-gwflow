@@ -42,6 +42,7 @@ EXPECTED = {
     "false on chrY, where the truth has no variant": ("SNP", FALSE, (0, 0, 0, 2, 0, 0)),
     "a variant under a deletion": ({"SNP": 1, "INDEL": 1}, FOUND, ONE),
     "two different alleles": ("SNP", FOUND, (2, 0, 2, 0, 0, 0)),
+    "two different alleles in two records, as in a merged callset": ("INDEL", FOUND, (2, 0, 2, 0, 0, 0)),
     "one of two different alleles": ("SNP", WRONG_GENOTYPE, (1, 1, 1, 0, 0, 0)),
     "close variants on two copies, called without a phase": ({"SNP": 2}, FOUND, (.5, .5, .5, .5, .5, .5)),
     "close variants on two copies, called on one": ({"SNP": 2}, FOUND, (.5, .5, .5, .5, 0, 0)),
@@ -120,18 +121,18 @@ def test_the_documents_say_what_was_scored_and_what_was_left_out(scores):
         assert {name: document[name] for name in ("genome", "purpose", "callset", "truth", "scorer", "unit", "min_sv_length")} == {
             "genome": "HG001", "purpose": "fit", "callset": "HG001.example", "truth": "an invented truth", "scorer": scorer, "unit": unit, "min_sv_length": 50}
         # Counted by hand in CASES.
-        truth = {"records": 25, "not_pass": 0, "no_alternative": 0, "symbolic": 0, "large": 1, "scored": 24,
+        truth = {"records": 26, "not_pass": 0, "no_alternative": 0, "symbolic": 0, "large": 1, "scored": 25,
                  "haploid": 3, "half_missing": 0, "spanning_deletion": 1, "unphased": 0}
-        calls = {"records": 28, "not_pass": 2, "no_alternative": 0, "symbolic": 0, "large": 1, "scored": 25,
-                 "haploid": 2, "half_missing": 1, "spanning_deletion": 1, "unphased": 19}
+        calls = {"records": 30, "not_pass": 2, "no_alternative": 0, "symbolic": 0, "large": 1, "scored": 27,
+                 "haploid": 2, "half_missing": 3, "spanning_deletion": 1, "unphased": 21}
         assert document["input"] == {"truth": truth, "calls": calls}
     assert any("arbitrary" in limitation for limitation in vcfdist["limitations"])
     assert any("trained on this genome" in limitation for limitation in happy["limitations"])
 
 
 def test_an_empty_callset_misses_everything_and_has_no_precision(scores):
-    # The truth has 24 variants of less than 50 bases. Of these, 4 are on both copies and 2 have a different allele on each, which gives 30 alleles.
-    for document, truth in zip(scores(calls=MADE["vcf"]([])), (24, 30)):
+    # The truth has 25 variants of less than 50 bases. Of these, 4 are on both copies and 3 have a different allele on each, which gives 32 alleles.
+    for document, truth in zip(scores(calls=MADE["vcf"]([])), (25, 32)):
         rows = {row["type"]: row for row in document["rows"] if row["stratum"] == "all"}
         assert sum(row["truth_fn"] for row in rows.values()) == truth
         for row in rows.values():

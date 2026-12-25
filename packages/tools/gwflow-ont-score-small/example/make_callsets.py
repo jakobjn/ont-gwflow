@@ -92,6 +92,9 @@ CASES = {
     "false on chrY, where the truth has no variant": ([], [snp(1000, "1", chromosome="chrY")]),
     "a variant under a deletion": ([deletion(7000, 10, "1|0"), under_deletion(7005, "2|1")], [deletion(7000, 10, "0/1"), under_deletion(7005, "1/2")]),
     "two different alleles": ([two_alleles(7400, "1|2")], [two_alleles(7400, "1/2")]),
+    "two different alleles in two records, as in a merged callset": (
+        [record(10600, GENOME["chr1"][10599:10602], f"{base(10600)},{base(10600)}TT{GENOME['chr1'][10600:10602]}", "1|2")],
+        [deletion(10600, 2, "./1"), insertion(10600, "TT", "./1")]),
     "one of two different alleles": ([two_alleles(7800, "1|2")], [snp(7800, "0/1")]),
     "close variants on two copies, called without a phase": ([snp(8000, "1|0"), snp(8003, "0|1")], [snp(8000, "0/1"), snp(8003, "0/1")]),
     "close variants on two copies, called on one": (
