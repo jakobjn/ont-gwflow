@@ -139,7 +139,9 @@ def conda(work, *args):
     settings = work / "condarc"
     settings.write_text("anaconda_upload: false\nconda_build:\n  pkg_format: 2\n")
     # Its own package cache, because the shared one can hold an earlier build with the same file name. Conda leaves files in TMPDIR.
-    run([os.environ.get("CONDA_EXE", "conda"), *args], env={
+    # Its own working directory, because conda makes and removes `.empty` there whenever it deletes a directory. If another conda removes it first,
+    # the directory stays without a message, and the next build finds no source in it.
+    run([os.environ.get("CONDA_EXE", "conda"), *args], cwd=work, env={
         "PATH": os.environ["PATH"], "HOME": str(work), "TMPDIR": str(work), "CONDARC": str(settings), "CONDA_PKGS_DIRS": str(work / "packages"),
         "CONDA_OFFLINE": "true"})
 
@@ -148,6 +150,7 @@ def rebuild(release, prefix):
     """Create the environment of a release at a new prefix, from the packages beside its manifest."""
     if prefix.exists():
         raise ValueError(f"{prefix} exists already. Name a new directory.")
+    release = release.absolute()
     manifest = json.loads((release / "release.json").read_text())
     expected = {package["sha256"]: name for name, package in manifest["environment"]["packages"].items()}
     expected |= {package["conda_sha256"]: name for name, package in manifest["packages"].items()}

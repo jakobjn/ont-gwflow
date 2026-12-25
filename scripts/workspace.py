@@ -106,10 +106,10 @@ def sha256(path):
 
 
 def run(command, **options):
-    """Run a command, and return its output. A failure shows the end of what it wrote."""
+    """Run a command, and return its output. A failure shows the last 20,000 characters, because conda-build writes 6,000 more after the reason."""
     result = subprocess.run(command, text=True, capture_output=True, **options)
     if result.returncode:
-        raise ValueError(f"{Path(command[0]).name} {command[1]} failed.\n{(result.stdout + result.stderr)[-5000:]}")
+        raise ValueError(f"{Path(command[0]).name} {command[1]} failed.\n{(result.stdout + result.stderr)[-20_000:]}")
     return result.stdout
 
 

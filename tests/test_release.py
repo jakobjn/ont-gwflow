@@ -213,13 +213,17 @@ def test_a_bundle_that_does_not_match_its_manifest_is_refused(tmp_path):
     assert not (tmp_path / "release").exists()
 
 
-def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, monkeypatch):
+def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, tmp_path, monkeypatch):
     """The second release is on another file system than the temporary files, and needs no network."""
     repository, first = released
     monkeypatch.setenv("https_proxy", "http://127.0.0.1:9")  # Nothing answers there.
+    # Whenever conda deletes a directory, it makes `.empty` where it was started, and removes it. Two that start in the same place then disturb each other.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".empty").mkdir()
     with temporary_directory() as directory:
         second = build(repository, directory / "release")
         comparison = repository.dev("compare", first / "release.json", directory / "release/release.json")
+    assert (tmp_path / ".empty").exists(), "Conda worked in the directory of the caller"
     assert list(second) == sorted(second)
     assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}", "The releases have the same content."]
     for name in second["packages"]:
@@ -228,10 +232,11 @@ def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, mon
     assert second == json.loads((first / "release.json").read_text())
 
 
-def test_a_rebuilt_environment_plans_no_new_work(released, tmp_path, run_directory):
+def test_a_rebuilt_environment_plans_no_new_work(released, tmp_path, run_directory, monkeypatch):
     repository, release = released
+    monkeypatch.chdir(tmp_path)
     for name in ("first", "second"):
-        result = repository.dev("rebuild", release, tmp_path / name)
+        result = repository.dev("rebuild", os.path.relpath(release), name)
         assert result.returncode == 0, result.stderr
     run = run_directory(repository.path / "packages/tools" / TOOL / "example", env={"WORKFLOW_SIF": release / f"images/{TOOL}.sif"})
 
