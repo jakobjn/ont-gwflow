@@ -25,13 +25,13 @@ def example(path):
     repository = Repository(path)
     shutil.copy(ROOT / "conda-linux-64.lock", path)
     tool = shutil.copytree(ROOT / "packages/tools" / TOOL, path / "packages/tools" / TOOL, ignore=shutil.ignore_patterns("__pycache__"))
-    with (tool / "conda-recipe/meta.yaml").open("a") as stream:
-        stream.write("\nextra:\n  benchmark-stage: B3\n  tool-versions: echo \"bash ${BASH_VERSINFO[0]}\"\n")
+    recipe = tool / "conda-recipe/meta.yaml"
+    recipe.write_text(recipe.read_text().replace("benchmark-stage: none", f"benchmark-stage: B3\n  tool-versions: echo \"bash ${{BASH_VERSINFO[0]}}\""))
     pipeline = repository.add("pipelines", PIPELINE, requires=[f"{TOOL}==0.1.0"])
     for name in ("LICENSE", "README.md"):
         shutil.copy(tool / name, pipeline)
-    recipe = (tool / "conda-recipe/meta.yaml").read_text().partition("\ntest:")[0]
-    (pipeline / "conda-recipe/meta.yaml").write_text(f"{recipe}    - {TOOL} ==0.1.0 py_0\n")
+    requirements = recipe.read_text().partition("\ntest:")[0]
+    (pipeline / "conda-recipe/meta.yaml").write_text(f"{requirements}    - {TOOL} ==0.1.0 py_0\n")
     project = (tool / "pyproject.toml").read_text().replace(TOOL, PIPELINE).replace("gwflow_ont_line_count", "gwflow_ont_production")
     (pipeline / "pyproject.toml").write_text(project.replace("image-manifest.json", "science-profile.toml").replace(
         '"gwflow>=1.2.0,<2"', f'"gwflow>=1.2.0,<2", "{TOOL}==0.1.0"'))
@@ -189,6 +189,8 @@ def test_a_second_build_of_the_same_source_gives_the_same_manifest(released, tmp
     repository, first = released
     second = build(repository, tmp_path / "release")
     assert list(second) == sorted(second)
+    comparison = repository.dev("compare", first / "release.json", tmp_path / "release/release.json")
+    assert comparison.stdout.splitlines()[-2:] == [f"Built again from the same source: {TOOL}, {PIPELINE}", "The releases have the same content."]
     for name in second["packages"]:
         # Conda writes the time and the directory of a build into the package. The README of the repository says so.
         second["packages"][name]["conda_sha256"] = sha256(first / f"channel/noarch/{name}-0.1.0-py_0.conda")

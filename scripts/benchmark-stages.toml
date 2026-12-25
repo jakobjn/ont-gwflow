@@ -12,10 +12,15 @@
 "cnv.*" = "B3"
 # The benchmark has no gates, so only the acceptance sees them.
 "alignment_gate.*" = "B6"
+# These three decide the karyotype, which DeepVariant reads.
+"alignment_gate.min_depth_mapping_quality" = "B3"
+"alignment_gate.min_karyotype_depth" = "B3"
+"alignment_gate.max_copy_deviation" = "B3"
 
 [reference-bundle]
-# The genome, and everything that an arm aligns to.
-"fasta" = "B2"
+# The downsampling measures the depth with the length of the genome.
+"fasta" = "B1"
+# Everything else that an arm aligns to.
 "fai" = "B2"
 "dict" = "B2"
 "minimap2_index" = "B2"
@@ -25,6 +30,7 @@
 "loo_*" = "B2"
 # What a caller reads, and the truth.
 "par_regions" = "B3"
+"depth_regions" = "B3"
 "qdnaseq_bins" = "B3"
 "tandem_repeats_bed" = "B3"
 "severus_pon" = "B3"
@@ -34,9 +40,8 @@
 "pathstr_controls" = "B3"
 "methylation_controls" = "B3"
 "benchmark_*" = "B3"
-# The gates, and the databases that annotate a finished callset.
+# The gate for contamination, and the databases that annotate a finished callset.
 "contamination_*" = "B6"
-"depth_regions" = "B6"
 "colorsdb_*" = "B6"
 "gnomad_sv_*" = "B6"
 "ont1000g_sv_vcf" = "B6"

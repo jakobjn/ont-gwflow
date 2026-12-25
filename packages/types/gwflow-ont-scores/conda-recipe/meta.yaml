@@ -31,3 +31,6 @@ about:
   summary: {{ project["description"] }}
   license: MIT
   license_file: LICENSE
+
+extra:
+  benchmark-stage: B3
