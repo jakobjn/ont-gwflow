@@ -115,7 +115,7 @@ class Call:
         elif reads < min_reads or self.blurred >= reads / 4 or far_off or disagree:
             status = "unclear"
         elif self.fits(self.having) and self.fits(self.others):
-            return Answer(self.name, "judged", copies, self.copies[copies], reads, having)
+            return Answer(self.name, "judged", copies, ploidy, self.copies[copies], reads, having)
         else:
             status = "poor_fit"
         return Answer(self.name, status, reads=reads, allele_reads=having)

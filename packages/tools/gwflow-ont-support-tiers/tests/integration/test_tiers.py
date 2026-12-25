@@ -40,6 +40,12 @@ def cnv_callset(*cnvs, regions=(("chr1", 0, 32000, None),)):
     return {"schema_version": 1, "error_mode": "read_depth", "not_assessed": [], "regions": regions, "cnvs": list(cnvs)}
 
 
+def answers(graph):
+    """What the graph says about each call: the number of copies, or why it says nothing."""
+    rows = [f"{name}\tjudged\t{says}\t{1 if name.endswith('x') else 2}\t60\t30\t15" if type(says) is int else f"{name}\t{says}" + "\t." * 5 for name, says in graph.items()]
+    return "\n".join(["record\tstatus\tcopies\tploidy\tquality\treads\tallele_reads", *rows, ""])
+
+
 def info(record):
     return dict(field.partition("=")[::2] for field in record[7].split(";"))
 
@@ -63,29 +69,38 @@ class Tiers:
         return [(record[2], record[6], info(record)["ERROR_MODES"]) for record in self.records]
 
     @property
+    def genotypes(self):
+        """The tier, the genotype, and the genotype that it had before, by ID."""
+        return {record[2]: (record[6], record[9].split(":")[0], info(record).get("GENOTYPE_BEFORE")) for record in self.records}
+
+    @property
+    def graph(self):
+        return {record[2]: info(record).get("GRAPH") for record in self.records}
+
+    @property
     def depth(self):
         return {record[2]: info(record).get("DEPTH") for record in self.records}
 
 
 @pytest.fixture
 def start(run_directory, runtime_image):
-    def start(merged=(), mosaic=(), cnvs=None, replace=None):
+    def start(merged=(), mosaic=(), cnvs=None, graph=None, replace=None):
         image = runtime_image("gwflow-ont-support-tiers")
         inputs = {"merged.vcf": vcf(*merged, header=CONSENSUS_HEADER), "mosaic.vcf": vcf(*mosaic, header=LONGCALLD_HEADER)}
         run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": image},
-                            files=compress(image, inputs) | {"cnvs.json": cnvs or cnv_callset()} | (replace or {}))
-        run.image = image
-        run.run()
+                            files=compress(image, inputs) | {"cnvs.json": cnvs or cnv_callset(), "answers.tsv": answers(graph or {})} | (replace or {}))
+        run.task = "tiers__S1.A3" if graph is None else "resolved__S1.A3"
+        run.run(run.task)
         return run
     return start
 
 
 @pytest.fixture
 def judge(start):
-    def judge(merged=(), mosaic=(), cnvs=None):
-        run = start(merged, mosaic, cnvs)
-        run.wait()
-        tiers = Tiers(run.results / "S1/A3/tiers")
+    def judge(merged=(), mosaic=(), cnvs=None, graph=None, **options):
+        run = start(merged, mosaic, cnvs, graph, **options)
+        run.wait(run.task)
+        tiers = Tiers(run.results / "S1/A3" / run.task.partition("__")[0])
         # Nothing is lost, and every call that does not pass is in the list.
         assert [record[2] for record in tiers.records if not record[2].startswith("depth_")] == [
             line.split("\t")[2] for line in vcf(*merged).splitlines() if not line.startswith("#")]
@@ -119,9 +134,9 @@ def test_a_region_in_conflict_never_passes(judge):
     assert [(name, tier) for name, tier, _ in tiers.tiers] == [("v2000", "check"), ("v2040", "check"), ("v2500", "check"), ("sv1", "check")]
     # One line for each region, from its first to its last base, which counts from 0 as in every BED file
     assert [list(row.values()) for row in tiers.unresolved] == [
-        ["chr1", "1999", "2040", "r1", "conflict", "v2000,v2040", BOTH, "."],
-        ["chr1", "2499", "2500", "r2", "not_compared", "v2500", BOTH, "."],
-        ["chr1", "9999", "10052", "sv1", "conflict", "sv1", "sniffles2,longcalld", "deepvariant:chr1_10001_DEL_49"]]
+        ["chr1", "1999", "2040", "r1", "conflict", "v2000,v2040", BOTH, ".", ".,.", "none"],
+        ["chr1", "2499", "2500", "r2", "not_compared", "v2500", BOTH, ".", ".", "none"],
+        ["chr1", "9999", "10052", "sv1", "conflict", "sv1", "sniffles2,longcalld", "deepvariant:chr1_10001_DEL_49", ".", "none"]]
 
 
 def test_the_read_depth_is_a_kind_of_evidence_of_its_own(judge):
@@ -171,8 +186,100 @@ def test_callers_that_make_the_same_mistakes_never_pass(start):
     """If the benchmark shows that DeepVariant and longcallD fail together, one value of the profile takes the tier from all that only they have."""
     profile = (EXAMPLE / "profile.toml").read_text().replace('"pileup"', '"phased_consensus"')
     run = start([merged_small(snv(500), BOTH, "agree")], replace={"profile.toml": profile})
-    run.wait()
+    run.wait(run.task)
     assert Tiers(run.results / "S1/A3/tiers").tiers == [("v500", "check", "phased_consensus")]
+
+
+def called(name, genotype, says, merge="one_caller", region=None, contig="chr1"):
+    """A small variant with what each caller says itself. A caller with a filter does not call it."""
+    position = int(name.strip("vx"))
+    callers = ",".join(statement.split(":")[0] for statement in says.split(",") if statement.count(":") == 1)
+    record = small("deepvariant", snv(position, contig), genotype, status=".").split("\t")
+    record[2], record[7] = name, f"CALLERS={callers};MERGE={merge};REGION={region or name};STRATUM=elsewhere;GENOTYPES={says}"
+    return "\t".join(record)
+
+
+def test_the_graph_is_a_kind_of_evidence_of_its_own(judge):
+    """It counts if the reads have the call on as many copies as its caller says. If no caller states a number, any number will do."""
+    unknown = merged_sv("sv2", deletion(6000, 60), "cutesv", "one_callset").replace("kanpig:0/1", "kanpig:./.").replace("0/1:40", "./.:40")
+    tiers = judge(
+        [called("v500", "0/1", "deepvariant:0/1,longcalld:0|1", "agree"), called("v1000", "0/1", "deepvariant:0/1"), called("v1100", "0/1", "deepvariant:0/1"),
+         called("v1200", "0/1", "longcalld:0|1,deepvariant:0/0:RefCall"), called("v1300", "1/1", "longcalld:1|1"), called("v1400", "0/1", "deepvariant:0/1"),
+         merged_sv("sv1", deletion(3000, 52), "sniffles2,cutesv", "one_callset"), unknown, called("v2500x", "1", "longcalld:0|1", contig="chrX")],
+        cnvs=cnv_callset(cnv(20000, 23000)),
+        graph={"v1000": 1, "v1100": 2, "v1200": 0, "v1300": 2, "v1400": "not_in_graph", "sv1": 1, "sv2": 2, "v2500x": 1, "depth_DEL_chr1_20000_23000": "no_sequence"})
+    assert tiers.tiers == [
+        ("v500", "PASS", "pileup,phased_consensus"), ("v1000", "PASS", "pileup,graph_genotyping"), ("v1100", "check", "pileup"), ("v1200", "check", "phased_consensus"),
+        ("v1300", "PASS", "phased_consensus,graph_genotyping"), ("v1400", "check", "pileup"), ("sv1", "PASS", "read_signatures,graph_genotyping"),
+        ("sv2", "PASS", "read_signatures,graph_genotyping"), ("depth_DEL_chr1_20000_23000", "check", "read_depth"),
+        ("v2500x", "PASS", "phased_consensus,graph_genotyping")]
+    assert tiers.graph == {
+        "v500": None, "v1000": "supports", "v1100": "other_copies", "v1200": "other_allele", "v1300": "supports", "v1400": "not_in_graph", "sv1": "supports",
+        "sv2": "supports", "depth_DEL_chr1_20000_23000": "no_sequence", "v2500x": "supports"}
+    # A genotype is only added where nobody could give one. The quality and the phase set of the old one go with it.
+    assert {name: genotype for name, (_, genotype, before) in tiers.genotypes.items() if before} == {"sv2": "1/1"}
+    assert tiers.genotypes["sv2"][2] == "./." and tiers.records[7][9] == "1/1:.:50:.:20:9,11"
+    assert [(row["records"], row["graph"], row["local_assembly"]) for row in tiers.unresolved] == [
+        ("v1100", "other_copies", "none"), ("v1200", "other_allele", "none"), ("v1400", "not_in_graph", "none"), ("depth_DEL_chr1_20000_23000", "no_sequence", "none")]
+
+
+# Two callers with two variants near each other. DeepVariant has the first on one copy, and longcallD on both. The third variant has only longcallD.
+DEEPVARIANT, LONGCALLD, NOBODY = {"v2000": "PASS", "v2040": "PASS", "v2080": "check"}, dict.fromkeys(("v2000", "v2040", "v2080"), "PASS"), dict.fromkeys(("v2000", "v2040", "v2080"), "check")
+
+
+@pytest.mark.parametrize("graph, tiers, first", [
+    ((1, 1, 0), DEEPVARIANT, ("0/1", None)),
+    ((2, 1, 1), LONGCALLD, ("1/1", "0/1")),
+    # Each side is right about one variant, or one variant of the other side is there too.
+    ((2, 1, 0), NOBODY, ("0/1", None)), ((1, 1, 1), NOBODY, ("0/1", None)),
+    ((1, 0, 0), NOBODY, ("0/1", None)), ((1, 1, "unclear"), NOBODY, ("0/1", None)), (("above_cap",) * 3, NOBODY, ("0/1", None)),
+], ids=["DeepVariant", "longcallD", "half of each", "one more", "one less", "unclear", "above the cap"])
+def test_a_conflict_passes_only_if_the_graph_supports_one_side_and_nothing_of_the_other(judge, graph, tiers, first):
+    """The calls of the other side stay, and a person looks at them."""
+    region = {"merge": "conflict", "region": "r1"}
+    result = judge(
+        [called("v2000", "0/1", "deepvariant:0/1,longcalld:1|1", **region), called("v2040", "0/1", "deepvariant:0/1,longcalld:0|1", **region),
+         called("v2080", "0/1", "longcalld:0|1", **region)],
+        graph=dict(zip(("v2000", "v2040", "v2080"), graph)))
+    assert {name: tier for name, tier, _ in result.tiers} == tiers
+    assert result.genotypes["v2000"][1:] == first and result.genotypes["v2040"][1:] == ("0/1", None)
+
+
+@pytest.mark.parametrize("merge, tier", [("conflict", "check"), ("not_compared", "PASS")])
+def test_the_graph_cannot_choose_between_callers_with_the_same_numbers(judge, merge, tier):
+    """They can still disagree about which variants are on one copy. If they were only never compared, nothing says that they do."""
+    result = judge([called(name, "0/1", "deepvariant:0/1,longcalld:0|1", merge, "r1") for name in ("v2000", "v2040")], graph={"v2000": 1, "v2040": 1})
+    assert [found for _, found, _ in result.tiers] == [tier] * 2
+
+
+def test_a_structural_variant_whose_copies_are_in_conflict(judge):
+    """kanpig counts one copy, and DeepVariant two. Its evidence is also that of the copy-number variant that is the same event."""
+    record = merged_sv("sv1", deletion(1000, 4000), "sniffles2,deepvariant", "conflict") + ""
+    record = record.replace("GENOTYPES=kanpig:0/1", "GENOTYPES=kanpig:0/1,deepvariant:1/1")
+    tiers = judge([record], cnvs=cnv_callset(cnv(1000, 5000)), graph={"sv1": 2, "depth_DEL_chr1_1000_5000": "no_sequence"})
+    modes = {"read_signatures", "pileup", "read_depth", "graph_genotyping"}
+    assert {(name, tier) for name, tier, _ in tiers.tiers} == {("sv1", "PASS"), ("depth_DEL_chr1_1000_5000", "PASS")}
+    assert all(set(found.split(",")) == modes for _, _, found in tiers.tiers)
+    assert tiers.genotypes["sv1"] == ("PASS", "1/1", "0/1")
+
+
+def test_one_value_takes_the_evidence_of_the_graph_back(judge):
+    """What it says stays in the record, but neither a tier nor a genotype depends on it."""
+    profile = (EXAMPLE / "profile.toml").read_text().replace('graph_error_mode = "graph_genotyping"', 'graph_error_mode = "none"')
+    assert '"none"' in profile
+    region = {"merge": "conflict", "region": "r1"}
+    tiers = judge([called("v1000", "0/1", "deepvariant:0/1"), called("v2000", "0/1", "deepvariant:0/1,longcalld:1|1", **region)],
+                  graph={"v1000": 1, "v2000": 2}, replace={"profile.toml": profile})
+    assert tiers.tiers == [("v1000", "check", "pileup"), ("v2000", "check", "pileup,phased_consensus")]
+    assert tiers.graph == {"v1000": "supports", "v2000": "supports"} and tiers.genotypes["v2000"] == ("check", "0/1", None)
+
+
+@pytest.mark.parametrize("graph", [{"v1000": 1}, {"v1000": 1, "v1100": 1, "v500": 1}, {"v1000": 1, "v1100": 1, "v9": 1}], ids=["one less", "a call that passes", "unknown"])
+def test_answers_about_other_calls_are_refused(start, graph):
+    run = start([called("v500", "0/1", "deepvariant:0/1,longcalld:0|1", "agree"), called("v1000", "0/1", "deepvariant:0/1"), called("v1100", "0/1", "deepvariant:0/1")], graph=graph)
+    with pytest.raises(AssertionError):
+        run.wait(run.task)
+    assert "The answers of the graph are not about the calls that do not pass" in run.failure_logs()
 
 
 @pytest.mark.parametrize(("replace", "reason"), [
@@ -186,6 +293,6 @@ def test_unfit_input_is_refused(start, runtime_image, replace, reason):
         replace = {replace: compress(runtime_image("gwflow-ont-support-tiers"), {replace.removesuffix(".gz"): vcf()})[replace][:-28]}
     run = start([merged_small(snv(500), BOTH, "agree")], replace=replace)
     with pytest.raises(AssertionError):
-        run.wait()
+        run.wait(run.task)
     log = run.failure_logs().replace("tiers__S1.A3", "")  # gwflow names the Task.
     assert reason in log and not any(word in log for word in ("S1", "chr", "0/1"))

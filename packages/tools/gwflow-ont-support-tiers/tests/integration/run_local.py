@@ -18,10 +18,10 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASK = "tiers__S1.A3"
+TASK, WITH_GRAPH = "tiers__S1.A3", "resolved__S1.A3"
 # The callset of the merge's own example, with two copy-number variants. Each is (chromosome, position, tier, kinds of evidence, what the read depth
 # says), worked out by hand.
-READS, PHASED, PILEUP, DEPTH = "read_signatures", "phased_consensus", "pileup", "read_depth"
+READS, PHASED, PILEUP, DEPTH, GRAPH = "read_signatures", "phased_consensus", "pileup", "read_depth", "graph_genotyping"
 TIERS = [
     ("chr1", 500, "PASS", [PILEUP, PHASED], None),
     ("chr1", 1000, "check", [PILEUP], None),
@@ -46,6 +46,10 @@ TIERS = [
 ]
 UNRESOLVED = [("1000", "one_caller"), ("1500", "one_caller"), ("2000", "conflict"), ("10000", "conflict"), ("24500", "one_error_mode"),
               ("100", "one_caller"), ("500", "one_error_mode")]
+# What the graph changes: the tier, the genotype, and the kinds of evidence. The answers are those of gwflow-ont-graph-genotype for its own example.
+# DeepVariant's variant at 1000 is there. longcallD's at 1500 is not. In the conflict, longcallD is right: the first variant is on both copies.
+CHANGED = {1000: ("PASS", "0/1", [PILEUP, GRAPH]), 2000: ("PASS", "1/1", [PILEUP, PHASED, GRAPH]), 2040: ("PASS", "0/1", [PILEUP, PHASED, GRAPH])}
+STILL_UNRESOLVED = [("1500", "other_allele"), ("10000", "similar_call"), ("24500", "no_sequence"), ("100", "no_graph"), ("500", "no_sequence")]
 
 
 def gwflow(*args):
@@ -75,6 +79,14 @@ def exercise(work):
 
     first = run(TIERS)
     assert [(str(int(line[1]) + 1), line[4]) for line in lines(results / "unresolved.bed.gz")] == UNRESOLVED
+    before = {(record[0], int(record[1])): record for record in lines(results / "backbone.vcf.gz")}
+    gwflow("run", WITH_GRAPH)
+    gwflow("wait", WITH_GRAPH, "--interval", "1", "--timeout", "600")
+    after = {(record[0], int(record[1])): record for record in lines(work / "results/S1/A3/resolved/backbone.vcf.gz")}
+    changed = {place[1]: (record[6], record[9].split(":")[0], judged(record)[3]) for place, record in after.items() if judged(record) != judged(before[place])}
+    assert after.keys() == before.keys() and changed == CHANGED, changed
+    listed = [(str(int(line[1]) + 1), line[8]) for line in lines(work / "results/S1/A3/resolved/unresolved.bed.gz")]
+    assert listed == STILL_UNRESOLVED, listed
     gwflow("clean", TASK, "--delete")
     assert status()["next_action"] == "reuse"
     assert run(TIERS) == first

@@ -20,7 +20,7 @@ OPEN_BASES = str.maketrans(dict.fromkeys("BDHKMRSVWY", "N"))  # GRCh38 leaves a 
 REFUSED = 3  # The exit status for a reason that names no person and no variant, so the job log can have it
 
 Window = namedtuple("Window", ["contig", "start", "end", "record", "region", "reason", "status"])
-Answer = namedtuple("Answer", ["record", "status", "copies", "quality", "reads", "allele_reads"], defaults=[None] * 4)
+Answer = namedtuple("Answer", ["record", "status", "copies", "ploidy", "quality", "reads", "allele_reads"], defaults=[None] * 5)
 
 
 class Refused(Exception):

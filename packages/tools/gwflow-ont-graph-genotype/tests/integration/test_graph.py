@@ -110,6 +110,9 @@ def test_the_answers(ask):
         # A run of one base beside this one is shorter in all of its reads, which is a frequent mistake, and says nothing about the call.
         "run": ("judged", "1"),
         "deep": ("too_many_reads", "."), "x": ("judged", "1"), "chr2": ("no_graph", ".")}
+    # The sample is a man, so the call on chrX is on the only copy.
+    ploidy = {name: row["ploidy"] for name, row in rows(results / "graph/answers.tsv").items() if row["status"] == "judged"}
+    assert ploidy == dict.fromkeys(("het", "hom", "absent", "deletion", "insertion", "run"), "2") | {"x": "1"}
     assert metrics(results / "graph/metrics.json") == {"second_look_calls_without_graph": 1}
 
 
@@ -193,7 +196,7 @@ def test_the_cap_holds_for_the_whole_sample_and_conflicts_come_first(ask):
 def test_a_sample_without_anything_to_examine(ask):
     """Every job still writes its output. The answers say why no call was examined."""
     results = ask([region(call("het", SNV["het"]))], [call("het", SNV["het"])], changed=[("max_regions = 100", "max_regions = 0")])
-    assert [list(row.values()) for row in rows(results / "graph/answers.tsv").values()] == [["het", "above_cap", ".", ".", ".", "."]]
+    assert [list(row.values()) for row in rows(results / "graph/answers.tsv").values()] == [["het", "above_cap", ".", ".", ".", ".", "."]]
 
 
 def test_a_missing_call_stops_the_sample_without_naming_it(start):

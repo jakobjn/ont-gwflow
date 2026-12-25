@@ -43,7 +43,7 @@ Only regions that can be examined count for the cap. `metrics` has `second_look_
 
 | `status` | Meaning |
 | --- | --- |
-| `judged` | The graph has the allele, and the reads say on how many copies the sample has it: `copies` is 0, 1, or 2. `quality` is `GQ` of `vg call`. |
+| `judged` | The graph has the allele, and the reads say on how many copies the sample has it: `copies` is 0, 1, or 2, of the `ploidy` copies that it has of the place. `quality` is `GQ` of `vg call`. |
 | `not_in_graph` | The graph does not have the allele. It says nothing about the call. |
 | `poor_fit` | The reads differ from every path of the graph in the same way. The sample has an allele there that the graph lacks. |
 | `unclear` | There are fewer than `min_reads` reads, the quality is below `min_genotype_quality`, `vg call` and the reads do not say the same, or another variant reaches into the place. |
