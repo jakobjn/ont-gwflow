@@ -89,7 +89,10 @@ So `chrX_PAR` and the like have no truth for them, and the scores say so.
 
 - The tests plan the whole pipeline on invented reads. They run the reset and the intake with the real samtools, and check that production's reader of deliveries refuses the results.
 - [gwflow-ont-score-small](../../tools/gwflow-ont-score-small) runs both real scorers on constructed callsets.
-- **The whole pipeline has not run**, neither on invented reads nor on a real genome. The times and sizes in `site.toml` are estimates.
+- By hand, the whole pipeline ran once on the invented reads of a small genome, with the real tools and the stand-in for DeepVariant. Both scorers gave the stand-in a recall and precision of 1, as expected.
+  longcallD found only 3% of the variants, because all invented reads had the same strand, and longcallD drops a variant that is seen on one strand only. Reads from both strands gave 99% in a
+  separate test. So give invented reads both strands if you score longcallD.
+- **It has not run on a real genome, and not with the real DeepVariant.** The times and sizes in `site.toml` are estimates.
 
 ## Test a checkout
 
