@@ -47,8 +47,12 @@ def _image(path):
 
 
 def _command(script):
-    """Run a whole Bash script, and stop at the first failure. The image sets the PATH, and has no environment to start."""
-    return shlex.join(["bash", "-euo", "pipefail", "-c", script])
+    """Run a whole Bash script, and stop at the first failure. The image sets the PATH, and has no environment to start.
+
+    The home directory is the user's own, whose Python packages would replace those of the image. So the job gets another one.
+    """
+    start = "umask o=\nmkdir scratch\nexport HOME=$PWD/scratch TMPDIR=$PWD/scratch"
+    return shlex.join(["bash", "-euo", "pipefail", "-c", f"{start}\n{script}\nrm -r scratch"])
 
 
 def _choose_ploidy(contigs):
@@ -70,19 +74,12 @@ fi"""
 
 
 def _call(sample, contigs, model, cores):
-    """Call the contigs of one shard.
-
-    The home directory is the user's own, whose Python packages would replace those of the image. So the job gets another one.
-    """
-    return f"""umask o=
-mkdir scratch
-export HOME=$PWD/scratch TMPDIR=$PWD/scratch
-{_choose_ploidy(contigs)}
+    """Call the contigs of one shard."""
+    return f"""{_choose_ploidy(contigs)}
 /opt/deepvariant/bin/run_deepvariant --model_type {model} --ref genome.fa --reads alignment.bam \\
     --regions "{' '.join(contigs)}" --sample_name {shlex.quote(sample)} "${{ploidy[@]}}" --phase_vcf=false \\
     --output_vcf {CALLS['vcf']} --output_gvcf {CALLS['gvcf']} \\
-    --num_shards {cores} --intermediate_results_dir scratch
-rm -r scratch"""
+    --num_shards {cores} --intermediate_results_dir scratch"""
 
 
 def _gather(shards, contigs, cores):
@@ -92,8 +89,7 @@ def _gather(shards, contigs, cores):
     awk {shlex.quote(JOIN)} | bgzip --threads {cores} > calls.{suffix}
 tabix --preset vcf calls.{suffix}""" for suffix in ("vcf.gz", "g.vcf.gz"))
     # The gVCF file has records for every contig, also without reads.
-    return f"""umask o=
-{joined}
+    return f"""{joined}
 if [ "$(tabix --list-chroms {CALLS['gvcf']} | paste -sd ' ')" != "{' '.join(contigs)}" ]; then
     echo "{CALLS['gvcf']} does not have each contig once, in the order of the reference" >&2
     exit 1
