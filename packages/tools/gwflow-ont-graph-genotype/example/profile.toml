@@ -1,0 +1,26 @@
+[windows]
+max_regions = 100
+max_allele_length = 10000
+# Shorter than for a real genome, because the invented one has no long runs of one base
+min_homopolymer_length = 5
+
+[genotypes]
+min_genotype_quality = 20
+min_reads = 10
+max_window_reads = 80
+min_sequence_similarity = 0.95
+min_homopolymer_length = 5
+
+[resources.windows]
+memory = "500m"
+walltime = "00:10:00"
+
+[resources.genotypes]
+map_cores = 2
+map_memory = "1g"
+map_walltime = "00:10:00"
+split_memory = "500m"
+split_walltime = "00:10:00"
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
