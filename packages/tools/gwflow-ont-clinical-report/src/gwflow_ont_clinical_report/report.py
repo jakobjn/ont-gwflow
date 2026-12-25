@@ -1,0 +1,271 @@
+"""Write the report on one sample. The Task carries this text in its command, so it uses only the standard library.
+
+Usage: report.py REQUEST, where REQUEST is a JSON object. Everything that people wrote comes from files: review.json names the signed record.
+Other users can often read arguments and job logs, so no message shows a name or a finding.
+"""
+
+import gzip
+import hashlib
+import json
+import re
+import sys
+import unicodedata
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+MARK = "Not validated for clinical use"
+# The outcomes of a check in a sample that gets a report. A check that was not assessed must never look like a passed one.
+OUTCOMES = {"flag": "Flag", "not_assessed": "Not assessed", "pass": "Passed"}
+STYLE = """
+@page { size: A4; margin: 14mm; }
+body { margin: 0 auto; max-width: 62rem; padding: 1rem; font: 15px/1.5 "Segoe UI", "Liberation Sans", Arial, sans-serif; color: #1a1a1a; background: #fff; }
+h1 { font-size: 1.6rem; margin: 1rem 0 .5rem; }
+h2 { font-size: 1.2rem; margin: 0 0 .5rem; }
+h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
+section { border-top: 2px solid #1a1a1a; margin-top: 1.5rem; padding-top: .75rem; }
+.pages, .pages > * > tr > td { width: 100%; border: 0; padding: 0; }
+table { border-collapse: collapse; }
+section table { width: 100%; margin: .5rem 0 1rem; font-size: .9rem; }
+section th, section td { border: 1px solid #b5b5b5; padding: .3rem .5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+section td { min-width: 6.5em; }
+section th { background: #efefef; white-space: nowrap; }
+section tr { break-inside: avoid; }
+h2, h3 { break-after: avoid; }
+.mark { margin: 0 0 .5rem; padding: .25rem .5rem; border: 2px solid #9b1c1c; color: #9b1c1c; font-weight: 700; }
+.flag, .not_assessed { font-weight: 700; }
+.flag { background: #fdecc8; }
+.not_assessed { background: #e4e4e4; }
+"""
+
+
+def main():
+    request = json.loads(sys.argv[1])
+    review = read("review.json")
+    stated = review["identity"]
+    content = Path(review["files"]["record"]).read_bytes()
+    if hashlib.sha256(content).hexdigest() != stated["record_sha256"]:
+        sys.exit("The review record changed after this report was planned. Run gwflow again, which checks the new record.")
+    record = json.loads(content)
+    check_results(record, read("unsigned.json"), [*request["verdicts"], *request["callsets"]])
+    verdicts = [read(f"results/{name}") for name in request["verdicts"]]
+    if any(judged["outcome"] not in OUTCOMES for verdict in verdicts for judged in (verdict, *verdict["checks"])):
+        sys.exit("A quality gate stopped this sample, so it gets no report.")
+    reported = [(candidate, look_up(candidate, number, request["callsets"]))
+                for number, candidate in enumerate(record["candidates"], start=1) if candidate["decision"] == "report"]
+    signed_on = max(signature["signed_on"] for signature in record["signatures"])
+    mark = None if request["acceptance"] else f"{MARK}. {request['not_accepted']}"
+    page = Page(f"Report on sample {stated['sample_id']}", f"Signed on {signed_on}", mark)
+    write_variants(page, record, reported, request["callsets"])
+    write_quality(page, verdicts)
+    write_limits(page, verdicts, request)
+    write_origin(page, record, stated["runs"], request)
+    write_review(page, record["signatures"])
+    Path("report.html").write_text(page.html(), encoding="utf-8")
+
+
+def read(path):
+    return json.loads(Path(path).read_text())
+
+
+def check_results(record, unsigned, names):
+    """The signatures count only for the results that the reviewers saw. Compare them with the current ones, and with the files at hand."""
+    signed, current = record["results"], dict(unsigned["results"])
+    for name in names:
+        with Path("results", name).open("rb") as stream:
+            current[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    if changed := sorted(name for name in signed.keys() | current.keys() if signed.get(name) != current.get(name)):
+        sys.exit(f"The review record was signed for other results. These are not the ones that were reviewed: {', '.join(changed)}. "
+                 "Review the sample again.")
+    if any(record[field] != unsigned[field] for field in ("sample", "runs", "release")):
+        sys.exit("The review record was signed for another sample, other sequencing runs, or another release. Review the sample again.")
+
+
+def look_up(candidate, number, callsets):
+    """The filter and the copies of a variant in its callset, so that the report does not rest on what someone typed."""
+    if candidate["callset"] not in callsets:
+        sys.exit(f"Candidate {number} of the review record is from {candidate['callset']}, but the callsets are {', '.join(callsets)}.")
+    start = [candidate["chromosome"], str(candidate["position"])]
+    with gzip.open(Path("results", candidate["callset"]), "rt") as lines:
+        for line in lines:
+            if line.split("\t", 2)[:2] == start:
+                _, _, _, reference, alternatives, _, passed, _, names, values = line.rstrip("\n").split("\t")[:10]
+                genotype = dict(zip(names.split(":"), values.split(":")))["GT"]
+                codes = {bases: str(code) for code, bases in enumerate(alternatives.split(","), start=1)}
+                called = re.split("[/|]", genotype)
+                copies = called.count(codes.get(candidate["alternative"]))
+                if reference == candidate["reference"] and copies:
+                    return passed, f"{copies} of {len(called)} (GT {genotype})"
+    sys.exit(f"Candidate {number} of the review record is not a variant of this sample in {candidate['callset']}. Compare its position and alleles "
+             "with the callset.")
+
+
+class Page:
+    """An HTML document. Its text is escaped when it is written, so no text can change the structure.
+
+    Without an acceptance record, the mark is in the title, in every section, and on every printed page. A new section gets it by itself.
+    """
+
+    def __init__(self, title, date, mark):
+        self.mark = mark
+        self.root = ET.Element("html", lang="en")
+        head = add(self.root, "head")
+        add(head, "meta", charset="utf-8")
+        # Nothing may be loaded or run, even if a mistake here lets a text through.
+        add(head, "meta", http_equiv="Content-Security-Policy", content="default-src 'none'; style-src 'unsafe-inline'")
+        add(head, "meta", name="viewport", content="width=device-width")
+        add(head, "title", f"{MARK}: {title}" if mark else title)
+        ET.SubElement(head, "style").text = STYLE
+        pages = add(add(self.root, "body"), "table", class_="pages", role="presentation")
+        if mark:
+            # Browsers print the head of a table again on every page.
+            add(add(add(add(pages, "thead"), "tr"), "td"), "p", MARK, class_="mark")
+        self.content = add(add(add(pages, "tbody"), "tr"), "td")
+        add(self.content, "h1", title)
+        add(self.content, "p", date)
+
+    def section(self, title):
+        section = add(self.content, "section")
+        add(section, "h2", title)
+        if self.mark:
+            add(section, "p", self.mark, class_="mark")
+        return section
+
+    def html(self):
+        return f"<!DOCTYPE html>\n{ET.tostring(self.root, encoding='unicode', method='html')}\n"
+
+
+def add(parent, tag, text=None, **attributes):
+    child = ET.SubElement(parent, tag, {name.rstrip("_").replace("_", "-"): value for name, value in attributes.items()})
+    if text is not None:
+        child.text = "".join(map(visible, str(text)))
+    return child
+
+
+def visible(character):
+    """Show a character that is not text, or that changes the direction of the text around it, as a question mark in a box."""
+    control = unicodedata.category(character) in ("Cc", "Cs") or unicodedata.bidirectional(character) in (
+        "LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI")
+    return "\N{REPLACEMENT CHARACTER}" if control else character
+
+
+def add_table(section, heads, rows, outcomes=None):
+    """Add a table. `outcomes` gives the outcome of each row, which decides how its first cell looks."""
+    table = add(section, "table")
+    head = add(add(table, "thead"), "tr")
+    for text in heads:
+        add(head, "th", text, scope="col")
+    body = add(table, "tbody")
+    for number, row in enumerate(rows):
+        line = add(body, "tr")
+        for column, text in enumerate(row):
+            style = {"class_": outcomes[number]} if outcomes and column == 0 else {}
+            add(line, "td", text, **style)
+
+
+def write_variants(page, record, reported, callsets):
+    section = page.section("Reported variants")
+    if reported:
+        add_table(section, ["Variant", "Copies", "Filter", "Callset", "Comment of the reviewers"], [
+            [f"{candidate['chromosome']}:{candidate['position']} {allele(candidate['reference'])} > {allele(candidate['alternative'])}",
+             copies, passed, callsets[candidate["callset"]], candidate["comment"]] for candidate, (passed, copies) in reported])
+    else:
+        add(section, "p", "The reviewers reported no variant from the callsets that this report can show.")
+    if left_out := len(record["candidates"]) - len(reported):
+        add(section, "p", f"Other variants that they looked at and left out: {left_out}.")
+    add(section, "p", "A variant that is missing here is not excluded. The section on the limits says what this report cannot show, and what was not assessed.")
+
+
+def allele(bases):
+    return bases if len(bases) <= 50 else f"{bases[:20]}… ({len(bases):,} characters)"
+
+
+def write_quality(page, verdicts):
+    section = page.section("Quality of the sample")
+    for verdict in verdicts:
+        add(section, "h3", f"Checks after the {spaced(verdict['gate'])}")
+        open_checks = [check for check in verdict["checks"] if check["outcome"] != "pass"]
+        add(section, "p", "The sample is flagged: the first checks in this table did not pass, or could not be made. Read the results with that in mind."
+            if open_checks else "Every check passed.")
+        checks = open_checks + [check for check in verdict["checks"] if check["outcome"] == "pass"]
+        add_table(section, ["Outcome", "Check", "Value", "Limits", "Reason", "What to do"], [
+            [OUTCOMES[check["outcome"]], spaced(check["metric"]), shown(check["value"]), limits(check), reason(check), check["action"] or ""]
+            for check in checks], [check["outcome"] for check in checks])
+        if verdict["information"]:
+            add(section, "p", "These values were measured, but nothing judges them:")
+            add_table(section, ["Measurement", "Value"], [[spaced(entry["metric"]), shown(entry["value"], entry["reason"])]
+                                                          for entry in verdict["information"]])
+
+
+def spaced(name):
+    return name.replace("_", " ").replace("n50", "N50")
+
+
+def shown(value, reason=None):
+    if value is None:
+        return f"Not measured. {reason}" if reason else "Not measured"
+    return f"{value:,}" if type(value) in (int, float) else str(value)
+
+
+def limits(check):
+    threshold = check["threshold"]
+    texts = [f"{spaced(name)} {shown(threshold[name])}" for name in ("stop_below", "flag_below", "flag_above", "stop_above") if name in threshold]
+    if "expected" in threshold:
+        texts.append(f"expected {' or '.join(threshold['expected'])}")
+    return "; ".join(texts) + (" (not validated)" if check["provisional"] else "")
+
+
+def reason(check):
+    if check["reason"] or check["outcome"] == "pass":
+        return check["reason"] or ""
+    return "The value is not an expected one." if "expected" in check["threshold"] else "The value is outside the limits."
+
+
+def write_limits(page, verdicts, request):
+    section = page.section("What was not assessed, and the limits of this report")
+    checks = [check for verdict in verdicts for check in verdict["checks"]]
+    # The gates say what they never check, such as the identity of the sample. So this text changes with the gates.
+    texts = list(dict.fromkeys(text for verdict in verdicts for text in verdict["limitations"]))
+    texts += [f"The check of {spaced(check['metric'])} was not assessed. {check['reason']}" for check in checks if check["outcome"] == "not_assessed"]
+    if provisional := [spaced(check["metric"]) for check in checks if check["provisional"]]:
+        texts.append(f"These checks use provisional limits, which have not been validated: {', '.join(provisional)}.")
+    not_shown = request["not_shown"]
+    texts += [f"{kind}: this report cannot show them. It does not say whether any were found, or what their callers could not assess. "
+              f"Read the result {name}." for name, kind in not_shown.items()]
+    called = "the callsets in the next section" + (", and for the results that this report cannot show" if not_shown else "")
+    texts.append(f"Variants were called only for {called}. Every other kind of variant was not assessed.")
+    texts += [f"Not assessed: {text}" for text in request["not_assessed"]]
+    items = add(section, "ul")
+    for text in texts:
+        add(items, "li", text)
+
+
+def write_origin(page, record, runs, request):
+    section = page.section("How the results were made")
+    release, acceptance = request["release"], request["acceptance"]
+    add_table(section, ["Item", "Value"], [
+        ["Sample", record["sample"]],
+        ["Pipeline release", release["pipeline"]],
+        ["Science profile", f"version {release['science_profile']}"],
+        ["Reference bundle", release["reference_bundle"]],
+        ["Acceptance record", f"{acceptance['record']}, {acceptance['accepted_on']}" if acceptance else f"None. {request['not_accepted']}"]])
+    add(section, "h3", "Sequencing runs")
+    add_table(section, ["Run", "Run ID", "Basecall model", "Modified-base model", "Sequencer software"], [
+        [run["key"], run["run_id"], run["basecall_model"], run["modified_base_model"], run["sequencer_software"]] for run in runs])
+    add(section, "h3", "Callsets")
+    add_table(section, ["Name", "Content"], request["callsets"].items())
+    if request["provisional"]:
+        add(section, "h3", "Settings that have not been validated")
+        add_table(section, ["Stage", "Setting", "Value"], [[spaced(stage), spaced(name), shown(value)]
+                                                          for stage, values in request["provisional"].items() for name, value in values.items()])
+
+
+def write_review(page, signatures):
+    section = page.section("Review")
+    add_table(section, ["Name", "Staff ID", "Date", "Comment"], [
+        [signature["name"], signature["staff_id"], signature["signed_on"], signature["comment"]] for signature in signatures])
+    add(section, "p", "The names are those in the review record. The pipeline checked that the record names two different people and was made for these "
+                      "results. It did not check who wrote the record.")
+
+
+if __name__ == "__main__":
+    main()

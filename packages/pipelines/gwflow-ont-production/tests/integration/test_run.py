@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 import synthetic_reads
 from containers import recording
+from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
+from gwflow_ont_production.science import provisional_values
 from in_image import in_image
 from synthetic_sample import MALE, Genome, Person, delivery
 
@@ -20,7 +22,7 @@ FIXTURE = json.loads((Path(__file__).resolve().parents[5] / "fixtures/reference/
 IMAGES = {"align": "minimap2", "read_qc": "read-qc", "contamination": "verifybamid2", "depth": "mosdepth",
           "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate"}
 CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"}
-STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld"}
+STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
 # The first sample has only 10x, because the pipeline sets no minimum.
@@ -108,6 +110,14 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
         assert [(region["chromosome"], region["expected_copies"]) for region in callset["regions"]] == [("chrX", 2), ("chrX", 1), ("chrY", 1)], callset
     assert not (run.results / "S3/A3/cnv").exists()
 
+    report = report_after_two_signatures(run, "S2", closed="S3")
+    for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
+                 "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
+                 "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs."):
+        assert text in report, text
+    assert not (run.results / "S1/A3/report").exists() and not (run.results / "S3/A3/report").exists()
+    assert_only_settings_in_use_are_listed(report, planned=run.plan())
+
     # The sample IDs are in no argument, and in no file that every user can read, such as a job log.
     arguments = run.containers.read_text()
     assert "minimap2 " in arguments and "LAB-" not in arguments
@@ -115,3 +125,31 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
                 if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
     assert any(path.is_relative_to(run.path / ".gwf/logs") for path in readable)
     assert not [path for path in readable if b"LAB-" in path.read_bytes()]
+
+
+def assert_only_settings_in_use_are_listed(report, planned):
+    """A caller that is switched off, or that lacks its files, has no Task. Its settings made no result."""
+    rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
+    assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5")} <= rows
+    children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
+    listed = {row[0] for row in rows}
+    assert {child for child in children if "/".join(child) in listed} == {
+        (stage, name) for stage, name in children if f"{stage}__S2.A3/{name}" in planned}
+    assert "{" not in "".join(cell for row in rows for cell in row), "A table of settings was written as text"
+
+
+def report_after_two_signatures(run, key, closed):
+    """Close a stopped sample, sign the review of another one, and run the pipeline again. Only the report may run."""
+    run.wait("review__S1.A3", "review__S2.A3", timeout=300)
+    manifest = json.loads((run.path / "run.json").read_text())
+    for sample in manifest["samples"]:
+        sample["closed"] = sample["key"] == closed
+    run.write("run.json", manifest)
+    record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
+    assert record["results"].keys() >= CALLSETS.keys() | NOT_SHOWN.keys()
+    signatures = [{"name": name, "staff_id": name, "signed_on": "2026-12-20", "comment": ""} for name in ("Ada", "Bo")]
+    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures})
+    assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}
+    run.run()
+    run.wait(f"report__{key}.A3")
+    return (run.results / f"{key}/A3/report/report.html").read_text()
