@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "error_mode": "read_depth",
+  "not_assessed": [
+    {
+      "caller": "spectre",
+      "reason": "Spectre is switched off."
+    }
+  ],
+  "regions": [
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chr1",
+      "start": 0,
+      "end": 32000,
+      "expected_copies": 2,
+      "reason": null
+    },
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chr2",
+      "start": 0,
+      "end": 3000,
+      "expected_copies": 2,
+      "reason": null
+    }
+  ],
+  "cnvs": [
+    {
+      "id": "depth_DEL_chr1_13500_24400",
+      "chromosome": "chr1",
+      "start": 13500,
+      "end": 24400,
+      "type": "DEL",
+      "callers": [
+        "qdnaseq"
+      ],
+      "calls": [
+        {
+          "caller": "qdnaseq",
+          "start": 13500,
+          "end": 24400,
+          "copies": 1.04
+        }
+      ]
+    },
+    {
+      "id": "depth_DUP_chr2_500_2500",
+      "chromosome": "chr2",
+      "start": 500,
+      "end": 2500,
+      "type": "DUP",
+      "callers": [
+        "qdnaseq"
+      ],
+      "calls": [
+        {
+          "caller": "qdnaseq",
+          "start": 500,
+          "end": 2500,
+          "copies": 2.9
+        }
+      ]
+    }
+  ]
+}

@@ -322,8 +322,9 @@ def test_the_leading_caller_of_a_stratum_describes_its_variants(merge):
 def test_the_job_fails_if_a_call_is_missing(start):
     """The index does not know the last record, so nothing finds it."""
     calls = [small("deepvariant", snv(500))]
-    complete = compress(start.image, files(deepvariant=calls))["deepvariant.vcf.gz"] + gzip.compress(f"{small('deepvariant', snv(100, 'chr2'))}\n".encode())
-    run = start({"deepvariant.vcf.gz": complete}, deepvariant=calls)
+    callset = compress(start.image, files(deepvariant=calls))["deepvariant.vcf.gz"]
+    another = gzip.compress(f"{small('deepvariant', snv(100, 'chr2'))}\n".encode())
+    run = start({"deepvariant.vcf.gz": callset[:-28] + another + callset[-28:]}, deepvariant=calls)
     assert "The numbers do not add up: not every record of the callset deepvariant was read" in failure(run)
 
 
@@ -381,3 +382,10 @@ for file in */debug/region_summary.tsv.gz; do [ ! -e "$file" ] || {{ zcat "$file
     assert merged.said == [("chr1", 500, snv(500)[3], "deepvariant,longcalld", "not_compared"),
                            ("chr1", 10000, "-52", "sniffles2,longcalld", "not_compared")]
     assert names(merged.records[1], "OTHER") == ["deepvariant:chr1_10001_DEL_49"]
+
+
+def test_a_callset_that_was_cut_off_is_refused(start):
+    """Without the last block, which marks the end, both the index and a count of the lines can look complete."""
+    calls = {"longcalld": [small("longcalld", snv(500))]}
+    cut = compress(start.image, files(**calls))["longcalld.vcf.gz"][:-28]
+    assert "The callset longcalld is incomplete: it has no end marker" in failure(start({"longcalld.vcf.gz": cut}, **calls))

@@ -25,6 +25,7 @@ VERDICTS = {"identical": "agree", "different": "conflict", None: "not_compared"}
 WINDOW_FLANK = 100  # Bases of the reference on both sides of a pair that is compared
 PASSED = "PASS", "."
 SHOWN_BASES = 50  # The table gives the length of a longer allele.
+END_MARKER = bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000")  # The empty last block of a file of bgzip
 REFUSED = 3  # The exit status for a reason that names no person and no variant, so the job log can have it
 
 HEADER = """##FILTER=<ID=PASS,Description="All filters passed">
@@ -180,6 +181,10 @@ class Merge:
         self.options, self.genome, self.lengths = options, genome, lengths
         self.callsets = {name: pysam.TabixFile(f"{name}.vcf.gz") for name in CALLSETS}
         for name, callset in self.callsets.items():
+            with open(f"{name}.vcf.gz", "rb") as file:
+                file.seek(-len(END_MARKER), 2)
+                if file.read() != END_MARKER:
+                    raise Refused(f"The callset {name} is incomplete: it has no end marker")
             if [line for line in callset.header if line.startswith("#CHROM")][0].split("\t")[9:] != [options["sample"]]:
                 raise Refused(f"The callset {name} is not of this sample alone")
             if not set(callset.contigs) <= set(lengths):

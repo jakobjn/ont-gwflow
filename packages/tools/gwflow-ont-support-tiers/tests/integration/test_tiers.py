@@ -1,0 +1,191 @@
+"""Which calls pass, what the read depth says about them, and what is listed for the conflict resolution. The expected results are worked out by hand."""
+
+import gzip
+from pathlib import Path
+
+import pytest
+from small_callsets import CONSENSUS_HEADER, LONGCALLD_HEADER, compress, deletion, small, snv, sv, symbolic, vcf
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "example"
+BOTH = "deepvariant,longcalld"
+NEVER_LOOKED = "Not enough reads"
+
+
+def with_fields(record, **fields):
+    """A record of the callset that the merge writes."""
+    columns = record.split("\t")
+    added = [f"{key.upper()}={value}" for key, value in fields.items()]
+    columns[7] = ";".join(added if columns[7] == "." else [columns[7], *added])
+    return "\t".join(columns)
+
+
+def merged_small(place, callers, merge, region="r1", **fields):
+    record = with_fields(small("deepvariant", place, status="."), callers=callers, merge=merge, region=region, stratum="elsewhere", genotypes="deepvariant:0/1", **fields)
+    contig, position, _, *rest = record.split("\t")
+    return "\t".join([contig, position, f"v{position}", *rest])
+
+
+def merged_sv(name, place, callers, merge="bypassed", modes=None, **fields):
+    record = sv(name, place, **{caller: f"{caller}1" for caller in callers.split(",") if caller != "deepvariant"}, **fields)
+    return with_fields(record, callers=callers, merge=merge, genotypes="kanpig:0/1")
+
+
+def cnv(start, end, kind="DEL", chromosome="chr1"):
+    return {"id": f"depth_{kind}_{chromosome}_{start}_{end}", "chromosome": chromosome, "start": start, "end": end, "type": kind, "callers": ["qdnaseq"],
+            "calls": [{"caller": "qdnaseq", "start": start, "end": end, "copies": 1.04}]}
+
+
+def cnv_callset(*cnvs, regions=(("chr1", 0, 32000, None),)):
+    regions = [{"caller": "qdnaseq", "chromosome": name, "start": start, "end": end, "expected_copies": 2, "reason": reason} for name, start, end, reason in regions]
+    return {"schema_version": 1, "error_mode": "read_depth", "not_assessed": [], "regions": regions, "cnvs": list(cnvs)}
+
+
+def info(record):
+    return dict(field.partition("=")[::2] for field in record[7].split(";"))
+
+
+def text(path):
+    return gzip.decompress(path.read_bytes()).decode().splitlines()
+
+
+class Tiers:
+    """The results of one Task."""
+
+    def __init__(self, directory):
+        self.records, self.mosaic = ([line.split("\t") for line in text(directory / name) if not line.startswith("#")]
+                                     for name in ("backbone.vcf.gz", "mosaic.vcf.gz"))
+        names, *rows = text(directory / "unresolved.bed.gz")
+        self.unresolved = [dict(zip(names.lstrip("#").split("\t"), row.split("\t"), strict=True)) for row in rows]
+
+    @property
+    def tiers(self):
+        """The ID, the tier, and the kinds of evidence of each record."""
+        return [(record[2], record[6], info(record)["ERROR_MODES"]) for record in self.records]
+
+    @property
+    def depth(self):
+        return {record[2]: info(record).get("DEPTH") for record in self.records}
+
+
+@pytest.fixture
+def start(run_directory, runtime_image):
+    def start(merged=(), mosaic=(), cnvs=None, replace=None):
+        image = runtime_image("gwflow-ont-support-tiers")
+        inputs = {"merged.vcf": vcf(*merged, header=CONSENSUS_HEADER), "mosaic.vcf": vcf(*mosaic, header=LONGCALLD_HEADER)}
+        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": image},
+                            files=compress(image, inputs) | {"cnvs.json": cnvs or cnv_callset()} | (replace or {}))
+        run.image = image
+        run.run()
+        return run
+    return start
+
+
+@pytest.fixture
+def judge(start):
+    def judge(merged=(), mosaic=(), cnvs=None):
+        run = start(merged, mosaic, cnvs)
+        run.wait()
+        tiers = Tiers(run.results / "S1/A3/tiers")
+        # Nothing is lost, and every call that does not pass is in the list.
+        assert [record[2] for record in tiers.records if not record[2].startswith("depth_")] == [
+            line.split("\t")[2] for line in vcf(*merged).splitlines() if not line.startswith("#")]
+        assert {record[2] for record in tiers.records if record[2].startswith("depth_")} == {call["id"] for call in (cnvs or cnv_callset())["cnvs"]}
+        assert sorted(name for row in tiers.unresolved for name in row["records"].split(",")) == sorted(
+            record[2] for record in tiers.records if record[6] == "check")
+        return tiers
+    return judge
+
+
+def test_two_kinds_of_evidence_pass_and_one_does_not(judge):
+    """Three callers that share one kind of evidence are one, also if one of them is confirmed by nothing else."""
+    tiers = judge([
+        merged_small(snv(500), BOTH, "agree"), merged_small(snv(1000), "deepvariant", "one_caller", "r2"), merged_small(snv(1500), "longcalld", "one_caller", "r3"),
+        merged_sv("sv1", deletion(3000, 52), "sniffles2,cutesv,svpg", "one_callset"), merged_sv("sv2", deletion(4000, 52), "sniffles2,longcalld", "one_callset"),
+        merged_sv("sv3", deletion(5000, 60), "sniffles2,deepvariant", "agree"),
+    ])
+    assert tiers.tiers == [
+        ("v500", "PASS", "pileup,phased_consensus"), ("v1000", "check", "pileup"), ("v1500", "check", "phased_consensus"),
+        ("sv1", "check", "read_signatures"), ("sv2", "PASS", "read_signatures,phased_consensus"), ("sv3", "PASS", "read_signatures,pileup")]
+    assert [(row["region"], row["reason"], row["callers"]) for row in tiers.unresolved] == [
+        ("r2", "one_caller", "deepvariant"), ("r3", "one_caller", "longcalld"), ("sv1", "one_error_mode", "sniffles2,cutesv,svpg")]
+
+
+def test_a_region_in_conflict_never_passes(judge):
+    """Not even a call in it that both callers have, or a structural variant with two kinds of evidence that DeepVariant contradicts."""
+    tiers = judge([
+        merged_small(snv(2000), BOTH, "conflict"), merged_small(snv(2040), "longcalld", "conflict"), merged_small(snv(2500), BOTH, "not_compared", "r2"),
+        merged_sv("sv1", deletion(10000, 52), "sniffles2,longcalld", "conflict").replace(";GENOTYPES", ";OTHER=deepvariant:chr1_10001_DEL_49;GENOTYPES"),
+    ])
+    assert [(name, tier) for name, tier, _ in tiers.tiers] == [("v2000", "check"), ("v2040", "check"), ("v2500", "check"), ("sv1", "check")]
+    # One line for each region, from its first to its last base, which counts from 0 as in every BED file
+    assert [list(row.values()) for row in tiers.unresolved] == [
+        ["chr1", "1999", "2040", "r1", "conflict", "v2000,v2040", BOTH, "."],
+        ["chr1", "2499", "2500", "r2", "not_compared", "v2500", BOTH, "."],
+        ["chr1", "9999", "10052", "sv1", "conflict", "sv1", "sniffles2,longcalld", "deepvariant:chr1_10001_DEL_49"]]
+
+
+def test_the_read_depth_is_a_kind_of_evidence_of_its_own(judge):
+    """The first deletion has a copy-number variant with half of its bases or more, and the reverse. The second has a longer one, and the third another type."""
+    tiers = judge(
+        [merged_sv("sv1", deletion(1000, 4000), "sniffles2,cutesv,svpg"), merged_sv("sv2", deletion(8000, 2000), "sniffles2"),
+         merged_sv("sv3", symbolic(20000, "DUP"), "cutesv", kind="DUP", length=3000)],
+        cnvs=cnv_callset(cnv(2000, 6000), cnv(7000, 12000), cnv(20000, 23000)))
+    assert tiers.tiers == [
+        ("sv1", "PASS", "read_signatures,read_depth"), ("depth_DEL_chr1_2000_6000", "PASS", "read_depth,read_signatures"),
+        ("depth_DEL_chr1_7000_12000", "check", "read_depth"), ("sv2", "check", "read_signatures"),
+        ("sv3", "check", "read_signatures"), ("depth_DEL_chr1_20000_23000", "check", "read_depth")]
+    # The depth does change where the other two are, so it does not speak against them.
+    assert tiers.depth["sv1"] == "changed" and tiers.depth["sv2"] == tiers.depth["sv3"] == "other_change"
+    variant = tiers.records[1]
+    assert variant[:7] == ["chr1", "2000", "depth_DEL_chr1_2000_6000", "N", "<DEL>", ".", "PASS"] and variant[8:] == ["GT", "./."]
+    assert {key: info(variant)[key] for key in ("SVTYPE", "END", "SVLEN", "CALLERS", "MERGE", "SAME_EVENT", "COPIES")} == {
+        "SVTYPE": "DEL", "END": "6000", "SVLEN": "-4000", "CALLERS": "qdnaseq", "MERGE": "bypassed", "SAME_EVENT": "sv1", "COPIES": "qdnaseq:1.04"}
+
+
+def test_a_long_deletion_in_two_pieces(judge):
+    """Each copy-number variant alone has less than half of the deletion. Both are inside it."""
+    tiers = judge([merged_sv("sv1", deletion(1000, 9000), "sniffles2")], cnvs=cnv_callset(cnv(1000, 5000), cnv(6000, 10000)))
+    assert [tier for _, tier, _ in tiers.tiers] == ["PASS"] * 3
+
+
+def test_what_the_depth_cannot_say_is_no_evidence(judge):
+    """The depth was not judged on chr2 and on a part of chr1, and it does not show a short deletion or an inversion."""
+    tiers = judge(
+        [merged_sv("sv1", deletion(1000, 900), "sniffles2"), merged_sv("sv2", deletion(8000, 4000), "sniffles2"),
+         merged_sv("inside", deletion(12500, 2000), "sniffles2"), merged_sv("sv3", deletion(16000, 2000), "sniffles2"),
+         merged_sv("sv4", symbolic(25000, "INV"), "cutesv", kind="INV", length=2000), merged_sv("sv5", deletion(500, 2000, "chr2"), "sniffles2")],
+        cnvs=cnv_callset(regions=(("chr1", 0, 10000, None), ("chr1", 10000, 15000, NEVER_LOOKED), ("chr1", 15000, 32000, None))))
+    assert tiers.depth == {"sv1": "too_short", "sv2": "not_judged", "inside": "not_judged", "sv3": "no_change", "sv4": None, "sv5": "not_judged"}
+    assert {tier for _, tier, _ in tiers.tiers} == {"check"}
+
+
+def test_mosaic_calls_keep_their_filter(judge):
+    record = with_fields(small("longcalld", snv(4000), "0|1", "MOSAIC"), callers="longcalld", merge="mosaic").replace("4000\t.", "4000\tm1")
+    tiers = judge(mosaic=[record])
+    (found,) = tiers.mosaic
+    assert found[6] == "MOSAIC;check" and info(found)["ERROR_MODES"] == "phased_consensus" and found[8:] == record.split("\t")[8:]
+    assert tiers.records == [] and tiers.unresolved == []
+
+
+def test_callers_that_make_the_same_mistakes_never_pass(start):
+    """If the benchmark shows that DeepVariant and longcallD fail together, one value of the profile takes the tier from all that only they have."""
+    profile = (EXAMPLE / "profile.toml").read_text().replace('"pileup"', '"phased_consensus"')
+    run = start([merged_small(snv(500), BOTH, "agree")], replace={"profile.toml": profile})
+    run.wait()
+    assert Tiers(run.results / "S1/A3/tiers").tiers == [("v500", "check", "phased_consensus")]
+
+
+@pytest.mark.parametrize(("replace", "reason"), [
+    ({"cnvs.json": cnv_callset(cnv(10, 5000, chromosome="chr9"))}, "The copy-number callset has a contig that the merged callset does not have"),
+    ({"cnvs.json": cnv_callset() | {"schema_version": 2}}, "The copy-number callset has a schema version that this Task does not know"),
+    ("merged.vcf.gz", "The callset merged is incomplete: it has no end marker"),
+    ("mosaic.vcf.gz", "The callset mosaic is incomplete: it has no end marker"),
+])
+def test_unfit_input_is_refused(start, runtime_image, replace, reason):
+    if isinstance(replace, str):
+        replace = {replace: compress(runtime_image("gwflow-ont-support-tiers"), {replace.removesuffix(".gz"): vcf()})[replace][:-28]}
+    run = start([merged_small(snv(500), BOTH, "agree")], replace=replace)
+    with pytest.raises(AssertionError):
+        run.wait()
+    log = run.failure_logs().replace("tiers__S1.A3", "")  # gwflow names the Task.
+    assert reason in log and not any(word in log for word in ("S1", "chr", "0/1"))
