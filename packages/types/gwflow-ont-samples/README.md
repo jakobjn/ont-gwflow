@@ -9,6 +9,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `manifest_problems(document)` | The same problems as a list, for a document that may break the schema |
 | `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
 | `QC_METRICS_SCHEMA`, `VERDICT_SCHEMA`, `KARYOTYPE_SCHEMA` | The JSON Schemas of the [QC metrics](#qc-metrics), the [verdict](#verdict), and the [karyotype](#karyotype), each version 1 |
+| `DEPTH_CALLS_SCHEMA`, `CNV_CALLSET_SCHEMA` | The JSON Schemas of the [depth calls](#depth-calls) of one caller, and of the merged [CNV callset](#cnv-callset), each version 1 |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
 | `PUBLIC_RUNS` | The [public reads](#public-reads) of the GIAB genomes by run ID, each a `PublicRun` |
@@ -133,6 +134,46 @@ their jobs to choose the ploidy.
 - **Call chrX and chrY as haploid only if `sex_chromosomes` is exactly `XY`.** For every other value, including `not_confident`, call them as diploid.
   Then no heterozygous variant is lost.
 - `copies` is the number of copies before rounding, relative to `autosome_depth`, which stands for two copies.
+
+## Depth calls
+
+Each caller of copy-number variants retains this document: [Spectre](../../tools/gwflow-ont-spectre), [QDNAseq](../../tools/gwflow-ont-qdnaseq), and [CNVpytor](../../tools/gwflow-ont-cnvpytor).
+
+```json
+{
+  "schema_version": 1, "caller": "cnvpytor",
+  "regions": [
+    {"chromosome": "chrX", "start": 2781479, "end": 155701383, "expected_copies": 1, "reason": null},
+    {"chromosome": "chrY", "start": 2781479, "end": 56887902, "expected_copies": 0, "reason": "The karyotype has no copy of this chromosome, …"}
+  ],
+  "calls": [{"chromosome": "chrX", "start": 31000000, "end": 31200000, "type": "DEL", "copies": 0.04}]
+}
+```
+
+- Positions count from 0, and the end is not included, as in a BED file.
+- `regions` is what the caller looked at. A region without calls and without a `reason` is normal. With a `reason`, it was not judged, or not completely.
+- `type` is `DEL` or `DUP`, relative to the expected copies. `copies` is an estimate, and null if the expected copies are not known.
+
+## CNV callset
+
+[gwflow-ont-cnv-merge](../../tools/gwflow-ont-cnv-merge) retains one callset for each sample.
+
+```json
+{
+  "schema_version": 1, "error_mode": "read_depth",
+  "not_assessed": [{"caller": "spectre", "reason": "Spectre is switched off. …"}],
+  "regions": [{"caller": "qdnaseq", "chromosome": "chr1", "start": 0, "end": 248956422, "expected_copies": 2, "reason": null}, …],
+  "cnvs": [{
+    "id": "depth_DEL_chr1_990000_1405000", "chromosome": "chr1", "start": 990000, "end": 1405000, "type": "DEL",
+    "callers": ["qdnaseq", "spectre"],
+    "calls": [{"caller": "qdnaseq", "start": 990000, "end": 1200000, "copies": 0.95}, …]
+  }]
+}
+```
+
+- **`callers` is not a number of votes.** All of them read the depth of the same alignment, so they make the same errors. `error_mode` says this. Count the callset as one kind of evidence.
+- `calls` has the positions and copies of each caller. One caller can have several calls in one variant.
+- `not_assessed` lists the callers that did not run. `regions` has the regions of those that did.
 
 ## Public reads
 

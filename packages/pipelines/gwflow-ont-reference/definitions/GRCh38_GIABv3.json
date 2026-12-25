@@ -20,6 +20,14 @@
       "clinical_use": "unclear",
       "note": "The pseudoautosomal regions of chrX and chrY. The documentation of DeepVariant 1.10.0 links to this file, and its bucket states the checksum. They are the regions of the GRCh38 assembly at NCBI without its gaps, and on chrX without the first base of the second region. Those of chrY are N in GRCh38-GIABv3."
     },
+    "qdnaseq_bins": {
+      "file": "hg38.15kbp.SR50.rda",
+      "url": "https://raw.githubusercontent.com/asntech/QDNAseq.hg38/v1.2.0/data/hg38.15kbp.SR50.rda",
+      "checksum": "git-blob:2bb2f21c44b2132c64cc6124c783acf1b377a077",
+      "version": "QDNAseq.hg38 v1.2.0, bins of 15,000 bases",
+      "license": "GPL-3.0",
+      "note": "The checksum is the one that the GitHub API lists for this file. The vignette of QDNAseq uses bins of this size, for genomes at a low depth. The mappability is that of reads of 50 bases, because there are no bins for long reads."
+    },
     "vg_graph": {
       "file": "hprc-v2.1-mc-grch38.gbz",
       "url": "https://s3-us-west-2.amazonaws.com/human-pangenomics/pangenomes/freeze/release2/minigraph-cactus/v2.1/hprc-v2.1-mc-grch38/hprc-v2.1-mc-grch38.gbz",

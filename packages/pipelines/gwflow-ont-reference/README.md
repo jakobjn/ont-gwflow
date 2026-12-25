@@ -57,7 +57,7 @@ such reads. Production refuses reads from any other model.
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 61 sources of 70 GB in all: the genome and its pseudoautosomal regions, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 62 sources of 70 GB in all: the genome and its pseudoautosomal regions, the bins of QDNAseq, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
 The files themselves have not been fetched, and no human graph has been indexed yet.
 
