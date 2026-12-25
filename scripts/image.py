@@ -4,15 +4,18 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 
-from workspace import copy_files, source_files, tree_digest
+from workspace import LOCK_LINE, base_images, copied_files, copy_files, run, sha256, source_files, tree_digest
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache", "ont-gwflow/images")
 # The options that can change an image. They are part of its fingerprint.
 BUILD_OPTIONS = ["--fakeroot"]
+# Prints the record of every Conda package in an image, each followed by a NUL. Some images have no Conda environment.
+CONDA_RECORDS = """for file in /opt/conda/envs/*/conda-meta/*.json; do [ ! -e "$file" ] || { cat "$file"; printf '\\000'; }; done"""
 
 
 def fingerprint(package):
@@ -49,3 +52,59 @@ def build(context, image):
         subprocess.run(["apptainer", "build", "--force", "--disable-cache", *BUILD_OPTIONS, partial, "Apptainer.def"],
                        cwd=temporary, env=environment, check=True, stdout=2)
     partial.rename(image)
+
+
+def image_record(package, image):
+    """What an image holds, after a comparison with the source of its package."""
+    context = package / "images/runtime"
+    definition = (context / "Apptainer.def").read_text()
+    attributes = json.loads(run(["apptainer", "inspect", "--json", "--labels", "--deffile", image]))["data"]["attributes"]
+    if attributes["deffile"].strip() != definition.strip():
+        raise ValueError(f"The image of {package.name} was built from another definition than its source")
+    copies = files_in_image(context, definition)
+    if copies and in_image(image, 'sha256sum -- "$@"', *copies) != "".join(f"{sha256(path)}  {copy}\n" for copy, path in copies.items()):
+        raise ValueError(f"The image of {package.name} has other files than its source")
+    locks = {path.relative_to(context).as_posix(): path for path in source_files(context) if path.suffix == ".lock"}
+    expected = {name: digest for path in locks.values() for name, digest in LOCK_LINE.findall(path.read_text())}
+    installed = [json.loads(record) for record in in_image(image, CONDA_RECORDS).split("\0")[:-1]]
+    if {record["fn"]: record["sha256"] for record in installed} != expected:
+        raise ValueError(f"The image of {package.name} has other packages than its locks")
+    named = named_packages(context)
+    return {
+        "sif_sha256": sha256(image), "fingerprint": fingerprint(package), "bases": [base for _, base in base_images(definition)],
+        "apptainer": attributes["labels"]["org.label-schema.usage.apptainer.version"],
+        "locks": {name: sha256(path) for name, path in locks.items()},
+        "tools": {record["name"]: record["version"] for record in installed if named & {record["name"], record["fn"]}},
+    }
+
+
+def files_in_image(context, definition):
+    """The files that an image has from its source, by their path in the image."""
+    found = {}
+    for _, (name, copy) in copied_files(definition):
+        source = context / name
+        if source.is_dir():
+            found |= {f"{copy}/{path.relative_to(source)}": path for path in source_files(source)}
+        else:
+            found[copy] = source
+    return found
+
+
+def named_packages(context):
+    """The packages that the source asks for by name. The others are in the image because these need them."""
+    names = set()
+    for path in context.glob("envs/*/environment.yml"):
+        names |= set(re.findall(r"^  - ([\w.-]+)", path.read_text().partition("dependencies:")[2], re.M))
+    # A lock beside the environments adds packages without what they need. It has file names.
+    for path in context.glob("*.lock"):
+        names |= {name for name, _ in LOCK_LINE.findall(path.read_text())}
+    return names
+
+
+def printed_versions(image, command):
+    """The versions of tools that no Conda package has. The command prints a line with the name and the version of each."""
+    return dict(line.split() for line in in_image(image, command).splitlines())
+
+
+def in_image(image, script, *args):
+    return run(["apptainer", "--quiet", "exec", "--cleanenv", "--contain", image, "bash", "-ec", script, "bash", *args])

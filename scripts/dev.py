@@ -4,12 +4,14 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from affected import affected as affected_packages
 from image import fingerprint, runtime_image
 from install import gwflow_origin, install as install_packages, install_gwflow
 from lock import write_lock
 from new_package import new_package
+from release import rebuild as rebuild_environment, write_release
 from workspace import LAYERS, ROOT, layout_problems, packages
 
 
@@ -58,6 +60,14 @@ def image(args):
     print(runtime_image(args.package))
 
 
+def release(args):
+    print(write_release(args.directory, args.bundle))
+
+
+def rebuild(args):
+    rebuild_environment(args.release, args.prefix)
+
+
 def lock(args):
     print(write_lock(args.directory))
 
@@ -85,6 +95,12 @@ def main():
     subparser.add_argument("base", nargs="?", metavar="BASE", help="A commit or branch. The default selects everything.")
     subparser = command(image, "Build a package's Apptainer image, or find the earlier build, and print its path.")
     subparser.add_argument("package", type=package_directory, metavar="PACKAGE")
+    subparser = command(release, "Build every package and image, and write the manifest of what was built. Publishes nothing.")
+    subparser.add_argument("directory", type=Path, metavar="DIRECTORY", help="A new directory for the release")
+    subparser.add_argument("--bundle", type=Path, required=True, metavar="FILE", help="The manifest of the reference bundle that the release expects")
+    subparser = command(rebuild, "Create the environment of a release from the packages in its directory.")
+    subparser.add_argument("release", type=Path, metavar="DIRECTORY", help="The directory that `release` made")
+    subparser.add_argument("prefix", type=Path, metavar="PREFIX", help="A new directory for the Conda environment")
     subparser = command(lock, "Solve DIRECTORY/environment.yml and write the explicit lock beside it.")
     subparser.add_argument("directory", nargs="?", default=ROOT, metavar="DIRECTORY")
     arguments = sys.argv[1:]
