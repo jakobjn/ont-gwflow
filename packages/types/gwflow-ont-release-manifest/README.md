@@ -49,6 +49,14 @@ A small package and a small image were built twice from the same commit. These f
 | `packages.*.conda_sha256` | Conda writes the time of the build into the package, and pip the build directory | `code_sha256` |
 | `images.*.sif_sha256` | Apptainer writes the time of the build into a label. Conda writes the time of the installation into its history. The files in the SIF have their own times. | `fingerprint`, `locks`, and `tools` |
 
+## What gwflow sees of an environment
+
+gwflow compares the command of a Task, its input files, and its image: the path, size, and modification time. It does not compare the environment. So an environment that is rebuilt
+from the manifest plans nothing new, wherever it is, as long as the images stay the same files. A test does this with a small example on local workers.
+
+What a package writes into a command does count, such as an embedded script. `code_sha256` changes with it, and so does the plan. The version of `gwflow-ont-production` is in the
+commands of the review and the report. The reference pipeline names an index after a digest that has the version of the package that builds it.
+
 ## Compare two releases
 
 ```bash

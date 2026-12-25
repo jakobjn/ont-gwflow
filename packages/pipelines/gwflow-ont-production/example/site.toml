@@ -11,9 +11,10 @@ walltime = "06:00:00"
 [reference]
 bundle = "/shared/reference/results/bundles/GRCh38_GIABv3/bundle.json"
 
-# The manifest of this pipeline release, with its acceptance record. Without one, every report says that it is not validated for clinical use.
+# The manifest of this pipeline release. It names the bundle that a run needs, and can have an acceptance record. Without one, every report says that it
+# is not validated for clinical use.
 # [release]
-# manifest = "/shared/releases/gwflow-ont-production-1.0.0.json"
+# manifest = "/shared/releases/1/release.json"
 
 [resources.intake]
 cores = 4

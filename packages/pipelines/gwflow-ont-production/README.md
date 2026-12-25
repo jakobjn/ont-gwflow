@@ -106,9 +106,7 @@ No report for S1: reviews/S1.json: these results changed after the review: deepv
   `S1/A3/sv/consensus/raw_calls.tsv`, which lists every call. **The reviewers have to read it**, because the report does not say whether it holds an inversion.
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
-- **Every report says "Not validated for clinical use"** until the [release manifest](#site-profile) has an acceptance record. That record has to be for exactly this version of
-  the pipeline, the science profile, and the reference bundle. A run with local `images` always has the mark, because nothing here compares them with the accepted ones.
-  No other setting takes the mark off. The pipeline trusts the manifest as it is, so protect that file.
+- **Every report says "Not validated for clinical use"** until the release [counts as accepted](#when-a-release-counts-as-accepted). No setting takes the mark off.
 
 ## When a sample stops
 
@@ -128,6 +126,45 @@ file to Apptainer as an argument. MinKNOW's [default folders](https://software-d
 contain the sample ID. Deliver to folders without it if other users must not see it. No other command line
 of the pipeline holds the sample ID.
 
+## When a release counts as accepted
+
+`release` in the [site profile](#site-profile) names the [release manifest](../../types/gwflow-ont-release-manifest). It has two uses.
+
+**It says which reference bundle the release expects.** A run is refused if the site profile names another bundle, or one with the same name and other files or basecall models. The
+message names both. A manifest that cannot be read also stops the run. A development checkout has no release, so it can use every bundle, and its reports always have the mark.
+
+**It can hold an [acceptance record](../../types/gwflow-ont-release-manifest/README.md#acceptance-record).** The report loses the mark "Not validated for clinical use" only if all of this is true:
+
+1. The record says `accepted`, and is for this version of the pipeline, the science profile, and the reference bundle.
+2. The manifest has not changed since it was accepted.
+3. Python imports the code of the release. For every package of this repository, gwflow, and gwf, the files that Python would import are compared with the manifest. Every loaded package
+   has to come from the environment itself. So an edited file, a development copy, `PYTHONPATH`, and the user's own site-packages all bring the mark back.
+4. Conda installed exactly the packages in the manifest.
+5. The run uses no local images.
+
+Otherwise, the operator reads the reason on the error output, and the report has it too. The comparison runs only if the record itself is good. It adds about 50 ms to every gwflow command on a local disk, where a plan for one sample takes 0.3 seconds.
+
+**This protects against accidents, not against a person.** Whoever can write to the environment can also change the check, and whoever can write to the manifest can add a record. So keep both,
+and `workflow.py`, where only the people in charge can write. The check does not see:
+
+- a change inside the Python interpreter, a compiled library, or another Python package, such as click, that is still at its place in the environment;
+- `workflow.py` itself, which can pass other values to the pipeline;
+- the Apptainer of the cluster. The manifest names the version of the machine that made the release;
+- the environment of a job. gwflow starts jobs with the same Python, but a job can start much later than the plan.
+
+**A gwflow from `./dev gwflow` never counts**, because the release has the published gwflow from the lock. The two have the same version number.
+
+### What a local image would need
+
+Images are only local files so far, so at present every report has the mark. Before a local image can count as the accepted one, a run would have to check that:
+
+- every stage names an image, and its SHA-256 is `sif_sha256` of the package that the stage uses, in the accepted manifest;
+- nobody replaces the file between the plan and the end of the last job. gwflow notices another size or modification time, but does not read the content.
+
+gwflow loads `workflow.py` on every command, so the checksums cost their time on each one. The image of DeepVariant has 2.0 GB and takes 2.4 seconds, and all 14 images of production have
+5.0 GB and take 5 seconds. These times are from a workstation with the files in memory. A shared file system will be slower. Remembering a checksum by path, size, and modification time
+avoids this, but then only as sure as these three. `./dev release` puts the SIF files beside the manifest, so a protected directory with both would be the simplest start.
+
 ## Site profile
 
 [site.toml](example/site.toml) holds what differs between clusters. It cannot change a parameter of the science profile.
@@ -136,7 +173,7 @@ of the pipeline holds the sample ID.
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
 | `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. |
-| `release` | `manifest`, the manifest of the pipeline release. It is optional. Only its `acceptance` is read: an object with `outcome` (`accepted`), `release` (as in a review record), `record` (the name of the acceptance record), and `accepted_on`. |
+| `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
 | `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, and `cnv`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
 | `images` | Local images by stage, and by Task within `align`, `sv`, and `cnv`, for development builds without published images |
 
