@@ -23,6 +23,9 @@ Calls structural variants of nanopore reads with Sniffles2 2.8.1.
 - **It misses every translocation that keeps the direction of both pieces.** This is a known fault of 2.8.0 and 2.8.1:
   [issue 612](https://github.com/fritzsedlazeck/Sniffles/issues/612). These versions report a breakend only if a read continues on the other strand. cuteSV reports both kinds.
 - In a breakend such as `[chr2:7002[A`, the position of the other side is one base too high: [issue 617](https://github.com/fritzsedlazeck/Sniffles/issues/617).
+- **A copied piece can look like a large deletion and a large duplication.** In an invented person, we inserted a copy of 6 kb from 1 Mb further on in the same chromosome. Nothing was
+  deleted. Sniffles2 reported a deletion of 1 Mb and a duplication of 1 Mb there, both with the filter `PASS`, because the reads jump to the copied piece and back. It reported a copy of 2 kb
+  correctly, as an insertion. cuteSV and SVPG make the same mistake, so [check such a call by the read depth](../gwflow-ont-sv-consensus/README.md#above-100-kb-look-at-the-read-depth).
 - It describes an inversion as one `INV` record and also as up to four `BND` records.
 - The Task calls chr1 to chr22, chrX, and chrY, like longcallD. It names them, because Sniffles2 skips a contig shorter than 1 Mb that is not named.
 

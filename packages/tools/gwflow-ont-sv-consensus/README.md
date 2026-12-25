@@ -50,6 +50,20 @@ This is what each caller found of the variants that we planted in invented reads
 - `CANNOT_CALL` knows the types, but not the lengths. It does not name longcallD for a deletion of 30 kb, or cuteSV and SVPG for one of 120 kb.
 - Sniffles2 misses the last kind because of a [fault of this version](../gwflow-ont-sniffles2/README.md#why-version-281).
 
+### Above 100 kb, look at the read depth
+
+**It is no independent evidence that Sniffles2, cuteSV, and SVPG agree.** All three look at how the same reads are split. In an invented person, we inserted a copy of 6 kb from 1 Mb
+further on in the same chromosome. Nothing was deleted.
+
+| Limit on the length for cuteSV and SVPG | False deletion of 1 Mb | False duplication of 1 Mb |
+| --- | --- | --- |
+| 100 kb, as in the science profile | Sniffles2 | Sniffles2 |
+| None | Sniffles2, cuteSV, and SVPG | Sniffles2. cuteSV gave it the genotype of the reference. |
+
+- A real deletion or duplication of this size changes the read depth. So compare it with the [copy-number variants](../../composites/gwflow-ont-cnv-evidence), which come from the read depth alone.
+- The read depth does not show an inversion or a translocation.
+- A higher limit adds callers, but no evidence.
+
 ## What is one event
 
 | Calls | Compared by |
@@ -100,6 +114,7 @@ kanpig has no minimum number of reads. It uses only reads that span all the near
 - The tests run Truvari and kanpig on callsets with invented calls, and compare the groups with the expected ones.
 - The callsets of the [example](example) are what the four callers wrote for invented reads. All 32 calls belong to the ten expected records.
 - By hand, once: deletions, tandem duplications, and inversions of 30 kb and 120 kb, with reads of 10 kb, through all four callers and the consensus.
+- By hand, once: copies of 2 kb and 6 kb from 1 Mb away, and a deletion of 2 Mb, through all of them but longcallD.
 - **It has not run on a whole genome**, and the accuracy was not measured. The default resources are estimates.
 - kanpig accepts an alignment without its end marker, so the job looks for the marker itself.
 
