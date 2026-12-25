@@ -16,6 +16,7 @@ Calls large copy-number variants on chr1 to chr22 from the read depth, with Spec
 - **Only chr1 to chr22.** Spectre guesses the copies of chrX and chrY itself, and has no option for them.
 - Spectre finds the depth of two copies from heterozygous variants, and stops with an error without them. The Task checks this first. A sample without reads, or without such a variant, gets a
   document without calls and with the reason.
+- What Spectre prints can hold calls. It goes to `spectre.log` in the work directory of the job, which other users cannot read.
 - Small variants without `AF` and `VAF` are a mistake in the workflow, so the job fails.
 - The end of a call is the start of its last bin, because Spectre writes it so.
 - The genome must be GRCh38. The gaps and the regions that Spectre leaves out are those in its own package. They are not made for GRCh38-GIABv3. Spectre also leaves out chromosomes shorter than 1 Mb.

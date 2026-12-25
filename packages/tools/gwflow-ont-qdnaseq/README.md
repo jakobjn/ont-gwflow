@@ -14,10 +14,11 @@ Calls copy-number variants on chr1 to chr22 from the read depth, with QDNAseq 1.
 - The steps are those of the QDNAseq vignette: count, filter, correct for GC content and mappability, normalize, smooth, segment, and call. A segment is a call if its copies are below `loss_below` or
   above `gain_above`.
 - **2 copies are the median of the whole genome**, so an additional chromosome 21 is one long duplication. Bins on chrX and chrY never count.
-- A sample below `min_reads_per_bin` is not assessed: there are no calls, and each chromosome has the reason. An alignment without reads is such a sample.
+- QDNAseq divides by the median bin. If at least half of the bins have no reads, nothing is assessed: there are no calls, and each chromosome has the reason. An alignment without reads is such a sample.
 - The job fails if the alignment is damaged or cut off. QDNAseq itself reports success in that case, and counts the reads before the damage.
-- **Segments use the square root of the depth** (`transformFun = "sqrt"`), and not the default logarithm. In a simulation without variants at 1.5 to 5 reads for each 1,000 bases, the logarithm called whole
-  chromosomes, and the square root called nothing.
+- What QDNAseq prints goes to `qdnaseq.log` in the work directory of the job, which other users cannot read.
+- **Segments use the square root of the depth** (`transformFun = "sqrt"`), as in the QDNAseq vignette, and not the default logarithm. It suits bins with few reads. In a simulation without variants
+  at a low depth, the logarithm called whole chromosomes, and the square root called nothing.
 
 ## Parameters
 
@@ -26,24 +27,29 @@ They have no defaults, because they belong to the science profile of a pipeline.
 | Parameter | Meaning |
 | --- | --- |
 | `min_mapping_quality` | `minMapq` of `binReadCounts`. A read counts once, in the bin where it starts. |
-| `min_reads_per_bin` | Below this mean, nothing is assessed |
 | `segment_alpha`, `segment_undo_sd` | `alpha` and `undo.SD` of `segmentBins` |
 | `loss_below`, `gain_above` | The limits of a call, in copies |
 
 ## Which bins to use
 
-The size of the bins is that of the file. In a simulation with the bins of chr17 to chr22 and 2.5 reads for each 1,000 bases, which is 30x with reads of 12,000 bases:
+The size of the bins is that of the file. The best one depends on the depth and on the length of the reads, because a read counts once. The [vignette of
+QDNAseq](https://bioconductor.org/packages/release/bioc/vignettes/QDNAseq/inst/doc/QDNAseq.pdf) uses 15,000 bases, for genomes at a very low depth. In simulations with the bins of chr17 to chr22:
 
-| Bins | Found |
-| --- | --- |
-| 1,000 bases | Missed a heterozygous deletion of 100,000 bases, and a duplication of 300,000 bases |
-| 5,000 bases | Found heterozygous deletions of 50,000 and 100,000 bases, and the duplication |
+| Bins | Reads for each 1,000 bases | Found |
+| --- | --- | --- |
+| 15,000 bases | 0.25 and 0.5 | Nothing, also nothing false |
+| 15,000 bases | 1.25 and 2.5 | A duplication of 300,000 bases. At 1.25 also a deletion of one copy of 100,000 bases. |
+| 15,000 bases | 5 and 10 | These two, a deletion of one copy of 50,000 bases, and a duplication of 100,000 bases |
+| 5,000 bases | 2.5 | Deletions of one copy of 50,000 and 100,000 bases, and the duplication of 300,000 bases |
+| 1,000 bases | 2.5 | Neither the deletion of 100,000 bases nor the duplication of 300,000 bases |
+
+A genome at 30x has 2.5 reads for each 1,000 bases if the mean read has 12,000 bases. This was one sample for each row, with random reads, so real data can differ.
 
 The mappability in the files of QDNAseq.hg38 is that of **reads of 50 bases**. Long reads map to more places, so some bins are corrected or left out without need. There are no bins for long reads.
 
 ## What was tested
 
-The tests run QDNAseq on synthetic reads and synthetic bins: a deletion, a duplication, no variant, too few reads, none, and damaged files. The simulations above used the real bins, and
+The tests run QDNAseq on synthetic reads and synthetic bins: a deletion, a duplication, no variant, a low depth, mostly empty bins, no reads, and damaged files. The simulations above used the real bins, and
 synthetic reads. **It has not run on real reads or on a whole genome.** The limits in the example are not validated, and the default resources are estimates.
 
 ## Install for a workflow

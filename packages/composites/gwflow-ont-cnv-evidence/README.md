@@ -34,9 +34,10 @@ keep their results when the switch changes.
 
 A sample without reads gets a callset without variants, in which every region has the reason.
 
-## Sizes
+## Sizes and depth
 
-What the callers can find depends on the bins and on `min_length` of Spectre. The READMEs of the tools have the measurements behind the bins of 5,000 bases. Smaller CNVs need the callers of structural variants.
+What the callers can find depends on their bins, on the depth, and on the length of the reads. No setting here assumes a depth. The READMEs of [qdnaseq](../../tools/gwflow-ont-qdnaseq/README.md#which-bins-to-use) and
+[cnvpytor](../../tools/gwflow-ont-cnvpytor/README.md#what-it-can-find) have simulations. Smaller CNVs need the callers of structural variants.
 
 ## Tests
 

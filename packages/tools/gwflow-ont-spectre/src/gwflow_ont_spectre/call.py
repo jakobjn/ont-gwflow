@@ -69,7 +69,7 @@ def run(chromosomes, parameters):
                "--reference", "genome.fa", "--snv", "small_variants.vcf.gz", "--metadata", data / "hg38_metadata.mdr",
                "--blacklist", data / "hg38_blacklist_v1.0.bed", "--only-chr", ",".join(chromosomes), "--min-cnv-len", parameters["min_length"]]
     # Matplotlib, which Spectre loads, wants a directory to write to.
-    subprocess.run([*map(str, command)], check=True, stdout=sys.stderr, env=os.environ | {"MPLCONFIGDIR": str(Path.cwd())})
+    subprocess.run([*map(str, command)], check=True, env=os.environ | {"MPLCONFIGDIR": str(Path.cwd())})
     Path("out/spectre.vcf").rename("spectre.vcf")
     Path("out/spectre_cnv.bed").rename("spectre.bed")
 

@@ -4,7 +4,7 @@ from gwflow_ont_qdnaseq import QdnaseqParameters, Resources, qdnaseq_calls
 from gwflow_ont_samples import AlignedSample
 
 ALIGNMENT = AlignedSample("S1.A3", "/align/alignment.bam", "/align/alignment.bam.bai")
-PARAMETERS = {"min_mapping_quality": 37, "min_reads_per_bin": 5, "segment_alpha": 1e-10, "segment_undo_sd": 1.0, "loss_below": 1.5, "gain_above": 2.5}
+PARAMETERS = {"min_mapping_quality": 37, "segment_alpha": 1e-10, "segment_undo_sd": 1.0, "loss_below": 1.5, "gain_above": 2.5}
 
 
 def build(bins="/bundle/bins.rda", resources=Resources(), image="/local/example.sif", **parameters):
@@ -13,8 +13,7 @@ def build(bins="/bundle/bins.rda", resources=Resources(), image="/local/example.
 
 class CallTests(unittest.TestCase):
     def test_validate_before_submission(self):
-        for build_invalid in (lambda: build(min_mapping_quality=-1), lambda: build(min_mapping_quality=37.0), lambda: build(min_reads_per_bin=0),
-                              lambda: build(segment_alpha=0), lambda: build(segment_undo_sd=-1), lambda: build(loss_below=2), lambda: build(gain_above=2),
+        for build_invalid in (lambda: build(min_mapping_quality=-1), lambda: build(min_mapping_quality=37.0), lambda: build(segment_alpha=0), lambda: build(segment_undo_sd=-1), lambda: build(loss_below=2), lambda: build(gain_above=2),
                               lambda: build(gain_above="2.5"), lambda: build(loss_below=float("nan")), lambda: build(bins=None),
                               lambda: build(image="relative.sif")):
             with self.subTest(), self.assertRaises(ValueError):

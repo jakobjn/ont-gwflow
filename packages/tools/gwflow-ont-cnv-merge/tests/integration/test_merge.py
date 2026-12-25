@@ -82,5 +82,7 @@ def test_every_record_is_one_line_of_evidence(merge, runtime_image, tmp_path):
 def test_the_document_of_another_caller_is_refused(run_directory, runtime_image):
     run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-cnv-merge")}, files={"spectre.json": document("qdnaseq")})
     run.run()
-    with pytest.raises(AssertionError, match="The document of spectre holds the calls of qdnaseq"):
+    with pytest.raises(AssertionError, match="The merge failed. Its messages can hold findings, so they are in merge.log"):
         run.wait()
+    log, = run.path.rglob("merge.log")
+    assert "The document of spectre holds the calls of qdnaseq" in log.read_text() and not log.stat().st_mode & 0o007

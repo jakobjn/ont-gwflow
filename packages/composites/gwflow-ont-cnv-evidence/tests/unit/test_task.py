@@ -8,8 +8,8 @@ VARIANTS = Callset("S1.A3", "/small/calls.vcf.gz", "/small/calls.vcf.gz.tbi")
 REFERENCES = {"fasta": "/bundle/genome.fa", "fai": "/bundle/genome.fa.fai", "qdnaseq_bins": "/bundle/bins.rda", "par_regions": "/bundle/par.bed"}
 TABLE = {
     "coverage": {"min_mapping_quality": 20}, "spectre": {"bin_size": 1000, "min_length": 100_000},
-    "qdnaseq": {"min_mapping_quality": 37, "min_reads_per_bin": 5, "segment_alpha": 1e-10, "segment_undo_sd": 1, "loss_below": 1.5, "gain_above": 2.5},
-    "cnvpytor": {"bin_size": 5000, "min_reads_per_bin": 5, "max_p_value": 0.001, "max_low_mapq_fraction": 0.5, "max_gap_fraction": 0.5},
+    "qdnaseq": {"min_mapping_quality": 37, "segment_alpha": 1e-10, "segment_undo_sd": 1, "loss_below": 1.5, "gain_above": 2.5},
+    "cnvpytor": {"bin_size": 10_000, "max_p_value": 0.001, "max_low_mapq_fraction": 0.5, "max_gap_fraction": 0.5},
     "merge": {"min_overlap": 0.5},
 }
 ONE = {"memory": "8g", "walltime": "01:00:00"}

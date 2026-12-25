@@ -5,7 +5,7 @@ from gwflow_ont_samples import AlignedSample
 
 ALIGNMENT = AlignedSample("S1.A3", "/align/alignment.bam", "/align/alignment.bam.bai")
 REFERENCE = SexChromosomeReference("/bundle/genome.fa", "/bundle/genome.fa.fai", "/bundle/par.bed")
-PARAMETERS = {"bin_size": 5000, "min_reads_per_bin": 5, "max_p_value": 0.001, "max_low_mapq_fraction": 0.5, "max_gap_fraction": 0.5}
+PARAMETERS = {"bin_size": 10_000, "max_p_value": 0.001, "max_low_mapq_fraction": 0.5, "max_gap_fraction": 0.5}
 
 
 def build(karyotype="/karyotype/karyotype.json", resources=Resources(), image="/local/example.sif", **parameters):
@@ -16,7 +16,7 @@ def build(karyotype="/karyotype/karyotype.json", resources=Resources(), image="/
 class CallTests(unittest.TestCase):
     def test_validate_before_submission(self):
         for build_invalid in (lambda: build(bin_size=150), lambda: build(bin_size=0), lambda: build(bin_size=1000.0), lambda: build(bin_size="1000"),
-                              lambda: build(min_reads_per_bin=0), lambda: build(max_p_value=0), lambda: build(max_gap_fraction=1.1),
+                              lambda: build(max_p_value=0), lambda: build(max_gap_fraction=1.1),
                               lambda: build(max_low_mapq_fraction=True), lambda: build(max_p_value=float("nan")), lambda: build(karyotype=None),
                               lambda: SexChromosomeReference("genome.fa", "genome.fa.fai", None), lambda: build(image="relative.sif")):
             with self.subTest(), self.assertRaises(ValueError):

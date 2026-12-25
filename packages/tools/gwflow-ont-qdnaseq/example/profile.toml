@@ -1,6 +1,5 @@
 [qdnaseq]
 min_mapping_quality = 37
-min_reads_per_bin = 5
 segment_alpha = 1e-10
 segment_undo_sd = 1.0
 loss_below = 1.5

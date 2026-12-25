@@ -40,6 +40,21 @@ def test_a_sample_that_spectre_cannot_judge_has_a_reason(spectre, files, reason)
     assert [region["reason"] for region in document["regions"]] == [reason]
 
 
-def test_small_variants_without_a_share_of_reads_are_a_mistake(spectre):
-    with pytest.raises(AssertionError, match="has no share of reads"):
-        spectre({"small_variants.vcf.gz": VARIANTS.replace("GT:VAF", "GT:XX")})
+def test_other_users_cannot_read_what_spectre_prints(run_directory, runtime_image):
+    """Its messages can hold calls and the depth of each chromosome."""
+    run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-spectre")})
+    run.run()
+    run.wait()
+    holding = [path for path in run.path.rglob("*") if path.is_file() and not path.is_symlink() and b"Spectre enabled" in path.read_bytes()]
+    assert [path.name for path in holding] == ["spectre.log"]
+    assert not holding[0].stat().st_mode & 0o007
+
+
+def test_small_variants_without_a_share_of_reads_are_a_mistake(run_directory, runtime_image):
+    run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-spectre")},
+                        files={"small_variants.vcf.gz": gzip.compress(VARIANTS.replace("GT:VAF", "GT:XX").encode())})
+    run.run()
+    with pytest.raises(AssertionError, match="Spectre failed. Its messages can hold findings, so they are in spectre.log"):
+        run.wait()
+    log, = run.path.rglob("spectre.log")
+    assert "has no share of reads" in log.read_text()

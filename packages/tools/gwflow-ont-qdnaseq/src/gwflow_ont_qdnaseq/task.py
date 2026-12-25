@@ -52,19 +52,17 @@ def qdnaseq_calls(
         image=_image(image),
     )
     program = files(__package__).joinpath("call.R").read_text()
-    # A variant is a finding, so other users get no access to the files.
+    # A variant is a finding, so other users get no access to the files. The job log is open to them, so the messages go to a file.
+    # R reports success for a damaged alignment, and counts the reads before the damage.
     script = f"""umask o=
 cat > call.R <<'END_OF_PROGRAM'
 {program}END_OF_PROGRAM
-status=0
-Rscript --vanilla call.R {shlex.quote(json.dumps(asdict(parameters)))} 2> messages.txt || status=$?
-cat messages.txt >&2
-# R reports success for a damaged alignment, and counts the reads before the damage.
-if grep -qE '^\\[E::|EOF marker is absent' messages.txt; then
-    echo "QDNAseq could not read the whole alignment" >&2
+if ! Rscript --vanilla call.R {shlex.quote(json.dumps(asdict(parameters)))} > qdnaseq.log 2>&1 || grep -qE '^\\[E::|EOF marker is absent' qdnaseq.log
+then
+    echo "QDNAseq failed, or could not read the whole alignment. Its messages can hold findings, so they are in qdnaseq.log in the work" \\
+        "directory of this job." >&2
     exit 1
-fi
-exit $status"""
+fi"""
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)

@@ -33,13 +33,13 @@ segment <- function(counts) {
 
 counts <- applyFilters(binReadCounts(bins, bamfiles = "alignment.bam", minMapq = parameters$min_mapping_quality), residual = TRUE, blacklist = TRUE)
 used <- fData(counts)$use
-reads_per_bin <- mean(assayDataElement(counts, "counts")[used, 1])
 
 calls <- list()
 reason <- NULL
 table <- data.frame(chromosome = character(), start = integer(), end = integer(), reads = integer(), copies = numeric(), segment = numeric())
-if (reads_per_bin < parameters$min_reads_per_bin) {
-    reason <- sprintf("There are %.1f reads per bin, and at least %g are needed.", reads_per_bin, parameters$min_reads_per_bin)
+if (median(assayDataElement(counts, "counts")[used, 1]) == 0) {
+    # QDNAseq divides by the median bin.
+    reason <- "At least half of the bins have no reads, so there is no normal depth to compare with."
 } else {
     result <- segment(counts)
     used <- fData(result)$use

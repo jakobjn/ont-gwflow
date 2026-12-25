@@ -60,8 +60,12 @@ def cnvpytor_calls(
     )
     program = files(__package__).joinpath("call.py").read_text()
     command = ["micromamba", "run", "-p", "/opt/conda/envs/runtime", "python", "-Ic", program, json.dumps(asdict(parameters))]
-    # A variant is a finding, so other users get no access to the files.
-    target << f"umask o=\n{shlex.join(command)}"
+    # A variant is a finding, so other users get no access to the files. The job log is open to them, so the messages go to a file.
+    target << f"""umask o=
+if ! {shlex.join(command)} > cnvpytor.log 2>&1; then
+    echo "CNVpytor failed. Its messages can hold findings, so they are in cnvpytor.log in the work directory of this job." >&2
+    exit 1
+fi"""
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

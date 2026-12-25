@@ -52,13 +52,12 @@ def exercise(work):
     gwflow("clean", TASK, "--delete")
     assert status()["next_action"] == "reuse"
     assert run()[0] == first
-    # The 300,000 bases of chrX have 9 reads in each bin.
     profile = work / "profile.toml"
-    profile.write_text(profile.read_text().replace("min_reads_per_bin = 5", "min_reads_per_bin = 9.5"))
+    profile.write_text(profile.read_text().replace("bin_size = 1000", "bin_size = 2000"))
     assert status()["next_action"] == "run"
-    second, judged, calls = run()
-    assert [region["reason"] is None for region in judged] == [True, False, True] and not calls, (judged, calls)
-    assert first != second
+    second, judged, (call,) = run()
+    assert first != second and all(region["reason"] is None for region in judged), judged
+    assert call["chromosome"] == "chrX" and abs(call["start"] - 200_000) <= 2000 and abs(call["end"] - 230_000) <= 2000, call
     return {"initial_attempt": first, "changed_attempt": second}
 
 
