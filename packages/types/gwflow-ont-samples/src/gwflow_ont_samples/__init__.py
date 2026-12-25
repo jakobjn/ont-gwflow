@@ -4,8 +4,9 @@ from .manifest import (
     members,
 )
 from .metrics import KARYOTYPE_SCHEMA, QC_METRICS_SCHEMA, READ_METRICS_SCHEMA, VERDICT_SCHEMA
+from .review import REVIEW_SCHEMA, review_problems
 from .schema import schema_problems
 
-__all__ = ["KARYOTYPE_SCHEMA", "QC_METRICS_SCHEMA", "READ_METRICS_SCHEMA", "SCHEMA", "VERDICT_SCHEMA", "AlignedSample",
+__all__ = ["KARYOTYPE_SCHEMA", "QC_METRICS_SCHEMA", "READ_METRICS_SCHEMA", "REVIEW_SCHEMA", "SCHEMA", "VERDICT_SCHEMA", "AlignedSample",
            "Callset", "Consent", "DeliveredFile", "Family", "Genotype", "ManifestError", "Records", "Referral", "Run", "RunManifest",
-           "Sample", "SampleReads", "manifest_problems", "members", "schema_problems"]
+           "Sample", "SampleReads", "manifest_problems", "members", "review_problems", "schema_problems"]
