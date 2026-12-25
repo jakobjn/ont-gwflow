@@ -16,7 +16,7 @@ def provisional_parameters(stage):
 
 
 def provisional_values():
-    """The values that have not been validated, by stage and name."""
+    """The values that have not been validated, by stage and name. A stage that is a Composite Task has a table for each child."""
     return {stage: table["provisional"] for stage, table in _profile().items() if isinstance(table, dict) and "provisional" in table}
 
 

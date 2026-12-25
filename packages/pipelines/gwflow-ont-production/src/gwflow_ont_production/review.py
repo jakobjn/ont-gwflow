@@ -3,7 +3,7 @@
 import hashlib
 import json
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from gwflow_ont_clinical_report import Acceptance, ReportParameters, Resources, ReviewedCallset, SignedReview, clinical_report, unsigned_review
@@ -19,6 +19,9 @@ CALLSETS = {
     "longcalld/sv_vcf": "Insertions and deletions from longcallD that are too long for the small variants",
     "longcalld/mosaic_vcf": "Mosaic variants from longcallD, which only some of the cells have",
 }
+# The results that the reviewers see but that the report cannot show, and the kind of variant in each. The report says so, and names the result.
+# Every stage that calls variants has a name in one of these two lists.
+NOT_SHOWN = {"cnv/cnvs": "Large copy-number variants"}
 # What no caller looks for, although a reader could expect it.
 NOT_ASSESSED = ["variants of the mitochondrial genome"]
 
@@ -48,7 +51,7 @@ class Reviews:
             if path.name not in known:
                 tell(f"{directory.name}/{path.name} fits no sample of the run manifest")
         stages = "review", "report"
-        return cls(directory, ReportParameters(release, **acceptance, not_assessed=NOT_ASSESSED, provisional=provisional_values()),
+        return cls(directory, ReportParameters(release, **acceptance, not_shown=NOT_SHOWN, not_assessed=NOT_ASSESSED),
                    {stage: Resources(**resources[stage]) for stage in stages}, {stage: images.get(stage) for stage in stages})
 
     def register(self, workflow, sample, arm, tasks):
@@ -70,7 +73,8 @@ class Reviews:
                 review=SignedReview(path, checksum(signed), sample.sample_id, sample.runs), unsigned=review.outputs["unsigned"],
                 verdicts={name: output for name, output in results.items() if name.endswith("/verdict")},
                 callsets={name: ReviewedCallset(results[name], title) for name, title in CALLSETS.items()},
-                parameters=self.parameters, resources=self.resources["report"], image=self.images["report"],
+                parameters=replace(self.parameters, provisional=settings_in_use(tasks)), resources=self.resources["report"],
+                image=self.images["report"],
             ),
             alias="report", key=key, result_dir=f"{folder}/report",
         )
@@ -93,6 +97,22 @@ class Reviews:
         if report.exists():
             tell(f"{report} was made from an earlier review. Do not use it.")
         return None
+
+
+def settings_in_use(tasks):
+    """The values without validation, by stage or as in cnv/merge by a child of a Composite Task. `tasks` has the Tasks of a sample by stage.
+
+    A child that is switched off, or that lacks its files, made no result, so its values are left out. The outputs of each child that is
+    planned have its name in front.
+    """
+    used = {}
+    for stage, table in provisional_values().items():
+        for name, value in table.items():
+            if not isinstance(value, dict):
+                used.setdefault(stage, {})[name] = value
+            elif any(output.startswith(f"{name}_") for output in tasks[stage].outputs):
+                used[f"{stage}/{name}"] = value
+    return used
 
 
 def checksum(content):

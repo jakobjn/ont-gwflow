@@ -15,6 +15,8 @@ import pytest
 import synthetic_reads as synthetic
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
+from gwflow_ont_production.register import STAGES
+from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_production.science import provisional_parameters, science_parameters
 from gwflow_ont_read_intake import samtools_command
 
@@ -394,6 +396,12 @@ def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
         assert gated in upstream(dependencies, name), f"{name} can run although the sample was stopped"
     whole = {name for name in later if "/" not in name}  # The review needs a Composite Task, and not each of its children
     assert dependencies["review__S1.A3"] == whole - {"review__S1.A3"} | {gated}, "The reviewers must know of every result"
+
+
+def test_the_report_names_the_results_of_every_caller():
+    """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found."""
+    assert not CALLSETS.keys() & NOT_SHOWN.keys()
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} == set(STAGES) - {"intake", "align", "review", "report"}
 
 
 def upstream(dependencies, name):

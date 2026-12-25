@@ -7,7 +7,7 @@ from pathlib import Path
 
 from gwflow import CompositeTask, Task, Workflow, shell, task_template
 from gwflow_ont_production import load_run
-from gwflow_ont_production.review import CALLSETS, Reviews
+from gwflow_ont_production.review import CALLSETS, NOT_SHOWN, Reviews
 from gwflow_ont_reference_fetch import load_bundle
 
 here = Path(__file__).resolve().parent
@@ -49,7 +49,8 @@ reviews = Reviews.prepare(here / "reviews", manifest, bundle=load_bundle(os.envi
 for sample in manifest.open_samples:
     key, folder = f"{sample.key}.A3", f"{sample.key}/A3"
     tasks = {"align": gwf.task(align(f"{sample.key}.json"), alias="align", key=key, result_dir=folder)}
-    for stage in sorted({name.split("/")[0] for name in CALLSETS}):
-        outputs = {name.split("/")[1]: f"{sample.key}.vcf.gz" for name in CALLSETS if name.startswith(f"{stage}/")}
+    results = [name.split("/") for name in CALLSETS | NOT_SHOWN]
+    for stage in sorted({stage for stage, _ in results}):
+        outputs = {name: f"{sample.key}.vcf.gz" for owner, name in results if owner == stage}
         tasks[stage] = gwf.task(copy(outputs, after=tasks["align"].outputs["verdict"]), alias=stage, key=key, result_dir=f"{folder}/{stage}")
     reviews.register(gwf, sample, "A3", tasks)

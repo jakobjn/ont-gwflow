@@ -51,6 +51,7 @@ def signature(name, staff_id, signed_on="2026-12-20", comment=""):
     return {"name": name, "staff_id": staff_id, "signed_on": signed_on, "comment": comment}
 
 
+LIMITS = "What was not assessed, and the limits of this report"
 SIGNATURES = [signature("Ada Example", "AE1"), signature("Bo Sample", "BS2", "2026-12-21")]
 
 
@@ -191,16 +192,25 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(rows["read N50"][0], "Passed")
         self.assertIn("(not validated)", rows["read N50"][3])
         self.assertNotIn("Every check passed", page.sections["Quality of the sample"])
-        limits = page.sections["What was not assessed, and the limits of this report"]
+        limits = page.sections[LIMITS]
         for text in ("The gate checks no relatives.", "The check of mapping was not assessed. The bundle has no panel.",
                      "have not been validated: read N50."):
             self.assertIn(text, limits)
 
     def test_what_the_pipeline_does_not_look_for_and_the_provisional_settings_are_listed(self):
         page = self.page(not_assessed=["the mitochondrial genome"], provisional={"intake": {"min_read_quality": 9.0}, "align": {"preset": "lr:hq"}})
-        self.assertIn("Not assessed: the mitochondrial genome", page.sections["What was not assessed, and the limits of this report"])
+        self.assertIn("Not assessed: the mitochondrial genome", page.sections[LIMITS])
         self.assertIn(["intake", "min read quality", "9.0"], page.rows)
         self.assertIn(["align", "preset", "lr:hq"], page.rows)
+
+    def test_a_result_that_the_report_cannot_show_is_named_and_not_passed_over(self):
+        without = self.page().sections
+        self.assertIn("only for the callsets in the next section. Every other kind", without[LIMITS])
+        shown = self.page(not_shown={"cnv/cnvs": "Large copy-number variants"}).sections
+        self.assertIn("Large copy-number variants: this report cannot show them. It does not say whether any were found, or what their callers could "
+                      "not assess. Read the result cnv/cnvs.", shown[LIMITS])
+        self.assertNotIn("only for the callsets in the next section. Every other kind", shown[LIMITS])
+        self.assertIn("The section on the limits says what this report cannot show", shown["Reported variants"])
 
     def test_without_an_acceptance_record_every_part_has_the_mark(self):
         page = self.page(not_accepted="The acceptance record is for release 1.1.0.")
@@ -235,7 +245,7 @@ class ReportTests(unittest.TestCase):
 
     def test_without_a_reported_variant_the_report_does_not_read_as_negative(self):
         text = self.page().sections["Reported variants"]
-        self.assertIn("The reviewers reported no variant.", text)
+        self.assertIn("The reviewers reported no variant from the callsets that this report can show.", text)
         self.assertIn("is not excluded", text)
 
     def test_results_that_changed_after_the_signatures_are_not_reported(self):

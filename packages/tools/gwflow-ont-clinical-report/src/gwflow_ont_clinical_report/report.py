@@ -169,10 +169,10 @@ def write_variants(page, record, reported, callsets):
             [f"{candidate['chromosome']}:{candidate['position']} {allele(candidate['reference'])} > {allele(candidate['alternative'])}",
              copies, passed, callsets[candidate["callset"]], candidate["comment"]] for candidate, (passed, copies) in reported])
     else:
-        add(section, "p", "The reviewers reported no variant.")
+        add(section, "p", "The reviewers reported no variant from the callsets that this report can show.")
     if left_out := len(record["candidates"]) - len(reported):
         add(section, "p", f"Other variants that they looked at and left out: {left_out}.")
-    add(section, "p", "A variant that is missing here is not excluded. The section on the limits says what was not assessed.")
+    add(section, "p", "A variant that is missing here is not excluded. The section on the limits says what this report cannot show, and what was not assessed.")
 
 
 def allele(bases):
@@ -228,8 +228,12 @@ def write_limits(page, verdicts, request):
     texts += [f"The check of {spaced(check['metric'])} was not assessed. {check['reason']}" for check in checks if check["outcome"] == "not_assessed"]
     if provisional := [spaced(check["metric"]) for check in checks if check["provisional"]]:
         texts.append(f"These checks use provisional limits, which have not been validated: {', '.join(provisional)}.")
+    not_shown = request["not_shown"]
+    texts += [f"{kind}: this report cannot show them. It does not say whether any were found, or what their callers could not assess. "
+              f"Read the result {name}." for name, kind in not_shown.items()]
+    called = "the callsets in the next section" + (", and for the results that this report cannot show" if not_shown else "")
+    texts.append(f"Variants were called only for {called}. Every other kind of variant was not assessed.")
     texts += [f"Not assessed: {text}" for text in request["not_assessed"]]
-    texts.append("Variants were called only for the callsets in the next section. Every other kind of variant was not assessed.")
     items = add(section, "ul")
     for text in texts:
         add(items, "li", text)

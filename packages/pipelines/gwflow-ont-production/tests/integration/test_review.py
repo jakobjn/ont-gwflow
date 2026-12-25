@@ -107,7 +107,7 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     assert {name for name in after if after[name] != before.get(name)} == {name for name in after if name.startswith("report__S1.A3")}
     report = (run.results / "S1/A3/report/report.html").read_text()
     for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G",
-                 "Not assessed: variants of the mitochondrial genome", ">Flag<", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
+                 "Not assessed: variants of the mitochondrial genome", "Read the result cnv/cnvs.", ">Flag<", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
         assert text in report, text
     readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*")
                 if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
@@ -128,7 +128,7 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     run.wait("review__S1.A3")
     actions, (message,) = planned(run)
     assert actions == set()
-    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: deepvariant/vcf, longcalld/")
+    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: cnv/cnvs, deepvariant/vcf, longcalld/")
     assert not (run.results / "S1/A3/report/report.html").exists()
 
 
@@ -146,8 +146,8 @@ REFUSED = {
     "a new run": (lambda record: record | {"runs": {}}, "these sequencing runs were added, removed, or changed after the review: R1"),
     "a removed run": (lambda record: record | {"runs": record["runs"] | {"R2": "a" * 64}},
                       "these sequencing runs were added, removed, or changed after the review: R2"),
-    "an unknown callset": (lambda record: record | {"candidates": [VARIANT | {"callset": "deepvariant/gvcf"}]},
-                           "candidate 1 is from the callset deepvariant/gvcf, but the callsets are deepvariant/vcf, "),
+    "a callset that the report cannot show": (lambda record: record | {"candidates": [VARIANT | {"callset": "cnv/cnvs"}]},
+                                              "candidate 1 is from the callset cnv/cnvs, but the callsets are deepvariant/vcf, "),
     "another release": (lambda record: record | {"release": record["release"] | {"science_profile": 0}},
                         f"it was signed for the science profile 0, and the current one is {VERSION}"),
     "a changed result": (lambda record: record | {"results": record["results"] | {"deepvariant/vcf": "c" * 64}},

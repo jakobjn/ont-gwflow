@@ -90,6 +90,8 @@ No report for S1: reviews/S1.json: these results changed after the review: deepv
 | The pipeline has not finished the results | Wait, or look for a failed job. |
 | A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
 
+- **The report cannot show large copy-number variants yet**, so they cannot be `candidates`. The record covers them as `cnv/cnvs`, which is the file `S1/A3/cnv/merge/cnvs.json`.
+  The report names that result, and says that it does not tell whether any variant was found.
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
 - **Every report says "Not validated for clinical use"** until the [release manifest](#site-profile) has an acceptance record. That record has to be for exactly this version of
