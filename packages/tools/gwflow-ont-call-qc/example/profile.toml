@@ -1,0 +1,4 @@
+# These values fit the few invented variants of this example, and not a human genome.
+[count]
+min_callable_genotype_quality = 20
+min_snvs_for_ratios = 5
