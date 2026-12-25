@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "sample": "S1",
+  "gate": "alignment",
+  "outcome": "flag",
+  "checks": [
+    {
+      "metric": "read_n50",
+      "value": 18200,
+      "threshold": {
+        "stop_below": 7600
+      },
+      "provisional": true,
+      "outcome": "pass",
+      "reason": null,
+      "action": null
+    },
+    {
+      "metric": "contamination",
+      "value": 0.013,
+      "threshold": {
+        "flag_above": 0.01,
+        "stop_above": 0.02
+      },
+      "provisional": true,
+      "outcome": "flag",
+      "reason": null,
+      "action": "After a flag, confirm variants with a low allele fraction."
+    },
+    {
+      "metric": "karyotype",
+      "value": null,
+      "threshold": {
+        "expected": [
+          "46,XX",
+          "46,XY"
+        ],
+        "otherwise": "flag"
+      },
+      "provisional": true,
+      "outcome": "not_assessed",
+      "reason": "The reference bundle has no depth_regions.",
+      "action": "Supply what the check needs, or replace it with another check before the results are used."
+    }
+  ],
+  "information": [
+    {
+      "metric": "mean_depth",
+      "value": 31.4,
+      "reason": null
+    },
+    {
+      "metric": "yield_bases",
+      "value": 98000000000,
+      "reason": null
+    }
+  ],
+  "limitations": [
+    "This gate does not verify the identity of the sample."
+  ]
+}

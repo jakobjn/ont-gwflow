@@ -10,6 +10,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
 | `QC_METRICS_SCHEMA`, `VERDICT_SCHEMA`, `KARYOTYPE_SCHEMA` | The JSON Schemas of the [QC metrics](#qc-metrics), the [verdict](#verdict), and the [karyotype](#karyotype), each version 1 |
 | `DEPTH_CALLS_SCHEMA`, `CNV_CALLSET_SCHEMA` | The JSON Schemas of the [depth calls](#depth-calls) of one caller, and of the merged [CNV callset](#cnv-callset), each version 1 |
+| `REVIEW_SCHEMA`, `review_problems(document)` | The JSON Schema of the [review record](#review-record), version 1, and one line for each reason why a record cannot be used |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
 | `PUBLIC_RUNS` | The [public reads](#public-reads) of the GIAB genomes by run ID, each a `PublicRun` |
@@ -182,6 +183,39 @@ the URL, the publisher's MD5 checksum, the run ID, the version, and the license.
 [gwflow-ont-reference](../../pipelines/gwflow-ont-reference), because each reference release would then fetch 2 TB of reads.
 
 The license is CC BY-NC 4.0, which excludes commercial use. Somebody must decide whether the validation of a clinical pipeline is allowed under it.
+
+## Review record
+
+Two people sign this document before a sample gets a report. The pipeline writes it without the last three parts, and the reviewers add them. The
+[schema](src/gwflow_ont_samples/review-record.schema.json) describes every field.
+
+```json
+{
+  "schema_version": 1, "sample": "S1",
+  "runs": {"R1": "…"},
+  "release": {"pipeline": "0.1.0", "science_profile": 5, "reference_bundle": "GRCh38_GIABv3"},
+  "results": {"align/bam": "…", "align/verdict": "…", "deepvariant/vcf": "…"},
+  "sample_id": "LAB-2026-0001",
+  "candidates": [{
+    "callset": "deepvariant/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
+    "decision": "report", "comment": "Fits the referral."
+  }],
+  "signatures": [
+    {"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""},
+    {"name": "Bo Sample", "staff_id": "BS2", "signed_on": "2026-12-21", "comment": ""}
+  ]
+}
+```
+
+- `runs` has a SHA-256 checksum for each sequencing run, of its `Run.identity` as JSON with sorted keys and without spaces. `results` has the checksum of every
+  result of the sample. So a record counts only for the reads and the results that the reviewers saw.
+- `sample_id` is copied from the referral by a person, and must be the one in the run manifest.
+- `decision` is `report` or `leave_out`. `candidates` can be empty.
+- **Two signers are different people** if both their staff IDs and their names differ. Case, accents, punctuation, spaces, and the order of the words in a name do not
+  count. Two people with the same name have to write their names in different ways.
+
+**What the record proves.** It shows which results were reviewed, and that the file names two people. It does not prove who wrote it, because anyone
+who can write the file can write any name. If the laboratory needs that proof, it has to come from outside the pipeline, for example from its document system.
 
 ## Schema checks
 

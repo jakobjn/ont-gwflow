@@ -18,17 +18,19 @@ from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleRead
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
 
 from .manifest import accepted_models, caller_model
+from .review import Reviews
 from .validate import describe
 
-STAGES = "intake", "align", "deepvariant", "longcalld", "cnv"
+STAGES = "intake", "align", "deepvariant", "longcalld", "cnv", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
-def register_production(workflow, manifest, *, bundle, resources, images=None):
+def register_production(workflow, manifest, *, bundle, resources, images=None, reviews, release_manifest=None):
     """Register the Tasks of every open sample.
 
     `bundle` is the reference bundle. `resources` holds the cores, memory, and walltime of every stage, and `images` names
-    local images by stage. For a stage that is a Composite Task, both are keyed by child too.
+    local images by stage. For a stage that is a Composite Task, both are keyed by child too. `reviews` is the directory of the
+    signed review records, and `release_manifest` the file with the acceptance record of this release, if there is one.
     """
     if resources.keys() != set(STAGES):
         raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
@@ -61,6 +63,8 @@ def register_production(workflow, manifest, *, bundle, resources, images=None):
     cnv_references = _references(CnvReferences, bundle)  # The callset names the callers whose files a bundle lacks.
     cnv_parameters = CnvParameters.from_profile(science_parameters("cnv"))
 
+    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
+
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
         for run in sample.runs:
@@ -78,23 +82,25 @@ def register_production(workflow, manifest, *, bundle, resources, images=None):
             ),
             alias="align", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
         )
+        tasks = {"align": gated}  # The reviewers see the results of all Tasks in here, so a new caller belongs here too.
         aligned = AlignedSample(f"{sample.key}.{ARM}", gated.outputs["bam"], gated.outputs["bai"])
-        small_variants = workflow.task(
+        tasks["deepvariant"] = workflow.task(
             deepvariant(alignment=aligned, reference=calling_reference, karyotype=gated.outputs["karyotype"],
                         parameters=deepvariant_parameters[sample.key], resources=deepvariant_resources, image=images.get("deepvariant")),
             alias="deepvariant", key=aligned.key, result_dir=f"{sample.key}/{ARM}/deepvariant",
         )
-        workflow.task(
+        tasks["longcalld"] = workflow.task(
             longcalld_call(alignment=aligned, reference=longcalld_reference, parameters=longcalld_parameters,
                            resources=longcalld_resources, image=images.get("longcalld")),
             alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
         )
-        workflow.task(
+        tasks["cnv"] = workflow.task(
             cnv_evidence(alignment=aligned, karyotype=gated.outputs["karyotype"], references=cnv_references, parameters=cnv_parameters,
-                         small_variants=Callset(aligned.key, small_variants.outputs["vcf"], small_variants.outputs["tbi"]),
+                         small_variants=Callset(aligned.key, tasks["deepvariant"].outputs["vcf"], tasks["deepvariant"].outputs["tbi"]),
                          resources=resources["cnv"], images=images.get("cnv")),
             alias="cnv", key=aligned.key, result_dir=f"{sample.key}/{ARM}/cnv",
         )
+        reviews.register(workflow, sample, ARM, tasks)
 
 
 def _references(record, bundle):

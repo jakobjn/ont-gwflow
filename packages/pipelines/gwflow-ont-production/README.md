@@ -1,7 +1,7 @@
 # gwflow-ont-production
 
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
-a sample whose alignment cannot be used, and calls the variants of the others.
+a sample whose alignment cannot be used, and calls the variants of the others. Two people review the results, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
@@ -57,11 +57,47 @@ right size. The intake Task compares the reads with the digest again.
 | `deepvariant` | `S1.A3` | `S1/A3/deepvariant/` | The [small variants](../../tools/gwflow-ont-deepvariant) as VCF and gVCF, with one copy of chrX and chrY if the karyotype is clearly XY. It runs only after the gate. |
 | `longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets. It runs only after the gate. |
 | `cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run. It runs only after the gate. |
+| `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
+| `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
 has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
 
 To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
+
+## Review and report
+
+1. After the first run, copy the record that the pipeline prepared. Its mode then lets nobody outside your group read it.
+
+   ```bash
+   mkdir -p reviews && install -m 660 results/S1/A3/review/unsigned.json reviews/S1.json
+   ```
+
+2. Two people review the results. In `reviews/S1.json`, they enter `sample_id` from the referral, the `candidates` with their decisions, and one signature each. See the
+   [review record](../../types/gwflow-ont-samples/README.md#review-record), and what it does not prove.
+3. Run `gwflow run` again. It plans only the report, `S1/A3/report/report.html`. The report needs no network, so the file can be copied anywhere.
+
+A record that cannot be used stops no other sample. Every gwflow command then writes a line such as this one to its error output:
+
+```text
+No report for S1: reviews/S1.json: these results changed after the review: deepvariant/vcf
+```
+
+| Reason | What to do |
+| --- | --- |
+| The record breaks its schema, or two signatures are of the same person | Correct the record. |
+| It is for another sample, or its sample ID is not the one in the run manifest | Find out which sample was reviewed. |
+| Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review | Review the sample again, from step 1. |
+| The pipeline has not finished the results | Wait, or look for a failed job. |
+| A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
+
+- **The report cannot show large copy-number variants yet**, so they cannot be `candidates`. The record covers them as `cnv/cnvs`, which is the file `S1/A3/cnv/merge/cnvs.json`.
+  The report names that result, and says that it does not tell whether any variant was found.
+- gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
+- A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
+- **Every report says "Not validated for clinical use"** until the [release manifest](#site-profile) has an acceptance record. That record has to be for exactly this version of
+  the pipeline, the science profile, and the reference bundle. A run with local `images` always has the mark, because nothing here compares them with the accepted ones.
+  No other setting takes the mark off. The pipeline trusts the manifest as it is, so protect that file.
 
 ## When a sample stops
 
@@ -89,6 +125,7 @@ of the pipeline holds the sample ID.
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
 | `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. |
+| `release` | `manifest`, the manifest of the pipeline release. It is optional. Only its `acceptance` is read: an object with `outcome` (`accepted`), `release` (as in a review record), `record` (the name of the acceptance record), and `accepted_on`. |
 | `resources` | Cores, memory, and walltime of every stage, and of each Task within `align` and `cnv`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
 | `images` | Local images by stage, and by Task within `align` and `cnv`, for development builds without published images |
 
