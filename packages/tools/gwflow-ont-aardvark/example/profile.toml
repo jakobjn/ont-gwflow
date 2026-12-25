@@ -1,0 +1,13 @@
+[merge]
+tandem_repeats_lead = "deepvariant"
+elsewhere_lead = "deepvariant"
+# The default of Aardvark
+min_variant_gap = 50
+max_compared_length = 10000
+max_distance = 500
+min_sequence_similarity = 0.8
+
+[resources]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
