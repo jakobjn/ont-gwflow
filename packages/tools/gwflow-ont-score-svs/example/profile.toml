@@ -1,0 +1,15 @@
+# The FILTER values of a call.
+[calls]
+filters = ["PASS", "."]
+
+[truvari]
+min_sv_length = 50
+
+# A real profile has at least the length of the bins of the read-depth callers here.
+[overlap]
+min_length = 2000
+
+[resources]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"

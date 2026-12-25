@@ -6,6 +6,7 @@ The document of benchmark scores, the truth set of a genome, and the use of each
 | --- | --- |
 | `TruthSet(genome=, version=, vcf=, tbi=, regions=)` | The known variants of a genome, and the BED file of the regions where they are complete |
 | `SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/scores.schema.json) of a scores document, version 1. Check one with `schema_problems` of [gwflow-ont-samples](../gwflow-ont-samples). |
+| `SV_SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/sv-scores.schema.json) of the scores of structural and copy-number variants, version 1 |
 | `purpose_problem(genome, purpose)` | Why a genome cannot be used for `fit` or `test`, or `None` |
 | `genome_limitations(genome)` | What no score of this genome can show |
 
@@ -29,6 +30,28 @@ One document holds the scores of one callset from one scorer, with a row for eac
 - `limitations` belongs to the scores. Show it with them.
 
 Raise `schema_version` with every incompatible change.
+
+## Scores of structural and copy-number variants
+
+They have a schema of their own, with a row for each stratum, type, and length. `truth_tp`, `truth_fn`, `calls_tp`, `calls_fp`, and `outside_confident` mean the same as above, with one difference:
+
+- **A variant counts as found also if its genotype is wrong or missing.** `genotype_right`, `genotype_wrong`, `genotype_missing`, and `genotype_not_compared` add up to `truth_tp`.
+- `truth_tp_refined` and `calls_tp_refined` count the variants that match only when all bases of their region are compared.
+
+## The table of events
+
+`events.tsv.gz` has one line for each variant of the truth and of the calls that has a count.
+
+| Column | Meaning |
+| --- | --- |
+| `side`, `result` | `truth` with `found` or `missed`, or `calls` with `true`, `false`, or `outside_confident` |
+| `refined` | `yes` if it matches only when all bases of its region are compared |
+| `genotype` | For a found variant: `right`, `wrong`, `missing`, or `not_compared` |
+| `chromosome`, `start`, `end` | The changed bases of the reference, as in BED. For an insertion, both positions are the same. |
+| `type`, `length` | |
+| `id` | For the truth, it is the same in the tables of all callsets that were scored with the same Task and truth |
+| `called_as` | The ID of the record in the callset or the truth |
+| `strata` | The strata of the variant, with commas between them |
 
 ## Test a checkout
 

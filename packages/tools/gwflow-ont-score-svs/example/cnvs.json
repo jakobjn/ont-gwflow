@@ -1,0 +1,366 @@
+{
+ "schema_version": 1,
+ "error_mode": "read_depth",
+ "not_assessed": [
+  {
+   "caller": "spectre",
+   "reason": "Not used"
+  }
+ ],
+ "regions": [
+  {
+   "caller": "qdnaseq",
+   "chromosome": "chr1",
+   "start": 0,
+   "end": 180000,
+   "expected_copies": null,
+   "reason": "Not judged"
+  },
+  {
+   "caller": "qdnaseq",
+   "chromosome": "chr2",
+   "start": 0,
+   "end": 10000,
+   "expected_copies": null,
+   "reason": "Not judged"
+  },
+  {
+   "caller": "qdnaseq",
+   "chromosome": "chr3",
+   "start": 0,
+   "end": 120000,
+   "expected_copies": 2,
+   "reason": null
+  },
+  {
+   "caller": "qdnaseq",
+   "chromosome": "chrX",
+   "start": 0,
+   "end": 30000,
+   "expected_copies": 1,
+   "reason": null
+  },
+  {
+   "caller": "cnvpytor",
+   "chromosome": "chr1",
+   "start": 0,
+   "end": 180000,
+   "expected_copies": null,
+   "reason": "Not judged"
+  },
+  {
+   "caller": "cnvpytor",
+   "chromosome": "chr2",
+   "start": 0,
+   "end": 10000,
+   "expected_copies": null,
+   "reason": "Not judged"
+  },
+  {
+   "caller": "cnvpytor",
+   "chromosome": "chr3",
+   "start": 0,
+   "end": 120000,
+   "expected_copies": 2,
+   "reason": null
+  },
+  {
+   "caller": "cnvpytor",
+   "chromosome": "chrX",
+   "start": 0,
+   "end": 30000,
+   "expected_copies": 1,
+   "reason": null
+  }
+ ],
+ "cnvs": [
+  {
+   "id": "chr3_5200_DEL",
+   "chromosome": "chr3",
+   "start": 5200,
+   "end": 10300,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 5200,
+     "end": 10300,
+     "copies": 1.1
+    }
+   ]
+  },
+  {
+   "id": "chr3_15000_DEL",
+   "chromosome": "chr3",
+   "start": 15000,
+   "end": 18000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 15000,
+     "end": 18000,
+     "copies": 0.2
+    }
+   ]
+  },
+  {
+   "id": "chr3_19000_DEL",
+   "chromosome": "chr3",
+   "start": 19000,
+   "end": 25000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 19000,
+     "end": 25000,
+     "copies": 0
+    }
+   ]
+  },
+  {
+   "id": "chr3_28000_DEL",
+   "chromosome": "chr3",
+   "start": 28000,
+   "end": 36000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 28000,
+     "end": 36000,
+     "copies": 1
+    }
+   ]
+  },
+  {
+   "id": "chr3_39800_DUP",
+   "chromosome": "chr3",
+   "start": 39800,
+   "end": 44100,
+   "type": "DUP",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 39800,
+     "end": 44100,
+     "copies": 3
+    }
+   ]
+  },
+  {
+   "id": "chr3_50000_DUP",
+   "chromosome": "chr3",
+   "start": 50000,
+   "end": 54000,
+   "type": "DUP",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 50000,
+     "end": 54000,
+     "copies": 4
+    }
+   ]
+  },
+  {
+   "id": "chr3_58000_DUP",
+   "chromosome": "chr3",
+   "start": 58000,
+   "end": 62000,
+   "type": "DUP",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 58000,
+     "end": 62000,
+     "copies": 3
+    }
+   ]
+  },
+  {
+   "id": "chr3_66000_DUP",
+   "chromosome": "chr3",
+   "start": 66000,
+   "end": 70000,
+   "type": "DUP",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 66000,
+     "end": 70000,
+     "copies": 3
+    }
+   ]
+  },
+  {
+   "id": "chr3_74900_DEL",
+   "chromosome": "chr3",
+   "start": 74900,
+   "end": 77000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 74900,
+     "end": 77000,
+     "copies": 1
+    }
+   ]
+  },
+  {
+   "id": "chr3_86000_DEL",
+   "chromosome": "chr3",
+   "start": 86000,
+   "end": 89000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 86000,
+     "end": 89000,
+     "copies": 0
+    }
+   ]
+  },
+  {
+   "id": "chr3_97000_DEL",
+   "chromosome": "chr3",
+   "start": 97000,
+   "end": 102000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 97000,
+     "end": 102000,
+     "copies": 1
+    }
+   ]
+  },
+  {
+   "id": "chr3_105000_DEL",
+   "chromosome": "chr3",
+   "start": 105000,
+   "end": 110000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 105000,
+     "end": 110000,
+     "copies": 1
+    }
+   ]
+  },
+  {
+   "id": "chrX_5000_DEL",
+   "chromosome": "chrX",
+   "start": 5000,
+   "end": 9000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 5000,
+     "end": 9000,
+     "copies": 0
+    }
+   ]
+  },
+  {
+   "id": "chrX_12000_DEL",
+   "chromosome": "chrX",
+   "start": 12000,
+   "end": 16000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 12000,
+     "end": 16000,
+     "copies": 0.8
+    }
+   ]
+  },
+  {
+   "id": "chrX_20000_DEL",
+   "chromosome": "chrX",
+   "start": 20000,
+   "end": 24000,
+   "type": "DEL",
+   "callers": [
+    "qdnaseq"
+   ],
+   "calls": [
+    {
+     "caller": "qdnaseq",
+     "start": 20000,
+     "end": 24000,
+     "copies": null
+    }
+   ]
+  },
+  {
+   "id": "chrX_26000_DUP",
+   "chromosome": "chrX",
+   "start": 26000,
+   "end": 28000,
+   "type": "DUP",
+   "callers": [
+    "cnvpytor"
+   ],
+   "calls": [
+    {
+     "caller": "cnvpytor",
+     "start": 26000,
+     "end": 28000,
+     "copies": 3
+    }
+   ]
+  }
+ ]
+}
