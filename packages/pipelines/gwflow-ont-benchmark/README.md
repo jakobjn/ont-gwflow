@@ -14,8 +14,7 @@ flowchart LR
 - **It uses the packages of production**, with the same [science profile](../../types/gwflow-ont-science-profile), and has no copy of their code. Production uses nothing of the benchmark.
 - **It has no gates.** Every genome is scored, whatever its quality, because a gate would hide the bad results.
 - **It has its own list of accepted basecall models**, [basecall-models.json](src/gwflow_ont_benchmark/basecall-models.json). The public reads have the model v5.0.0, which production refuses. Each pair names
-  its DeepVariant model, and there is no default. DeepVariant has one model for reads of R10.4.1, `ONT_R104`, and its documentation names no basecall model of version 5. So **that it fits is an assumption for both pairs**, and the
-  scores show how well it does.
+  its DeepVariant model, and there is no default.
 - **The reads cannot get into production.** It refuses aligned files, files that were reset, and the run IDs of the public reads. See [gwflow-ont-giab-reset](../../tools/gwflow-ont-giab-reset).
 
 ## Run a campaign
@@ -23,7 +22,7 @@ flowchart LR
 A campaign has one purpose, one depth, and one seed. Use a new run directory for each. The reads of a second depth or seed would otherwise replace those of the first.
 
 1. Download the alignments. [public-reads.json](../../types/gwflow-ont-samples/src/gwflow_ont_samples/public-reads.json) lists 14 of them, with URLs and checksums. Each has about 100 GB.
-   Read [the license](#licenses) first.
+   Read [what a person must decide](#what-a-person-must-decide) first.
 2. Fetch the release `GRCh38_GIABv3` with [gwflow-ont-reference](../gwflow-ont-reference). It has the truth sets and the strata.
 3. Write `study.json` in the run directory:
 
@@ -54,6 +53,13 @@ gwflow-ont-benchmark validate study.json
 `depth` has no default. It is the depth of the reads, not of the alignment, and must not be above what they have.
 [How it is measured](../../tools/gwflow-ont-giab-reset/README.md#downsample).
 
+## What a person must decide
+
+- **The license of the public reads.** They are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), as [the registry of open data on AWS](https://github.com/awslabs/open-data-registry/blob/main/datasets/ont-open-data.yaml) states.
+  This excludes commercial use. Is the validation of a clinical pipeline allowed? Decide before the first download.
+- **The model of DeepVariant.** Both accepted pairs assume that `ONT_R104` fits reads of version 5. DeepVariant's documentation does not say so.
+  [What it says](../../tools/gwflow-ont-deepvariant/README.md#the-model-for-reads-of-version-5). The scores show how well the model does, but only for v5.0.0.
+
 ## HG003 is the test genome
 
 Rules, thresholds, and arms are chosen with `"purpose": "fit"`. Then HG003 shows with `"purpose": "test"` how good they are. So HG003 must not take part in any choice.
@@ -81,17 +87,17 @@ So `chrX_PAR` and the like have no truth for them, and the scores say so.
 
 ## Licenses
 
-- **The public reads are under CC BY-NC 4.0, which excludes commercial use.** Somebody must decide whether the validation of a clinical pipeline is allowed.
+- The public reads are under CC BY-NC 4.0. See [what a person must decide](#what-a-person-must-decide).
 - The truth sets are under the NIST data use policy, and the strata are free for reuse.
 - hap.py and rtg-tools have the BSD-2-Clause license, and vcfdist GPL-3.0.
 
 ## What was tested
 
-- The tests plan the whole pipeline on invented reads. They run the reset and the intake with the real samtools, and check that production's reader of deliveries refuses the results.
-- [gwflow-ont-score-small](../../tools/gwflow-ont-score-small) runs both real scorers on constructed callsets.
-- By hand, the whole pipeline ran once on the invented reads of a small genome, with the real tools and the stand-in for DeepVariant. Both scorers gave the stand-in a recall and precision of 1, as expected.
-  longcallD found only 3% of the variants, because all invented reads had the same strand, and longcallD drops a variant that is seen on one strand only. Reads from both strands gave 99% in a
-  separate test. So give invented reads both strands if you score longcallD.
+- One test runs the whole pipeline, from `validate` to the scores, on the alignment of an invented man with 288 known SNPs in the confident regions. All tools are the real ones, except for DeepVariant,
+  which has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). Both scorers must count all of them as found for both callers, and no call as false.
+- Another test checks that production's reader of deliveries refuses the reads before and after the reset.
+- [gwflow-ont-score-small](../../tools/gwflow-ont-score-small) runs both real scorers on constructed callsets with harder cases, such as indels and wrong genotypes.
+- longcallD drops a variant that is seen on one strand only. With reads of one strand, it found 3% of the same SNPs. So give invented reads both strands.
 - **It has not run on a real genome, and not with the real DeepVariant.** The times and sizes in `site.toml` are estimates.
 
 ## Test a checkout

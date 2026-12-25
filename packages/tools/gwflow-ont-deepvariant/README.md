@@ -61,6 +61,17 @@ All are estimates. DeepVariant's documentation reports 1 h 43 min for a nanopore
 
 DeepVariant's README says that it is not a medical device, and not intended for clinical use of any kind. The laboratory must validate it as a part of its own test.
 
+### The model for reads of version 5
+
+**That `ONT_R104` fits reads basecalled with `sup@v5.0.0` or `sup@v5.2.0` is an assumption.** The reference bundle makes it for v5.2.0, which production uses, and the benchmark for both.
+A person must decide whether the scores of the benchmark are good enough to accept it.
+
+- DeepVariant 1.10 has one model for reads of R10.4.1. [Its documentation](https://github.com/google/deepvariant/blob/v1.10.0/docs/deepvariant-ont-r104-simplex-case-study.md)
+  calls `ONT_R104` "best suited for Oxford Nanopore R10.4.1 chemistry Simplex and Duplex reads".
+- The same page says that the model was trained with "Guppy 6+ "SUP" Simplex and Dorado v0.1.1 Duplex", and does not mention
+  basecall models of version 5. These came later, [with Dorado 0.7.0](https://github.com/nanoporetech/dorado/blob/master/CHANGELOG.md).
+- The public reads of the benchmark have v5.0.0. So its scores say nothing direct about v5.2.0, until the laboratory sequences a GIAB genome itself.
+
 ## Install for a workflow
 
 Use the exact Conda command from a published release. The package supplies

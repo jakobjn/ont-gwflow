@@ -182,7 +182,8 @@ Each caller of copy-number variants retains this document: [Spectre](../../tools
 the URL, the publisher's MD5 checksum, the run ID, the version, and the license. Production refuses these runs, and the benchmark checks its files against them. They are not in a definition of
 [gwflow-ont-reference](../../pipelines/gwflow-ont-reference), because each reference release would then fetch 2 TB of reads.
 
-The license is CC BY-NC 4.0, which excludes commercial use. Somebody must decide whether the validation of a clinical pipeline is allowed under it.
+[The registry of open data on AWS](https://github.com/awslabs/open-data-registry/blob/main/datasets/ont-open-data.yaml) states the license: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/),
+which excludes commercial use. **A person must decide whether the validation of a clinical pipeline is allowed under it**, before anybody downloads the reads for that.
 
 ## Review record
 

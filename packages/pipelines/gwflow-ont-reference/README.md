@@ -53,7 +53,8 @@ Each entry of `sources` gets a name in the manifest. `fasta` is required and mus
 | `clinical_use` | `unclear` or `forbidden`, if the license does not plainly allow clinical use. The `note` must then say why. `ont-reference verify` lists these files, and a person decides about them. |
 
 `basecall_models` lists the accepted pairs of basecall and modified-base models, each with the model that every caller uses for
-such reads. Production refuses reads from any other model.
+such reads. Production refuses reads from any other model. The definition of the human genome pairs `sup@v5.2.0` with DeepVariant's `ONT_R104`, and
+[a person must decide whether this fits](../../tools/gwflow-ont-deepvariant/README.md#the-model-for-reads-of-version-5).
 
 ### The human genome
 
