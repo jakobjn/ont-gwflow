@@ -103,7 +103,7 @@ genotypes follow the limits above, so the tests show what our own code does, and
 
 ### Tested with DeepVariant itself
 
-Give its image to the script of the example. That takes about 10 minutes with 2 cores. Repeat it after every change of the command or the version, and first of all on the HPC.
+Give its image to the script of the example. That took 6 minutes with 2 cores. Repeat it after every change of the command or the version, and first of all on the HPC.
 
 ```bash
 source .env/bin/activate
