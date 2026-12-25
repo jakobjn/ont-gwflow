@@ -15,5 +15,18 @@ def provisional_parameters(stage):
     return tuple(_stage(stage).get("provisional", {}))
 
 
+def provisional_values():
+    """The values that have not been validated, by stage and name."""
+    return {stage: table["provisional"] for stage, table in _profile().items() if isinstance(table, dict) and "provisional" in table}
+
+
+def profile_version():
+    return _profile()["version"]
+
+
 def _stage(stage):
-    return tomllib.loads(files(__package__).joinpath("science-profile.toml").read_text())[stage]
+    return _profile()[stage]
+
+
+def _profile():
+    return tomllib.loads(files(__package__).joinpath("science-profile.toml").read_text())

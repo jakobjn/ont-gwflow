@@ -17,19 +17,21 @@ from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import AlignedSample, ManifestError, SampleReads
 
 from .manifest import accepted_models, caller_model
+from .review import Reviews
 from .science import provisional_parameters, science_parameters
 from .validate import describe
 
-STAGES = "intake", "align", "deepvariant", "longcalld"
+STAGES = "intake", "align", "deepvariant", "longcalld", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
-def register_production(workflow, manifest, *, manifest_file, bundle, resources, images=None):
+def register_production(workflow, manifest, *, manifest_file, bundle, resources, images=None, reviews, release_manifest=None):
     """Register the Tasks of every open sample.
 
     `manifest_file` is the file that `manifest` was loaded from, and `bundle` is the reference bundle. `resources` holds the
     cores, memory, and walltime of every stage, and `images` names local images by stage. For a stage that is a Composite
-    Task, both are keyed by child too.
+    Task, both are keyed by child too. `reviews` is the directory of the signed review records, and `release_manifest` the file with the
+    acceptance record of this release, if there is one.
     """
     if resources.keys() != set(STAGES):
         raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
@@ -60,6 +62,8 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
     longcalld_parameters = LongcalldParameters(**science_parameters("longcalld"))
     longcalld_resources = LongcalldResources(**resources["longcalld"])
 
+    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
+
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
         for run in sample.runs:
@@ -79,14 +83,16 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
             ),
             alias="align", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",
         )
+        tasks = {"align": gated}  # The reviewers see the results of all Tasks in here, so a new caller belongs here too.
         aligned = AlignedSample(f"{sample.key}.{ARM}", gated.outputs["bam"], gated.outputs["bai"])
-        workflow.task(
+        tasks["deepvariant"] = workflow.task(
             deepvariant(alignment=aligned, reference=calling_reference, karyotype=gated.outputs["karyotype"],
                         parameters=deepvariant_parameters[sample.key], resources=deepvariant_resources, image=images.get("deepvariant")),
             alias="deepvariant", key=aligned.key, result_dir=f"{sample.key}/{ARM}/deepvariant",
         )
-        workflow.task(
+        tasks["longcalld"] = workflow.task(
             longcalld_call(alignment=aligned, reference=longcalld_reference, parameters=longcalld_parameters,
                            resources=longcalld_resources, image=images.get("longcalld")),
             alias="longcalld", key=aligned.key, result_dir=f"{sample.key}/{ARM}/longcalld",
         )
+        reviews.register(workflow, sample, ARM, tasks)

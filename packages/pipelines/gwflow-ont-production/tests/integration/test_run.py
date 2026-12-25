@@ -19,7 +19,7 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 FIXTURE = json.loads((Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json").read_text())
 IMAGES = {"align": "minimap2", "read_qc": "read-qc", "identity": "somalier", "contamination": "verifybamid2", "depth": "mosdepth",
           "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate"}
-STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld"}
+STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 PEOPLE = {"S1": Person(GENOME, "a", MALE), "S2": Person(GENOME, "b", MALE)}
 
@@ -96,7 +96,25 @@ def test_a_genotype_that_changes_after_validation_fails_its_sample_as_a_technica
         calls = gzip.decompress((run.results / "S2/A3" / name).read_bytes()).decode().splitlines()
         assert "\tFORMAT\tS2" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
         assert not (run.results / "S1/A3" / name).parent.exists()
+    report = report_after_two_signatures(run, "S2", closed="S1")
+    assert "LAB-2" in report and "Not validated for clinical use" in report
     assert_the_names_of_the_laboratory_stay_private(run, str(failure.value))
+
+
+def report_after_two_signatures(run, key, closed):
+    """Close a stopped sample, sign the review of another one, and run the pipeline again. Only the report may run."""
+    run.wait(f"review__{key}.A3", timeout=300)
+    manifest = json.loads((run.path / "run.json").read_text())
+    for sample in manifest["samples"]:
+        sample["closed"] = sample["key"] == closed
+    run.write("run.json", manifest)
+    record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
+    signatures = [{"name": name, "staff_id": name, "signed_on": "2026-12-20", "comment": ""} for name in ("Ada", "Bo")]
+    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures})
+    assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}
+    run.run()
+    run.wait(f"report__{key}.A3")
+    return (run.results / f"{key}/A3/report/report.html").read_text()
 
 
 def assert_the_names_of_the_laboratory_stay_private(run, logs):

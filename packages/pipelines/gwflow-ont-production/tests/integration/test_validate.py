@@ -27,7 +27,7 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last three.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "identity", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "deepvariant", "longcalld"  # The stages after the gate, with one Task for each sample
+CALLERS = "deepvariant", "longcalld", "review"  # The stages after the gate, with one Task for each sample
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -61,7 +61,7 @@ def write_site(run, bundle=BUNDLE):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
-    by_stage, by_child = ("".join(f'{name} = "{image}"\n' for name in names) for names in (("intake", *CALLERS), CHILDREN))
+    by_stage, by_child = ("".join(f'{name} = "{image}"\n' for name in names) for names in (("intake", *CALLERS, "report"), CHILDREN))
     run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{by_child}")
 
 
@@ -400,6 +400,7 @@ def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
     assert later >= set(called("S1"))
     for name in later:
         assert gated in upstream(dependencies, name), f"{name} can run although the sample was stopped"
+    assert dependencies["review__S1.A3"] == later - {"review__S1.A3"} | {gated}, "The reviewers must know of every result"
 
 
 def upstream(dependencies, name):
