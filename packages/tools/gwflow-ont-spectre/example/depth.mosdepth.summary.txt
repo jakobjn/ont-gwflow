@@ -1,0 +1,3 @@
+chrom	length	bases	mean	min	max
+chr3	1200000	33087244	27.57	0	60
+total	1200000	33087244	27.57	0	60

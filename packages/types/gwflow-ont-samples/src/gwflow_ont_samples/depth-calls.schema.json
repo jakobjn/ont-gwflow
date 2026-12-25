@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:depth-calls:1",
+  "title": "Depth calls",
+  "description": "The copy-number calls of one read-depth caller, and what it could judge. Positions start at 0 and exclude the end, as in BED.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "caller", "regions", "calls"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "caller": {"enum": ["spectre", "qdnaseq", "cnvpytor"]},
+    "regions": {
+      "description": "Every region that the caller had to judge. Two entries of a caller do not overlap.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["chromosome", "start", "end", "expected_copies", "reason"],
+        "properties": {
+          "chromosome": {"$ref": "#/$defs/chromosome"},
+          "start": {"type": "integer", "minimum": 0},
+          "end": {"type": "integer", "minimum": 1},
+          "expected_copies": {
+            "description": "The number of copies that is neither a loss nor a gain. Null if the karyotype is not confident.",
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "reason": {
+            "description": "Why the calls in this region are missing or have no number of copies. Null if the region was assessed.",
+            "type": ["string", "null"],
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["chromosome", "start", "end", "type", "copies"],
+        "properties": {
+          "chromosome": {"$ref": "#/$defs/chromosome"},
+          "start": {"type": "integer", "minimum": 0},
+          "end": {"type": "integer", "minimum": 1},
+          "type": {"enum": ["DEL", "DUP"]},
+          "copies": {
+            "description": "The estimated number of copies, before rounding. Null if the expected number is not known.",
+            "type": ["number", "null"],
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "$defs": {"chromosome": {"type": "string", "pattern": "^chr([1-9]|1[0-9]|2[0-2]|X|Y)$"}}
+}

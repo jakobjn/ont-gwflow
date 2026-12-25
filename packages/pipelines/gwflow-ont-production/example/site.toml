@@ -63,7 +63,29 @@ cores = 16
 memory = "64g"
 walltime = "12:00:00"
 
-# Development builds have no published images. Name local ones by stage, and by Task within the stage `align`.
+# The callers of copy-number variants. `coverage` and `spectre` run only if the science profile switches Spectre on.
+[resources.cnv.coverage]
+cores = 4
+memory = "4g"
+walltime = "02:00:00"
+
+[resources.cnv.spectre]
+memory = "16g"
+walltime = "02:00:00"
+
+[resources.cnv.qdnaseq]
+memory = "16g"
+walltime = "12:00:00"
+
+[resources.cnv.cnvpytor]
+memory = "8g"
+walltime = "06:00:00"
+
+[resources.cnv.merge]
+memory = "1g"
+walltime = "00:10:00"
+
+# Development builds have no published images. Name local ones by stage, and by Task within the stages `align` and `cnv`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
@@ -76,3 +98,9 @@ walltime = "12:00:00"
 # karyotype = "/shared/images/gwflow-ont-karyotype.sif"
 # verdict = "/shared/images/gwflow-ont-quality-gate.sif"
 # gate = "/shared/images/gwflow-ont-quality-gate.sif"
+# [images.cnv]
+# coverage = "/shared/images/gwflow-ont-mosdepth.sif"
+# spectre = "/shared/images/gwflow-ont-spectre.sif"
+# qdnaseq = "/shared/images/gwflow-ont-qdnaseq.sif"
+# cnvpytor = "/shared/images/gwflow-ont-cnvpytor.sif"
+# merge = "/shared/images/gwflow-ont-cnv-merge.sif"

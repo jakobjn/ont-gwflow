@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "caller": "spectre",
+  "regions": [
+    {"chromosome": "chr1", "start": 0, "end": 5000000, "expected_copies": 2, "reason": null},
+    {"chromosome": "chr2", "start": 0, "end": 4000000, "expected_copies": 2, "reason": null}
+  ],
+  "calls": [
+    {"chromosome": "chr1", "start": 1000000, "end": 1400000, "type": "DEL", "copies": 1.02},
+    {"chromosome": "chr2", "start": 500000, "end": 700000, "type": "DUP", "copies": 2.96}
+  ]
+}

@@ -1,6 +1,6 @@
 import unittest
 
-from gwflow_ont_mosdepth import DepthParameters, Resources, mosdepth_windows
+from gwflow_ont_mosdepth import DepthParameters, Resources, mosdepth_bins, mosdepth_windows
 from gwflow_ont_samples import AlignedSample
 
 ALIGNMENT = AlignedSample("S1.A3", "/align/alignment.bam", "/align/alignment.bam.bai")
@@ -33,3 +33,15 @@ class DepthTests(unittest.TestCase):
         self.assertNotEqual(command(), command(10))
         self.assertNotEqual(command(), command(resources=Resources(cores=1)))
         self.assertEqual(command(), command(resources=Resources(memory="8g", walltime="12:00:00")))
+
+    def test_equal_bins(self):
+        def bins(size):
+            return mosdepth_bins(alignment=ALIGNMENT, bin_size=size, parameters=DepthParameters(20), image="/local/example.sif")
+
+        task = bins(1000)
+        self.assertEqual(task.targets["depth"].stage_as, {"alignment.bam": ALIGNMENT.bam, "alignment.bam.bai": ALIGNMENT.bai})
+        self.assertEqual(set(task.retained), {"bins", "summary", "versions"})
+        self.assertNotEqual(task.targets["depth"].spec, bins(500).targets["depth"].spec)
+        for size in (0, 1000.0, "1000", True):
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                bins(size)

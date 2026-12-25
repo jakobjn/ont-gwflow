@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "caller": "cnvpytor",
+  "regions": [
+    {"chromosome": "chrX", "start": 0, "end": 1000000, "expected_copies": 2, "reason": null},
+    {"chromosome": "chrX", "start": 1000000, "end": 3000000, "expected_copies": 1, "reason": null},
+    {"chromosome": "chrY", "start": 500000, "end": 1500000, "expected_copies": 1, "reason": null}
+  ],
+  "calls": [
+    {"chromosome": "chrX", "start": 2000000, "end": 2050000, "type": "DEL", "copies": 0.03}
+  ]
+}
