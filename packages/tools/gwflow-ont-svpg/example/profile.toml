@@ -1,0 +1,11 @@
+# These are the defaults of SVPG.
+[call]
+min_support = 2
+min_mapping_quality = 20
+min_sv_length = 50
+max_sv_length = 100000
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"

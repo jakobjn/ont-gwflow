@@ -1,0 +1,10 @@
+name: runtime
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - svpg =1.5.0
+  - minigraph =0.21
+  - bcftools =1.25
+  - python =3.12

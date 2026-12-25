@@ -3,8 +3,11 @@
 Several packages have these files in their example. Write them again with
 
     PYTHONPATH=tests python3 tests/synthetic_svs.py "$(./dev image gwflow-ont-minimap2 | tail -1)" DIRECTORY...
+
+A directory that has a graph.gfa.gz gets a new one too.
 """
 
+import gzip
 import random
 import shutil
 import sys
@@ -109,7 +112,11 @@ def graph():
 
 
 if __name__ == "__main__":
+    image, *directories = sys.argv[1:]
     with tempfile.TemporaryDirectory() as temporary:
-        for path in align(sys.argv[1], Path(temporary), reads()).values():
-            for destination in sys.argv[2:]:
-                shutil.copy(path, destination)
+        for path in align(image, Path(temporary), reads()).values():
+            for directory in directories:
+                shutil.copy(path, directory)
+    for path in (Path(directory, "graph.gfa.gz") for directory in directories):
+        if path.exists():
+            path.write_bytes(gzip.compress(graph().encode(), mtime=0))
