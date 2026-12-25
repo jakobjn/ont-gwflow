@@ -45,6 +45,8 @@ jobs:
         with:
           path: ~/.cache/ont-gwflow/images
           key: example-image-${{ hashFiles('packages/tools/gwflow-ont-line-count/images/**', 'vendor/**', 'scripts/**') }}
+      # The tests of `./dev release` build packages.
+      - run: conda install --yes --quiet --override-channels --channel conda-forge conda-build
       - run: ./dev check -- tests
 
   packages:

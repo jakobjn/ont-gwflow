@@ -37,6 +37,13 @@ class Repository:
         self.path = path
         shutil.copytree(ROOT / "scripts", path / "scripts")
 
+    @classmethod
+    def at(cls, path):
+        """The repository that another process made there."""
+        repository = cls.__new__(cls)
+        repository.path = path
+        return repository
+
     def add(self, layer, name, *, requires=(), recipe=None, source=""):
         """Add a package. The recipe repeats the requirements unless the test says otherwise."""
         package = self.path / "packages" / layer / name

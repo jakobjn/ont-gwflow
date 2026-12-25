@@ -1,0 +1,53 @@
+# The first benchmark stage that a changed value or file affects, for `./dev compare`. All stages after it follow. AGENTS.md explains them.
+# The longest pattern that fits a name counts. A name that is not here affects every stage, so a missing line costs time but hides nothing.
+# The stage of a package is in its own recipe.
+
+[science-profile]
+"intake.*" = "B1"
+"align.*" = "B2"
+"deepvariant.*" = "B3"
+"longcalld.*" = "B3"
+"sv.*" = "B3"
+"sv.consensus.*" = "B4"
+"cnv.*" = "B3"
+# The benchmark has no gates, so only the acceptance sees them.
+"alignment_gate.*" = "B6"
+"calls_gate.*" = "B6"
+# These three decide the karyotype, which DeepVariant reads.
+"alignment_gate.min_depth_mapping_quality" = "B3"
+"alignment_gate.min_karyotype_depth" = "B3"
+"alignment_gate.max_copy_deviation" = "B3"
+
+[reference-bundle]
+# The downsampling measures the depth with the length of the genome.
+"fasta" = "B1"
+# Everything else that an arm aligns to.
+"fai" = "B2"
+"dict" = "B2"
+"minimap2_index" = "B2"
+"vg_*" = "B2"
+"minigraph_*" = "B2"
+"pangenome_vcf" = "B2"
+"loo_*" = "B2"
+# What a caller reads, and the truth.
+"par_regions" = "B3"
+"depth_regions" = "B3"
+"qdnaseq_bins" = "B3"
+"tandem_repeats_bed" = "B3"
+"severus_pon" = "B3"
+"strchive_*" = "B3"
+"parakit_*" = "B3"
+"locityper_*" = "B3"
+"pathstr_controls" = "B3"
+"methylation_controls" = "B3"
+"benchmark_*" = "B3"
+# The gate for contamination, and the databases that annotate a finished callset.
+"contamination_*" = "B6"
+"colorsdb_*" = "B6"
+"gnomad_sv_*" = "B6"
+"ont1000g_sv_vcf" = "B6"
+"clinvar_vcf" = "B6"
+"exomiser_*" = "B6"
+"svanna_db" = "B6"
+"vep_cache" = "B6"
+"annotsv_annotations" = "B6"

@@ -62,6 +62,15 @@ def test_the_recipe_repeats_the_pin(repository, recipe):
     assert "gwflow-ont-new/conda-recipe/meta.yaml: pin gwflow-ont-records ==0.1.0" in result.stdout
 
 
+@pytest.mark.parametrize("stage, accepted", [("B1", True), ("none", True), ("B7", False), ("b3", False), ("", False)])
+def test_a_benchmark_stage_that_does_not_exist_is_refused(repository, stage, accepted):
+    recipe = repository.path / "packages/tools/gwflow-ont-mapper/conda-recipe/meta.yaml"
+    recipe.write_text(f"{recipe.read_text()}\nextra:\n  benchmark-stage: {stage}\n")
+    result = repository.dev("layout")
+    assert result.returncode == (not accepted), result.stdout
+    assert ("gwflow-ont-mapper/conda-recipe/meta.yaml: benchmark-stage must be" in result.stdout) is not accepted
+
+
 def test_a_lock_with_a_channel_token_is_refused(repository):
     lock = repository.path / "packages/tools/gwflow-ont-mapper/images/runtime/envs/runtime/conda-linux-64.lock"
     lock.parent.mkdir(parents=True)

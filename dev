@@ -15,14 +15,9 @@ if [[ ! -e $base/.complete ]]; then
         echo "Creating the shared environment $base" >&2
         packages=$(mktemp -d "$cache/packages.XXXXXX")
         trap 'rm -rf -- "$packages"' EXIT
-        # Check the SHA-256 here, because older conda versions (24.3 for one) reject SHA-256 locks.
-        grep '^https:' "$lock" | while IFS='#' read -r url sha; do
-            echo "$sha  ${url##*/}" >> "$packages/SHA256SUMS"
-            printf 'url = "%s"\nremote-name\n' "$url" >> "$packages/downloads"
-        done
-        (cd "$packages" && curl -fsSL --retry 3 --parallel --config downloads && sha256sum --quiet --check SHA256SUMS)
+        "$repo/scripts/download_lock.sh" "$lock" "$packages"
         rm -rf -- "$base"
-        "${CONDA_EXE:-conda}" create --yes --quiet --offline --prefix "$base" "$packages"/*.conda >&2
+        "${CONDA_EXE:-conda}" create --yes --quiet --offline --prefix "$base" "$packages"/*/*.conda >&2
         rm -rf -- "$packages"
         touch "$base/.complete"
     fi

@@ -10,7 +10,7 @@ from gwflow_ont_clinical_report import Acceptance, ReportParameters, Resources, 
 from gwflow_ont_samples import review_problems
 from gwflow_ont_science_profile import provisional_values
 
-from .release import current_release, read_acceptance
+from .release import current_release, expected_release, read_acceptance
 
 # The callsets from which the reviewers can report a variant, and how the report describes them. A new caller adds its own here.
 CALLSETS = {
@@ -45,7 +45,7 @@ class Reviews:
     def prepare(cls, directory, manifest, *, bundle, release_manifest, resources, images):
         """Take the settings of the stages `review` and `report`, and tell the operator about problems that concern no single sample."""
         release = current_release(bundle)
-        found = read_acceptance(release_manifest, release, local_images=bool(images))
+        found = read_acceptance(expected_release(release_manifest, bundle), release, local_images=bool(images))
         if isinstance(found, Acceptance):
             acceptance = {"acceptance": found}
         else:

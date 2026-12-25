@@ -127,8 +127,10 @@ class RunDirectory:
     def run(self, *selectors):
         return self.gwflow("run", *selectors)
 
-    def wait(self, *selectors, timeout=120):
+    def wait(self, *selectors, timeout=300):
         """Wait for the selected Tasks and what they need. On a failure, raise with the logs of the failed jobs.
+
+        The limit is only for jobs that hang. On a busy machine, a test that needs 12 seconds alone has taken more than two minutes.
 
         gwflow stops waiting at the first failure in the selection. When one sample may fail,
         select the Tasks of the sample that you want to check.

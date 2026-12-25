@@ -13,6 +13,8 @@ import pytest
 from containers import recording
 from gwflow_ont_clinical_report import Acceptance, Release
 from gwflow_ont_production.release import read_acceptance
+from gwflow_ont_release_manifest import content_sha256
+from release_manifests import release_manifest
 
 BUNDLE = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json"
 VERSION = tomllib.loads(files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text())["version"]
@@ -186,28 +188,59 @@ def test_a_record_that_does_not_fit_is_refused_and_stops_no_other_sample(start):
     assert planned(run) == ({"report__S1.A3"}, ["reviews/s2.json fits no sample of the run manifest"])
     # A manifest of the release that has no acceptance record yet does not take the mark off.
     (run.path / "reviews/s2.json").unlink()
-    run.write("release.json", {"schema_version": 1, "acceptance": None})
+    run.write("release.json", release_manifest(BUNDLE))
     run.write("site.toml", '[release]\nmanifest = "release.json"\n')
     assert planned(run) == ({"report__S1.A3"}, ["Reports say that they are not validated for clinical use. The release manifest has no acceptance record."])
 
 
-def test_only_an_accepted_release_loses_the_mark(tmp_path):
-    release = Release("1.0.0", 7, "GRCh38_1")
-    good = {"release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "GRCh38_1"}, "outcome": "accepted", "record": "ACC-7",
-            "accepted_on": "2027-03-01"}
-    path = tmp_path / "release.json"
-    for acceptance, reason in (
-        (good, None),
-        (None, "The release manifest has no acceptance record."),
-        (good | {"outcome": "refused"}, "The acceptance record does not say that the release was accepted."),
-        (good | {"release": good["release"] | {"pipeline": "1.0.1"}}, "The acceptance record is for another release"),
-        (good | {"release": good["release"] | {"reference_bundle": "GRCh38_2"}}, "The acceptance record is for another release"),
-        (good | {"record": ""}, "The acceptance record lacks its name or its date."),
-    ):
-        path.write_text(json.dumps({"schema_version": 1, "acceptance": acceptance}))
-        found = read_acceptance(path, release, local_images=False)
-        assert found == Acceptance("ACC-7", "2027-03-01") if reason is None else found.startswith(reason)
-        assert isinstance(read_acceptance(path, release, local_images=True), str), "Local images are not those of the release"
-    path.write_text("{")
-    assert read_acceptance(path, release, local_images=False).startswith("The release manifest cannot be read")
-    assert read_acceptance(None, release, local_images=False) == "This release has no acceptance record."
+RELEASE = Release("1.0.0", 7, "tiny_1")
+MANIFEST = release_manifest(BUNDLE, pipeline="1.0.0", science_profile=7)
+ACCEPTED = {"outcome": "accepted", "release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "tiny_1"},
+            "manifest_sha256": content_sha256(MANIFEST), "record": "ACC-7", "accepted_on": "2027-03-01"}
+
+
+@pytest.fixture
+def installed(monkeypatch):
+    """Let the installation be that of the release. tests/test_release.py tests its check in real Conda environments."""
+    monkeypatch.setattr("gwflow_ont_production.release.installation_problem", lambda manifest: None)
+
+
+def test_an_accepted_release_loses_the_mark(installed):
+    # The order and the layout of a manifest are not its content.
+    manifest = {"acceptance": ACCEPTED} | dict(reversed(MANIFEST.items()))
+    assert read_acceptance(manifest, RELEASE, local_images=False) == Acceptance("ACC-7", "2027-03-01")
+    assert read_acceptance(manifest, RELEASE, local_images=True).startswith("The site profile names local images")
+
+
+@pytest.mark.parametrize("change, reason", [
+    ({"outcome": "refused"}, "The acceptance record does not say that the release was accepted."),
+    ({"release": ACCEPTED["release"] | {"pipeline": "1.0.1"}}, "The acceptance record is for another release"),
+    ({"release": ACCEPTED["release"] | {"reference_bundle": "tiny_2"}}, "The acceptance record is for another release"),
+    ({"manifest_sha256": "0" * 64}, "The release manifest changed after the acceptance."),
+    ({"manifest_sha256": None}, "The release manifest changed after the acceptance."),
+    ({"record": ""}, "The acceptance record lacks its name or its date."),
+    ({"accepted_on": None}, "The acceptance record lacks its name or its date."),
+])
+def test_an_acceptance_record_that_does_not_count_leaves_the_mark(installed, change, reason):
+    manifest = MANIFEST | {"acceptance": ACCEPTED | change}
+    assert read_acceptance(manifest, RELEASE, local_images=False).startswith(reason)
+
+
+@pytest.mark.parametrize("part", [name for name in MANIFEST if name != "schema_version"])
+def test_a_manifest_that_changes_after_the_acceptance_loses_it(installed, part):
+    changed = MANIFEST[part] | {"changed": {}}
+    found = read_acceptance(MANIFEST | {"acceptance": ACCEPTED, part: changed}, RELEASE, local_images=False)
+    assert found == "The release manifest changed after the acceptance."
+
+
+def test_a_release_without_an_acceptance_record_has_the_mark(installed):
+    for manifest, reason in ((None, "This release has no acceptance record."),
+                             (MANIFEST, "The release manifest has no acceptance record."),
+                             (MANIFEST | {"acceptance": None}, "The release manifest has no acceptance record.")):
+        assert read_acceptance(manifest, RELEASE, local_images=False) == reason
+
+
+def test_a_development_checkout_has_the_mark_even_with_an_acceptance_record():
+    """These tests run in one, so nothing is replaced here."""
+    found = read_acceptance(MANIFEST | {"acceptance": ACCEPTED}, RELEASE, local_images=False)
+    assert found == "The package gwf is not imported from the environment of the release."

@@ -6,6 +6,7 @@ import json
 import re
 import shlex
 import shutil
+import subprocess
 import tomllib
 from dataclasses import dataclass
 from functools import cached_property
@@ -23,7 +24,11 @@ LAYERS = {
     "composites": ("types", "tools", "composites"),
     "pipelines": ("types", "tools", "composites"),
 }
+# The first benchmark stage that a changed package affects. AGENTS.md explains them.
+STAGES = "B1", "B2", "B3", "B4", "B5", "B6"
 LOCKED_PACKAGE = r"https://conda\.anaconda\.org/[A-Za-z0-9_-]+/(linux-64|noarch)/[^/#?]+#[0-9a-f]{64}"
+# Finds the file name and the SHA-256 of every package in the text of a lock.
+LOCK_LINE = re.compile(r"^https:.*/([^/#]+)#([0-9a-f]{64})$", re.M)
 
 
 @dataclass(frozen=True)
@@ -91,9 +96,21 @@ def copy_files(root, paths, destination):
 
 def tree_digest(root, paths):
     """Identify files by relative path, executable bit, and content."""
-    rows = [(path.relative_to(root).as_posix(), path.stat().st_mode & 0o100,
-             hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(paths)]
+    rows = [(path.relative_to(root).as_posix(), path.stat().st_mode & 0o100, sha256(path)) for path in sorted(paths)]
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def run(command, **options):
+    """Run a command, and return its output. A failure shows the last 20,000 characters, because conda-build writes 6,000 more after the reason."""
+    result = subprocess.run(command, text=True, capture_output=True, **options)
+    if result.returncode:
+        raise ValueError(f"{Path(command[0]).name} {command[1]} failed.\n{(result.stdout + result.stderr)[-20_000:]}")
+    return result.stdout
 
 
 def layout_problems(root=ROOT):
@@ -122,21 +139,36 @@ def layout_problems(root=ROOT):
 
 def check_definition(definition, report):
     """An image fingerprint covers images/runtime, so refuse the inputs from elsewhere that could change unnoticed."""
-    section = []
-    for number, line in enumerate(definition.read_text().splitlines(), 1):
+    text = definition.read_text()
+    for number, base in base_images(text):
+        if not re.search(r"@sha256:[0-9a-f]{64}$", base):
+            report(definition, "pin the base image with its @sha256: digest", number)
+    for number, fields in copied_files(text):
+        source = Path(fields[0])
+        if source.is_absolute() or ".." in source.parts:
+            report(definition, f"the image can only copy files from images/runtime, not {source}", number)
+
+
+def base_images(definition):
+    """Yield the line number and the name of every base image in the text of a definition."""
+    for number, line in enumerate(definition.splitlines(), 1):
         if base := re.match(r"\s*From:(.*)", line, re.I):
-            if not re.search(r"@sha256:[0-9a-f]{64}\s*$", base[1]):
-                report(definition, "pin the base image with its @sha256: digest", number)
-        elif line.startswith("%"):
+            yield number, base[1].strip()
+
+
+def copied_files(definition):
+    """Yield the line number and the fields of every line that copies files from images/runtime into the image."""
+    section = []
+    for number, line in enumerate(definition.splitlines(), 1):
+        if line.startswith("%"):
             section = line.split()
         elif section == ["%files"] and (fields := shlex.split(line, comments=True)):
-            source = Path(fields[0])
-            if source.is_absolute() or ".." in source.parts:
-                report(definition, f"the image can only copy files from images/runtime, not {source}", number)
+            yield number, fields
 
 
 def check_package(package, known, report):
     pyproject = package.path / "pyproject.toml"
+    recipe = package.path / "conda-recipe/meta.yaml"
     if package.project["name"] != package.name or not package.name.startswith(PREFIX):
         report(pyproject, f"name the project and its directory alike, starting with {PREFIX}")
 
@@ -157,9 +189,12 @@ def check_package(package, known, report):
         if specifier != f"=={version}":
             report(pyproject, f"pin {name}=={version}")
         if pins.get(name, "").split(" ")[0] != f"=={version}":
-            report(package.path / "conda-recipe/meta.yaml", f"pin {name} =={version}")
+            report(recipe, f"pin {name} =={version}")
     for name in pins.keys() - requirements.keys():
-        report(package.path / "conda-recipe/meta.yaml", f"{name} is not declared in pyproject.toml")
+        report(recipe, f"{name} is not declared in pyproject.toml")
+    for stage in re.findall(r"^  benchmark-stage:(.*)$", recipe.read_text(), re.M):
+        if stage.strip() not in (*STAGES, "none"):
+            report(recipe, f"benchmark-stage must be one of {', '.join(STAGES)}, or none")
     for path, line, name in package.imports():
         if problem := crossed(name):
             report(path, problem, line)

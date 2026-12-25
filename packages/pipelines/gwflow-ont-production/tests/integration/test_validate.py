@@ -21,6 +21,7 @@ from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_read_intake import samtools_command
 from gwflow_ont_samples import PUBLIC_RUNS
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
+from release_manifests import release_manifest
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 REFERENCE = Path(__file__).resolve().parents[5] / "fixtures/reference"
@@ -542,6 +543,68 @@ def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason
     assert before in site
     run.write("site.toml", site.replace(before, after))
     assert reason in refused_plan(run)
+
+
+def use_release(run, manifest):
+    """Name the manifest of a release in the site profile."""
+    run.write("release.json", manifest)
+    run.write("site.toml", (run.path / "site.toml").read_text() + '\n[release]\nmanifest = "release.json"\n')
+
+
+def test_a_run_with_another_bundle_than_the_release_expects_is_refused(deliver):
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    bundle = write_bundle(run)
+    release = release_manifest(bundle)
+    # This bundle does not fit the run in another way too, but the operator must learn first that it is the wrong one.
+    run.write(bundle, bundle.read_text().replace('"release": "tiny_1"', '"release": "tiny_2"').replace(synthetic.MODEL, OTHER_MODEL))
+    write_site(run, bundle)
+    use_release(run, release)
+    assert "The site profile names the reference bundle tiny_2, but the release expects tiny_1" in refused_plan(run)
+    assert run.gwflow("run", check=False).returncode != 0
+
+
+def other_file(bundle):
+    bundle["files"]["fasta"]["sha256"] = "0" * 64
+
+
+def missing_file(bundle):
+    del bundle["files"]["dict"]
+
+
+def other_models(bundle):
+    bundle["basecall_models"][0]["caller_models"]["deepvariant"] = "WGS"
+
+
+@pytest.mark.parametrize("change, name", [(other_file, "fasta"), (missing_file, "dict"), (other_models, "basecall models")])
+def test_a_bundle_with_the_same_name_and_other_content_is_refused(deliver, change, name):
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    manifest = release_manifest(write_bundle(run))
+    change(manifest["reference_bundle"])
+    use_release(run, manifest)
+    assert f"The site profile and the release both name the reference bundle tiny_1, but these parts differ: {name}" in refused_plan(run)
+
+
+@pytest.mark.parametrize("content, reason", [
+    (None, "No such file or directory"), ("{", "Expecting property name"), ({"schema_version": 1}, "reference_bundle is missing"),
+], ids=["no file", "no JSON", "not a release"])
+def test_a_release_manifest_that_cannot_be_read_stops_the_run(deliver, content, reason):
+    """Nobody can say whether the bundle is the right one."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    use_release(run, content or "")
+    if content is None:
+        (run.path / "release.json").unlink()
+    assert reason in refused_plan(run)
+
+
+def test_a_release_with_the_bundle_of_the_site_profile_is_planned(deliver):
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    before = run.plan()
+    use_release(run, release_manifest(write_bundle(run)))
+    assert run.plan() == before
 
 
 def refused_plan(run):

@@ -31,7 +31,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
 
     `bundle` is the reference bundle. `resources` holds the cores, memory, and walltime of every stage, and `images` names
     local images by stage. For a stage that is a Composite Task, both are keyed by child too. `reviews` is the directory of the
-    signed review records, and `release_manifest` the file with the acceptance record of this release, if there is one.
+    signed review records. `release_manifest` is the manifest of this release, which names the bundle that it expects, and can hold an acceptance record.
     """
     if resources.keys() != set(STAGES):
         raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
@@ -39,6 +39,8 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     images = images or {}
     if unknown := images.keys() - set(STAGES):
         raise ValueError(f"There is no stage named {', '.join(sorted(unknown))}")
+    # First, because this refuses another bundle than the one that the release expects.
+    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
     # The site profile can name another bundle than the one that `validate` used.
     accepted = accepted_models(bundle)
     if refused := [f"{sample.run_key(run)}: {describe(run.models)} is not accepted by the bundle {bundle.release}"
@@ -67,8 +69,6 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
         cnv=CnvParameters.from_profile(science_parameters("cnv")),
     ) for sample in manifest.open_samples}
     call_limits = CallGateParameters(**science_parameters("calls_gate"), provisional=provisional_parameters("calls_gate"))
-
-    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
 
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
