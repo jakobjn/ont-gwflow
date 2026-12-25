@@ -1,0 +1,133 @@
+"""Call copy-number variants on chrX and chrY with the CNVpytor library. The Task carries this text in its command.
+
+Usage: call.py PARAMETERS, where PARAMETERS is a JSON object. It reads alignment.bam, genome.fa, par.bed, and karyotype.json.
+
+CNVpytor compares a region with the depth of its chromosome. The pseudoautosomal regions have another number of copies than the rest of chrX,
+so each region is called on its own: its bins are cut out of the chromosome, and the positions are shifted back afterwards.
+"""
+
+import csv
+import json
+import sys
+from pathlib import Path
+
+import pysam
+from cnvpytor.genome import Genome
+from cnvpytor.root import Root
+from cnvpytor.utils import gc_at_compress, gc_at_decompress
+from cnvpytor.version import __version__
+
+UNIT = 100  # CNVpytor counts reads in steps of 100 bases.
+GC_CORRECTED = 0x10
+AUTOSOMES, SEX_CHROMOSOMES = 0x01 | GC_CORRECTED, 0x02 | GC_CORRECTED
+MEAN, DEVIATION = 4, 5  # The positions in CNVpytor's "RD stat".
+COLUMNS = ["type", "chromosome", "start", "end", "size", "depth_ratio", "p_value", "p_value_tail", "p_value_middle", "p_value_middle_tail",
+           "low_mapq_fraction", "gap_fraction", "distance_to_gap"]
+
+
+def main():
+    parameters = json.loads(sys.argv[1])
+    # Without them, CNVpytor looks for reference files that its package does not include.
+    Genome.reference_genomes.clear()
+    with pysam.AlignmentFile("alignment.bam") as alignment:
+        lengths = {name: alignment.get_reference_length(name) for name in ("chrX", "chrY")}
+    counts = Root("counts.pytor", create=True, max_cores=1)
+    try:
+        counts.rd(["alignment.bam"], chroms=list(lengths))
+    except SystemExit:  # CNVpytor ends with success if the file is damaged.
+        sys.exit("CNVpytor could not read the whole alignment")
+    counts.gc("genome.fa", chroms=list(lengths))
+
+    regions, calls, rows = [], [], []
+    for chromosome, start, end, copies, reason in expected(json.loads(Path("karyotype.json").read_text()), lengths):
+        content = Region(counts, chromosome, start, end)
+        if not content.bases:
+            continue  # The reference has only gaps here.
+        found = []
+        if copies != 0:
+            depth = content.reads_per(parameters["bin_size"])
+            if depth < parameters["min_reads_per_bin"]:
+                reason = f"There are {depth:.1f} reads per bin. CNVpytor needs {parameters['min_reads_per_bin']} to find the normal depth."
+            else:
+                found = content.call(copies, parameters["bin_size"])
+        regions.append({"chromosome": chromosome, "start": start, "end": end, "expected_copies": copies, "reason": reason})
+        for row in found:
+            row["passed"] = (row["p_value"] < parameters["max_p_value"] and row["gap_fraction"] < parameters["max_gap_fraction"]
+                             and row["low_mapq_fraction"] < parameters["max_low_mapq_fraction"])
+            rows.append(row)
+            if row["passed"]:
+                calls.append({"chromosome": chromosome, "start": row["start"], "end": row["end"],
+                              "type": {"deletion": "DEL", "duplication": "DUP"}[row["type"]],
+                              "copies": None if copies is None else round(row["depth_ratio"] * copies, 3)})
+
+    with open("cnvpytor.tsv", "w", newline="") as table:
+        writer = csv.DictWriter(table, [*COLUMNS, "passed"], delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    write("calls.json", {"schema_version": 1, "caller": "cnvpytor", "regions": regions, "calls": calls})
+    write("versions.json", {"cnvpytor": __version__})
+
+
+def expected(karyotype, lengths):
+    """Each region with its expected number of copies. The pseudoautosomal regions of chrY are masked, so their reads are on chrX."""
+    sex_chromosomes = karyotype["sex_chromosomes"]
+    unknown = None
+    if sex_chromosomes == "not_confident":
+        unknown = f"The number of copies of chrX and chrY is not confident. {karyotype['reason']}"
+    shared = [line.split()[:3] for line in Path("par.bed").read_text().splitlines()]
+    for chromosome, length in lengths.items():
+        excluded = sorted((int(start), int(end)) for name, start, end in shared if name == chromosome)
+        if not excluded:
+            raise SystemExit(f"par.bed has no region on {chromosome}")
+        position = 0
+        for start, end in [*excluded, (length, length)]:
+            pieces = [(position, start, sex_chromosomes.count(chromosome[-1]))]
+            if chromosome == "chrX":
+                pieces.append((start, end, len(sex_chromosomes)))
+            for first, last, copies in pieces:
+                if last > first:
+                    absent = None if copies else "The karyotype has no copy of this chromosome, so there is no depth to compare with."
+                    yield (chromosome, first, last, None, unknown) if unknown else (chromosome, first, last, copies, absent)
+            position = end
+
+
+class Region:
+    """The part of a chromosome that CNVpytor sees as if it were a whole one."""
+
+    def __init__(self, counts, chromosome, start, end):
+        self.chromosome, self.start, self.end = chromosome, start, end
+        first, last = -(-start // UNIT), end // UNIT + 1
+        self.offset = first * UNIT
+        self.reads, self.unique_reads = (depth[first:last] for depth in counts.io.read_rd(chromosome))
+        self.gc, self.at = (content[first:last] for content in gc_at_decompress(counts.io_gc.get_signal(chromosome, None, "GC/AT")))
+        self.bases = sum(self.gc) + sum(self.at)
+
+    def reads_per(self, bin_size):
+        """The mean number of reads in a bin without gaps."""
+        return int(self.reads.sum()) * bin_size / self.bases
+
+    def call(self, copies, bin_size):
+        """The rows of CNVpytor's table."""
+        region = Root(f"{self.chromosome}_{self.start}.pytor", create=True, max_cores=1)
+        region.io.save_rd(self.chromosome, self.reads, self.unique_reads, chromosome_length=self.end - self.offset)
+        region.io.create_signal(self.chromosome, None, "GC/AT", gc_at_compress(self.gc, self.at))
+        region.calculate_histograms([bin_size])
+        region.partition([bin_size])
+        if copies:
+            # CNVpytor asks for a larger change on a chromosome with one copy, which it recognizes by the depth of the autosomes.
+            # They are not read here, but the karyotype tells how their two copies relate to this region.
+            depth = region.io.get_signal(None, bin_size, "RD stat", SEX_CHROMOSOMES)[:]
+            depth[[MEAN, DEVIATION]] *= 2 / copies
+            region.io.create_signal(None, bin_size, "RD stat", depth, flags=AUTOSOMES)
+        for values in region.call([bin_size])[bin_size]:
+            row = dict(zip(COLUMNS, values, strict=True))
+            # CNVpytor counts from 1, and its last bin can reach past the end.
+            yield row | {"start": int(row["start"]) - 1 + self.offset, "end": min(int(row["end"]) + self.offset, self.end)}
+
+
+def write(path, document):
+    Path(path).write_text(json.dumps(document, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

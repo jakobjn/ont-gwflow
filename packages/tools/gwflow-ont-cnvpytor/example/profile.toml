@@ -1,0 +1,6 @@
+[cnvpytor]
+bin_size = 1000
+min_reads_per_bin = 5
+max_p_value = 0.001
+max_low_mapq_fraction = 0.5
+max_gap_fraction = 0.5
