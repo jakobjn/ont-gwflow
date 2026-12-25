@@ -15,6 +15,9 @@ mean what gwflow's glossary says.
 | `./dev lock DIRECTORY` | Solve `DIRECTORY/environment.yml` and write the lock beside it. Without a directory, the root environment. |
 | `./dev install` | Install changed packages, as `check` does. Then `source .env/bin/activate` gives you `gwflow` and `python -m pytest`. |
 | `./dev gwflow DIRECTORY` | Use gwflow from a source checkout. See [Environment](#environment). |
+| `./dev release DIRECTORY --bundle FILE` | Build every package and image of the commit into a new directory, and write [what was built](packages/types/gwflow-ont-release-manifest/README.md). Publishes nothing. |
+| `./dev rebuild DIRECTORY PREFIX` | Create the environment of such a release. |
+| `./dev compare OLD NEW` | List what changed between two `release.json` files, and the [benchmark stages](#benchmark-stages) that this affects. |
 
 ## Layers
 
@@ -62,9 +65,30 @@ release, because a new version changes the pins of every dependent.
   `images` mapping. They compute nothing themselves.
 - **Names.** Keep aliases and Instance keys short. `Task__target` must fit in 180 characters, and nesting lengthens it.
 - **README.** State the tool version, and say so if the real tool has not been run.
+- **Release.** `conda-recipe/meta.yaml` can have a section `extra`. `benchmark-stage` is described [below](#benchmark-stages). `tool-versions` is a Bash command for the image
+  that prints a line with the name and the version of each tool that no Conda package in the image has. A release is refused if nothing states the versions in an image.
 
 Write image locks with `./dev lock`, not `conda list --explicit`. That command copies the access token
 of your Conda configuration into the lock. The layout check refuses such a lock.
+
+## Benchmark stages
+
+`./dev compare` names the first benchmark stage that a change affects, and all stages after it.
+
+| Stage | What it does |
+| --- | --- |
+| B1 | Turns the public alignments into reads at a chosen depth, and filters them as production does |
+| B2 | Aligns the reads in every arm |
+| B3 | Calls variants, and scores each caller |
+| B4 | Scores the consensus of several callers |
+| B5 | Chooses the arm, and how callsets are merged |
+| B6 | Decides whether the release is accepted for clinical use |
+
+- **A package** has the earliest stage of the packages that use it. If that is wrong, write `benchmark-stage` in the section `extra` of its own recipe: `B1` to `B6`, or `none`.
+  A pipeline orchestrates every stage, so a tool that a pipeline uses directly needs this. `none` counts only as long as no package with a stage uses the package.
+- **A value of the science profile and a file of the reference bundle** have their stage in [scripts/benchmark-stages.toml](scripts/benchmark-stages.toml).
+- **Everything else affects every stage**: gwflow, gwf, Python, Apptainer, the frontend environment, the basecall models, and any part without a known stage. The answer names the
+  last ones. So a missing stage costs time, but a wrong one hides an effect. Look at what the benchmark reads before you write one.
 
 ## Tests
 
@@ -134,6 +158,7 @@ the directory that was left.
 - An image is built once for each fingerprint, which covers the files in `images/runtime/` and the build options.
   It leaves out the Apptainer version, so it is the same on every machine. After a change to the pinned Apptainer
   version, delete the cached images if they must be built again.
+- The job `repository` also installs conda-build, because it tests `./dev release` on a small example repository.
 - Images are kept in the GitHub Actions cache, because nothing is published before the first release. A pull request
   can use the images built on `main` and its own.
 - [tests/test_workflows.py](tests/test_workflows.py) keeps the workflows safe: actions pinned by commit, no path filters,
@@ -167,16 +192,16 @@ if the template no longer matches them.
 | Departure | Reason |
 | --- | --- |
 | No `.github/`, `.gitignore`, `AGENTS.md`, or `environment.yml` in a package | They exist once at the root. GitHub reads workflows only there, and all packages share one environment. |
-| No `scripts/`, `docs/releasing.md`, `test_release.py`, or `test_runtime_image.py` in a package | One repository needs one copy of the CI and release scripts, taking the package as an argument. The release scripts are not added yet. Their originals are in `vendor/`. |
+| No `scripts/`, `docs/releasing.md`, `test_release.py`, or `test_runtime_image.py` in a package | One repository needs one copy of the CI and release scripts, taking the package as an argument. `./dev release` builds all packages together, and publishes nothing. |
 | `test_contract.py` checks neither those files nor the workflows | The files are not in the package. `tests/test_workflows.py` checks the workflows. |
 | A types package has no example and no `inputs.py`, `parameters.py`, or `resources.py`. A pipeline package has its own modules instead of these. `test_contract.py` checks for what they do have | They define no Task. |
 | The image fingerprint covers neither the Apptainer version nor all permission bits | It then depends only on the commit, and not on the machine or the umask. |
-| CI does not compare a built image with its locks again | The build reads the locks from a clean copy of `images/runtime/`. Releases still need the comparison in the template's `runtime_image.py`. |
+| CI does not compare a built image with its locks again | The build reads the locks from a clean copy of `images/runtime/`. `./dev release` compares every image with its source. |
 | gwflow 1.2.0 is the minimum, not 1.1.0 | Composite Tasks need it. |
 | No project URL and no recipe `home` | The template names a repository for each package. This repository has no public address yet. |
 | The README points to `./dev check` and `./dev lock` | They replace the scripts above. |
 | Dependencies between packages are pinned to the exact version in this repository | No published channel holds them. The pins record which versions were tested together. |
-| Tests run in the worktree's environment, not in a fresh Conda installation of the built package | Building every package for every check is too slow. Releases still need the fresh installation. |
+| Tests run in the worktree's environment, not in a fresh Conda installation of the built package | Building every package for every check is too slow. `./dev release` makes the fresh installation, and runs `pip check` in it. |
 | pytest runs the template's unittest files and `run_local.py` | One command runs all packages side by side. The files stay as generated. |
 
 Each package keeps the template's MIT license file. Confirm the license before the first release.

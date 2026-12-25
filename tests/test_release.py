@@ -249,6 +249,7 @@ def test_a_changed_package_is_not_installed(released, tmp_path):
 
 ENTRY = """
 import json
+import multiprocessing  # It gives the running command a second name.
 from pathlib import Path
 
 from gwflow import Workflow
@@ -282,11 +283,13 @@ def installation(rebuilt, released, tmp_path):
     (run / "workflow.py").write_text(ENTRY)
     shutil.copy(released[1] / "release.json", run)
 
+    # The command `gwflow` in this copy would start the Python of the first environment.
+    command = prefix / "bin/copied-gwflow"
+    command.write_text("import sys\nfrom gwflow.cli import console_main\nsys.exit(console_main())\n")
+
     def installation(**variables):
         (run / "problem.json").unlink(missing_ok=True)
-        # The command `gwflow` in this copy would start the Python of the first environment.
-        command = "import sys; from gwflow.cli import console_main; sys.exit(console_main())"
-        result = subprocess.run([prefix / "bin/python", "-c", command, "-b", "local", "status"], cwd=run, text=True, capture_output=True,
+        result = subprocess.run([prefix / "bin/python", command, "-b", "local", "status"], cwd=run, text=True, capture_output=True,
                                 env={"PATH": os.environ["PATH"], "HOME": str(tmp_path)} | {name: str(value) for name, value in variables.items()})
         assert (run / "problem.json").exists(), result.stderr
         return json.loads((run / "problem.json").read_text())

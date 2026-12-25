@@ -543,12 +543,12 @@ def use_release(run, manifest):
 def test_a_run_with_another_bundle_than_the_release_expects_is_refused(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
-    shutil.copytree(REFERENCE, run.path / "reference")
-    bundle = run.path / "reference/bundles/tiny_1/bundle.json"
+    bundle = write_bundle(run)
+    release = release_manifest(bundle)
     # This bundle does not fit the run in another way too, but the operator must learn first that it is the wrong one.
     run.write(bundle, bundle.read_text().replace('"release": "tiny_1"', '"release": "tiny_2"').replace(synthetic.MODEL, OTHER_MODEL))
     write_site(run, bundle)
-    use_release(run, release_manifest(BUNDLE))
+    use_release(run, release)
     assert "The site profile names the reference bundle tiny_2, but the release expects tiny_1" in refused_plan(run)
     assert run.gwflow("run", check=False).returncode != 0
 
@@ -569,7 +569,7 @@ def other_models(bundle):
 def test_a_bundle_with_the_same_name_and_other_content_is_refused(deliver, change, name):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
-    manifest = release_manifest(BUNDLE)
+    manifest = release_manifest(write_bundle(run))
     change(manifest["reference_bundle"])
     use_release(run, manifest)
     assert f"The site profile and the release both name the reference bundle tiny_1, but these parts differ: {name}" in refused_plan(run)
@@ -592,7 +592,7 @@ def test_a_release_with_the_bundle_of_the_site_profile_is_planned(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     before = run.plan()
-    use_release(run, release_manifest(BUNDLE))
+    use_release(run, release_manifest(write_bundle(run)))
     assert run.plan() == before
 
 

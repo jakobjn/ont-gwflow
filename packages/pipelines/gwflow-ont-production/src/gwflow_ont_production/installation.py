@@ -76,9 +76,9 @@ def file_sha256(path):
 def foreign_packages(site_packages):
     """The loaded packages that are neither in the environment nor in Python's standard library.
 
-    A file whose own code is running now is the entry file or the command that loaded it, and not a package.
+    A module whose own code is running now is the entry file or the command that loaded it, and not a package. It can have several names.
     """
-    running = {frame.f_globals.get("__name__") for frame, _ in walk_stack(sys._getframe()) if frame.f_code.co_name == "<module>"}
+    running = [sys.modules.get(frame.f_globals.get("__name__")) for frame, _ in walk_stack(sys._getframe()) if frame.f_code.co_name == "<module>"]
     standard_library = Path(get_path("stdlib")).resolve()
 
     @cache
@@ -91,7 +91,7 @@ def foreign_packages(site_packages):
     found = set()
     for name, module in list(sys.modules.items()):
         file = getattr(module, "__file__", None)
-        if file and name not in running and not is_own(dirname(file)):
+        if file and module not in running and not is_own(dirname(file)):
             found.add(name.partition(".")[0])
     return sorted(found)
 
