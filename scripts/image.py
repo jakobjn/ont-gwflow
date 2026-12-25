@@ -69,12 +69,16 @@ def image_record(package, image):
     installed = [json.loads(record) for record in in_image(image, CONDA_RECORDS).split("\0")[:-1]]
     if {record["fn"]: record["sha256"] for record in installed} != expected:
         raise ValueError(f"The image of {package.name} has other packages than its locks")
-    named = named_packages(context)
+    named, versions = named_packages(context), {}
+    for record in installed:
+        if named & {record["name"], record["fn"]}:
+            versions.setdefault(record["name"], set()).add(record["version"])
     return {
         "sif_sha256": sha256(image), "fingerprint": fingerprint(package), "bases": [base for _, base in base_images(definition)],
         "apptainer": attributes["labels"]["org.label-schema.usage.apptainer.version"],
         "locks": {name: sha256(path) for name, path in locks.items()},
-        "tools": {record["name"]: record["version"] for record in installed if named & {record["name"], record["fn"]}},
+        # The environments of one image can have different versions of the same tool.
+        "tools": {name: ", ".join(sorted(found)) for name, found in versions.items()},
     }
 
 
