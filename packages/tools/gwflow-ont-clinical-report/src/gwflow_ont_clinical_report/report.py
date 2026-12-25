@@ -76,6 +76,8 @@ def check_results(record, unsigned, names):
     if changed := sorted(name for name in signed.keys() | current.keys() if signed.get(name) != current.get(name)):
         sys.exit(f"The review record was signed for other results. These are not the ones that were reviewed: {', '.join(changed)}. "
                  "Review the sample again.")
+    if record["quality"] != unsigned["quality"]:
+        sys.exit("The part `quality` of the review record is not what the pipeline wrote. Review the sample again.")
     if any(record[field] != unsigned[field] for field in ("sample", "runs", "release")):
         sys.exit("The review record was signed for another sample, other sequencing runs, or another release. Review the sample again.")
 

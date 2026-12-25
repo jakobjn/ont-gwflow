@@ -37,16 +37,16 @@ def sample(number):
                   "records": {"count": 1, "bases": 1, "digest": str(number) * 64}}]}
 
 
-def verdict(outcome):
+def verdict(outcome, gate="alignment"):
     contamination = {"metric": "contamination", "value": 0.013, "threshold": {"flag_above": 0.01}, "provisional": True, "outcome": outcome,
                      "reason": None, "action": "Confirm the variants."}
-    return {"schema_version": 1, "sample": "S1", "gate": "alignment", "outcome": outcome, "checks": [contamination], "information": [],
+    return {"schema_version": 1, "sample": "S1", "gate": gate, "outcome": outcome, "checks": [contamination], "information": [],
             "limitations": []}
 
 
 @pytest.fixture
 def start(run_directory, runtime_image, tmp_path):
-    """Run the pipeline until the reviewers have something to read, for samples with the given outcomes of the gate.
+    """Run the pipeline until the reviewers have something to read, for samples with the given outcomes of both gates.
 
     The arguments of all containers are in `run.containers`.
     """
@@ -54,17 +54,18 @@ def start(run_directory, runtime_image, tmp_path):
 
     def start(*outcomes):
         samples = [sample(number) for number in range(1, len(outcomes) + 1)]
-        content = {f"S{number}.json": verdict(outcome) for number, outcome in enumerate(outcomes, start=1)} | {
+        content = {f"S{number}.json": verdict(outcome) for number, (outcome, _) in enumerate(outcomes, start=1)} | {
+            f"S{number}.calls.json": verdict(outcome, "variant calling") for number, (_, outcome) in enumerate(outcomes, start=1)} | {
             f"{entry['key']}.vcf.gz": gzip.compress(CALLS.encode()) for entry in samples}
         run = run_directory(Path(__file__).with_name("reviewed_samples.py"), files=content | {
             "run.json": {"schema_version": 1, "samples": samples}, "site.toml": ""}, cores=3, env={
             "PATH": path, "WORKFLOW_SIF": runtime_image("gwflow-ont-clinical-report"), "BUNDLE": BUNDLE})
         run.containers = containers
         run.run()
-        for number, outcome in enumerate(outcomes, start=1):
-            if outcome == "stop":
+        for number, judged in enumerate(outcomes, start=1):
+            if "stop" in judged:
                 with pytest.raises(AssertionError):
-                    run.wait(f"align__S{number}.A3")
+                    run.wait(f"{'align' if judged[0] == 'stop' else 'calls'}__S{number}.A3")
             else:
                 run.wait(f"review__S{number}.A3")
         return run
@@ -87,19 +88,23 @@ def planned(run):
 
 
 def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
-    run = start("flag", "stop")
-    stopped = {name for name in run.plan() if "__S2" in name and "verdict" not in name}
+    run = start(("flag", "flag"), ("stop", "pass"), ("pass", "stop"))
+    stopped = {"align__S2.A3", "align__S2.A3/gate", *(f"calls__S2.A3{child}" for child in ("", "/verdict", "/callers", "/gate")), "review__S2.A3",
+               "calls__S3.A3", "calls__S3.A3/gate", "review__S3.A3"}
     assert planned(run) == (stopped, [])
     record = signed(run, "S1")
     run.write("reviews/S1.json", record)
-    run.write("reviews/S2.json", record | {"sample": "S2", "sample_id": "LAB-2"})
+    for number in (2, 3):
+        run.write(f"reviews/S{number}.json", record | {"sample": f"S{number}", "sample_id": f"LAB-{number}"})
     actions, messages = planned(run)
     assert actions == stopped | {"report__S1.A3"}
-    assert "No report for S2: reviews/S2.json: a quality gate stopped the sample" in messages
+    for key in ("S2", "S3"):
+        assert f"No report for {key}: reviews/{key}.json: a quality gate stopped the sample" in messages
 
-    # The operator closes the stopped sample, as the README says.
+    # The operator closes the stopped samples, as the README says.
     manifest = json.loads((run.path / "run.json").read_text())
-    manifest["samples"][1]["closed"] = True
+    for entry in manifest["samples"][1:]:
+        entry["closed"] = True
     run.write("run.json", manifest)
     assert planned(run) == ({"report__S1.A3"}, [])
     before = run.submissions()
@@ -109,7 +114,8 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     assert {name for name in after if after[name] != before.get(name)} == {name for name in after if name.startswith("report__S1.A3")}
     report = (run.results / "S1/A3/report/report.html").read_text()
     for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G",
-                 "Not assessed: variants of the mitochondrial genome", "Read the result cnv/cnvs.", ">Flag<", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
+                 "Not assessed: variants of the mitochondrial genome", "Read the result cnv/cnvs.", ">Flag<",
+                 "Checks after the alignment", "Checks after the variant calling", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
         assert text in report, text
     readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*")
                 if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
@@ -156,11 +162,12 @@ REFUSED = {
                          "these results changed after the review: deepvariant/vcf"),
     "a new result": (lambda record: record | {"results": {name: value for name, value in record["results"].items() if name != "align/verdict"}},
                      "these results changed after the review: align/verdict"),
+    "a removed flag": (lambda record: record | {"quality": record["quality"][:1]}, "its part `quality` is not what the pipeline wrote"),
 }
 
 
 def test_a_record_that_does_not_fit_is_refused_and_stops_no_other_sample(start):
-    run = start("pass", "flag")
+    run = start(("pass", "pass"), ("flag", "pass"))
     run.write("reviews/S1.json", signed(run, "S1"))
     good = signed(run, "S2")
     for case, (change, reason) in REFUSED.items():

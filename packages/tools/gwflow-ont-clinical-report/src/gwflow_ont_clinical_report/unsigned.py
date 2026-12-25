@@ -15,10 +15,17 @@ def main():
     for name in request["results"]:
         with Path("results", name).open("rb") as stream:
             checksums[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    quality = [summary(json.loads(Path("results", name).read_text())) for name in request["verdicts"]]
     signature = dict.fromkeys(["name", "staff_id", "signed_on", "comment"], "")
     record = {"schema_version": 1, "sample": request["sample"], "sample_id": "", "runs": request["runs"], "release": request["release"],
-              "results": checksums, "candidates": [], "signatures": [signature, signature]}
+              "results": checksums, "quality": quality, "candidates": [], "signatures": [signature, signature]}
     Path("unsigned.json").write_text(json.dumps(record, indent=2) + "\n")
+
+
+def summary(verdict):
+    """What a reviewer has to know before reading any variant: every check of a gate that did not pass, and what the gate cannot see."""
+    checks = [{name: check[name] for name in ("metric", "value", "outcome", "reason", "action")} for check in verdict["checks"] if check["outcome"] != "pass"]
+    return {"gate": verdict["gate"], "outcome": verdict["outcome"], "not_passed": checks, "limitations": verdict["limitations"]}
 
 
 if __name__ == "__main__":

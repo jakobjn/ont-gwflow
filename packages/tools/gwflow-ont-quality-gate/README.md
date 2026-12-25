@@ -5,7 +5,7 @@ Judges the metrics of a sample by the rules of a pipeline, and stops the sample 
 | Name | What it does |
 | --- | --- |
 | `quality_verdict(sample=, gate=, metrics=, rules=, not_measured=, limitations=, resources=, image=)` | Retains the verdict. This Task succeeds whatever the outcome. |
-| `quality_gate(verdict=, resources=, image=)` | Fails with `QUALITY STOP` if the verdict says stop |
+| `quality_gate(verdict=, private=, resources=, image=)` | Fails with `QUALITY STOP` if the verdict says stop |
 | `Rule` | How one metric is judged, and what to do if it does not pass |
 
 ## Build a gate
@@ -20,7 +20,7 @@ composite.task(quality_gate(verdict=verdict.outputs["verdict"]), alias="gate")
 composite.retain("verdict", source=verdict.outputs["verdict"])
 ```
 
-[gwflow-ont-gated-alignment](../../composites/gwflow-ont-gated-alignment) is a complete example.
+[gwflow-ont-gated-alignment](../../composites/gwflow-ont-gated-alignment) and [gwflow-ont-gated-calls](../../composites/gwflow-ont-gated-calls) are complete examples.
 
 ## Rules
 
@@ -60,7 +60,9 @@ A verdict can hold findings, such as a karyotype.
 - **Files.** Other users can never read the verdict. The umask of the operator decides whether the group can.
 - **Job logs.** They follow the umask too, so other users can often read them. A message names each check with its outcome and its action, and shows
   the value and the limits of numbers only. For texts and for every reason, it points to the verdict. So the action of a rule must not
-  hold anything about the sample. If a number would reveal a finding, such as the copies of chrY, do not write a rule for it.
+  hold anything about the sample.
+- **A private gate.** If a number or a flag reveals something about the person, such as how related the parents are, use `private=True`. The job log
+  then names no check. It is the same after a pass and after a flag, and points to the verdict.
 - **Command lines.** They show the rules and the limitations, but no value of the sample.
 
 ## Install for a workflow

@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 8
+version = 10
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -151,3 +151,37 @@ max_gap_fraction = 0.5
 [cnv.provisional.merge]
 # An assumption: two calls are one CNV if they share half of the shorter one.
 min_overlap = 0.5
+
+# The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
+# the sample, so nothing limits a low number of variants or the callable fraction.
+#
+# The 20 public nanopore callsets below are of the 1000 Genomes Project, from two women and two men of each of its five groups of populations:
+# doi:10.1101/gr.279273.124, in s3://1000g-ont/PROCESSED_DATA/ALIGNED_TO_HG38/CLAIR3/UNPHASED_VCF. Their caller was Clair3, and we counted their variants with
+# the definitions of gwflow-ont-call-qc. HG003 is the result that the authors of DeepVariant 1.10.0 published for a European man and nanopore reads:
+# case-study-outputs/1.10.0/ont-r104/ont-r104_HG003.happy.extended.csv in Google's public bucket `deepvariant`.
+[calls_gate.provisional]
+# gnomAD counts a genotype from this quality on: github.com/broadinstitute/gnomad_methods, gnomad/utils/annotations.py. It decides only the callable
+# fraction, which has no limit.
+min_callable_genotype_quality = 20
+# An assumption. With this number, chance moves the ratio of transitions to transversions by about 0.12 (one standard error). That is a fifth of the
+# distance to a stop.
+min_snvs_for_ratios = 1000
+# The 20 callsets have 4.3 to 5.2 million SNVs on chr1 to chr22, the most in people of African ancestry. HG003 has 4.4 million. The flag is a tenth above the
+# highest number, and the stop is about one and a half times that number. By a simple model of random mating, three sets of chromosomes give 1.2 times the
+# SNVs of two, and a mixture of two people 1.4 times. So neither is stopped, and only errors are.
+flag_many_snvs = 5700000
+stop_many_snvs = 8000000
+# Whole genomes have a ratio of 2.0 to 2.1 in short reads (doi:10.1093/bioinformatics/btu668, doi:10.1038/ng.806). All calls from nanopore reads together have
+# a lower one: 1.76 to 1.87 in the 20 callsets, and 1.74 in HG003. Random errors have 0.5. The calls that the authors of GATK rejected as false had
+# about 1.2 (doi:10.1038/ng.806), so a whole callset below that is unusable. Exomes have about 3 (doi:10.1093/bioinformatics/btu668), and no whole genome does.
+stop_low_ti_tv = 1.2
+flag_low_ti_tv = 1.6
+flag_high_ti_tv = 2.3
+stop_high_ti_tv = 3.0
+# These never stop a sample. Published medians of populations are 1.3 to 2.2 in short reads (doi:10.1534/genetics.116.189936). The 20 callsets have 1.4 to 2.2.
+# HG003 has 1.5 in the regions that GIAB is confident of, but only 1.1 over all calls. East Asian ratios are lower than European ones, so the lower limit
+# leaves room below 1.
+flag_low_het_hom = 0.8
+flag_high_het_hom = 2.5
+# An assumption: halfway between what one copy of chrX (0) and two copies (1) let expect. In the 20 callsets, the men had 0.10 to 0.26, and the women 0.94 to 1.06.
+flag_chrx_difference = 0.5

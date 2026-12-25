@@ -33,11 +33,16 @@ def gate(verdict):
 
 
 @task_template
-def align(verdict):
-    task = CompositeTask(inputs=[verdict])
-    judged = task.task(copy({"verdict": verdict}), alias="verdict")
-    task.task(gate(judged.outputs["verdict"]), alias="gate")
-    task.retain("verdict", source=judged.outputs["verdict"])
+def judged(verdict, files, after=None):
+    """A Composite Task with a gate, like those of the alignment and of the callers."""
+    task = CompositeTask(inputs=[verdict, *{*files.values()}, *filter(None, [after])])
+    written = task.task(copy({"verdict": verdict}, after=after), alias="verdict")
+    task.task(gate(written.outputs["verdict"]), alias="gate")
+    task.retain("verdict", source=written.outputs["verdict"])
+    if files:
+        copied = task.task(copy(files, after=after), alias="callers")
+        for name in files:
+            task.retain(name, source=copied.outputs[name])
     return task
 
 
@@ -48,9 +53,9 @@ reviews = Reviews.prepare(here / "reviews", manifest, bundle=load_bundle(os.envi
                           resources=dict.fromkeys(["review", "report"], {"memory": "300m"}), images=dict.fromkeys(["review", "report"], image))
 for sample in manifest.open_samples:
     key, folder = f"{sample.key}.A3", f"{sample.key}/A3"
-    tasks = {"align": gwf.task(align(f"{sample.key}.json"), alias="align", key=key, result_dir=folder)}
-    results = [name.split("/") for name in CALLSETS | NOT_SHOWN]
-    for stage in sorted({stage for stage, _ in results}):
-        outputs = {name: f"{sample.key}.vcf.gz" for owner, name in results if owner == stage}
-        tasks[stage] = gwf.task(copy(outputs, after=tasks["align"].outputs["verdict"]), alias=stage, key=key, result_dir=f"{folder}/{stage}")
-    reviews.register(gwf, sample, "A3", tasks)
+    aligned = gwf.task(judged(f"{sample.key}.json", {}), alias="align", key=key, result_dir=folder).outputs["verdict"]
+    names = {name.replace("/", "_"): name for name in CALLSETS | NOT_SHOWN}
+    called = gwf.task(judged(f"{sample.key}.calls.json", dict.fromkeys(names, f"{sample.key}.vcf.gz"), after=aligned),
+                      alias="calls", key=key, result_dir=f"{folder}/calls").outputs
+    reviews.register(gwf, sample, "A3", {"align/verdict": aligned, "calls/verdict": called["verdict"]} | {
+        name: called[output] for output, name in names.items()})

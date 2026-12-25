@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import synthetic_reads as synthetic
 from gwflow_ont_gated_alignment import GateParameters
+from gwflow_ont_gated_calls import GateParameters as CallGateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_production.register import STAGES
 from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
@@ -31,7 +32,8 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last two.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "deepvariant", "longcalld", "sv", "cnv", "review"  # The stages after the gate, with one Task for each sample
+# The Tasks of the Composite Task `calls`. Two of them are Composite Tasks too.
+CALLERS = "deepvariant", "longcalld", "sv", "cnv", "counts", "verdict", "gate"
 SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the stage `sv`
 # The files that the callers of structural variants cannot do without, and that the bundle in fixtures/reference lacks
 SV_FILES = "tandem_repeats_bed", "minigraph_gfa"
@@ -84,9 +86,9 @@ def write_site(run, bundle):
     assert named != example
     image = run.placeholder_image()
     single = "intake", "deepvariant", "longcalld", "review", "report"
-    by_stage, aligning, combining, counting = (
-        "".join(f'{name} = "{image}"\n' for name in names) for names in (single, CHILDREN, SV_CHILDREN, CNV_CHILDREN))
-    run.write("site.toml", f"{named}\n[images]\n{by_stage}[images.align]\n{aligning}[images.sv]\n{combining}[images.cnv]\n{counting}")
+    tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:]}
+    run.write("site.toml", f"{named}\n" + "".join(
+        f"[{table}]\n" + "".join(f'{name} = "{image}"\n' for name in names) for table, names in tables.items()))
 
 
 def validate(run, *options):
@@ -382,9 +384,10 @@ def aligned(key, children=WITHOUT_FILES):
 
 
 def called(key, cnv_children=("merge",)):
-    """The names of the Tasks that call the variants of a sample."""
-    return [f"{caller}__{key}.A3" for caller in CALLERS] + [f"sv__{key}.A3/{child}" for child in SV_CHILDREN] + [
-        f"cnv__{key}.A3/{child}" for child in cnv_children]
+    """The names of the Tasks that call and judge the variants of a sample, and of the review after them."""
+    name = f"calls__{key}.A3"
+    return [f"review__{key}.A3", name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
+            *(f"{name}/cnv/{child}" for child in cnv_children)]
 
 
 def with_panels(run):
@@ -411,40 +414,45 @@ def test_spectre_would_use_the_small_variants_of_deepvariant(deliver):
               "register.science_parameters = lambda stage: released(stage) | ({'with_spectre': True} if stage == 'cnv' else {})\n"
               + (EXAMPLE / "workflow.py").read_text())
     dependencies = run.dependencies()
-    assert dependencies["cnv__S1.A3/spectre"] == {"cnv__S1.A3/coverage", "deepvariant__S1.A3"}
+    assert dependencies["calls__S1.A3/cnv/spectre"] == {"calls__S1.A3/cnv/coverage", "calls__S1.A3/deepvariant"}
     assert set(called("S1", CNV_CHILDREN)) <= dependencies.keys()
 
 
-def test_every_later_task_of_a_sample_depends_on_the_gated_composite(deliver):
+def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
+    """A Task that reads a callset, such as the merge, must take it from the Composite Task `calls`. Then it never runs after a stop."""
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     with_panels(run)
     dependencies = run.dependencies()
-    gated, *children = aligned("S1", CHILDREN)
-    assert dependencies[gated] >= set(children)
-    later = dependencies.keys() - {"intake__S1.R1", gated, *children}
-    assert later >= set(called("S1"))
-    for name in later:
-        assert gated in upstream(dependencies, name), f"{name} can run although the sample was stopped"
-    whole = {name for name in later if "/" not in name}  # The review needs a Composite Task, and not each of its children
-    assert dependencies["review__S1.A3"] == whole - {"review__S1.A3"} | {gated}, "The reviewers must know of every result"
+    before = {"intake__S1.R1"}
+    for gate, judged in ("align__S1.A3", aligned("S1", CHILDREN)), ("calls__S1.A3", called("S1", ["qdnaseq", "cnvpytor", "merge"])[1:]):
+        inside = {name for name in dependencies if name == gate or name.startswith(f"{gate}/")}
+        assert inside == set(judged) and dependencies[gate] >= {name for name in inside if name.count("/") == 1}
+        later = dependencies.keys() - before - inside
+        assert "review__S1.A3" in later
+        for name in later:
+            assert gate in upstream(dependencies, name), f"{name} can run although {gate} stopped the sample"
+            assert not dependencies[name] & (inside - {gate}), f"{name} does not wait for {gate}"
+        before |= inside
+    whole = {name for name in dependencies if "/" not in name} - {"intake__S1.R1", "review__S1.A3"}
+    assert dependencies["review__S1.A3"] == whole == {"align__S1.A3", "calls__S1.A3"}, "The reviewers must know of every result"
 
 
 def test_the_report_names_the_results_of_every_caller():
     """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found."""
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} == set(STAGES) - {"intake", "align", "review", "report"}
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} == set(STAGES) - {"intake", "align", "calls", "review", "report"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     dependencies = run.dependencies()
-    consensus = dependencies.pop("sv__S1.A3/consensus")
-    callers = {f"sv__S1.A3/{caller}" for caller in SV_CHILDREN[:3]}
-    assert consensus == {*callers, "longcalld__S1.A3", "align__S1.A3"}
+    consensus = dependencies.pop("calls__S1.A3/sv/consensus")
+    callers = {f"calls__S1.A3/sv/{caller}" for caller in SV_CHILDREN[:3]}
+    assert consensus == {*callers, "calls__S1.A3/longcalld", "align__S1.A3"}
     assert all(dependencies[caller] == {"align__S1.A3"} for caller in callers)
-    assert [name for name in dependencies if "longcalld" in name] == ["longcalld__S1.A3"]
+    assert [name for name in dependencies if "longcalld" in name] == ["calls__S1.A3/longcalld"]
 
 
 @pytest.mark.parametrize("missing", SV_FILES)
@@ -461,7 +469,8 @@ def upstream(dependencies, name):
     return dependencies[name].union(*(upstream(dependencies, needed) for needed in dependencies[name]))
 
 
-@pytest.mark.parametrize("stage, record", [("alignment_gate", GateParameters), ("longcalld", LongcalldParameters)])
+@pytest.mark.parametrize("stage, record", [
+    ("alignment_gate", GateParameters), ("longcalld", LongcalldParameters), ("calls_gate", CallGateParameters)])
 def test_the_values_of_a_stage_are_provisional_and_have_a_source(stage, record):
     assert set(provisional_parameters(stage)) == science_parameters(stage).keys() == {
         field.name for field in dataclasses.fields(record)} - {"provisional"}
@@ -521,10 +530,12 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
     ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
+    ("[resources.calls.counts]", "[resources.calls.count]", "Provide resources for exactly deepvariant, longcalld, sv, cnv, counts, verdict, gate"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
-], ids=["resources of an unknown stage", "resources of an unknown check", "unknown SV caller", "unknown CNV caller", "image of an unknown stage", "image of an unknown check", "a queue"])
+], ids=["resources of an unknown stage", "resources of an unknown check", "unknown SV caller", "unknown CNV caller", "unknown check of the calls",
+        "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
     run = deliver({"reads.bam": GOOD})
     accepted(run)

@@ -26,13 +26,13 @@ class Genome:
     variants: list
 
     @classmethod
-    def invent(cls, seed, length=3000, spacing=45, chromosomes=(*AUTOSOMES, "chrX", "chrY")):
-        """Chromosomes of random bases, with a variant on every autosome at each multiple of `spacing`."""
+    def invent(cls, seed, length=3000, spacing=45, chromosomes=(*AUTOSOMES, "chrX", "chrY"), varied=AUTOSOMES):
+        """Chromosomes of random bases, with a variant on each `varied` one at each multiple of `spacing`."""
         source = random.Random(f"genome {seed}")
         sequences = {name: "".join(source.choices("ACGT", k=length)) for name in chromosomes}
         variants = [Variant(name, start, ref := sequences[name][start], source.choice("ACGT".replace(ref, "")),
                             round(source.uniform(0.1, 0.5), 3))
-                    for name in chromosomes if name in AUTOSOMES for start in range(spacing, length - 1, spacing)]
+                    for name in chromosomes if name in varied for start in range(spacing, length - 1, spacing)]
         return cls(sequences, variants)
 
     @property
@@ -58,6 +58,11 @@ class Genome:
             "mu": "".join(f"{v.chromosome}:{v.start + 1}_{v.ref}/{v.alt}\t{2 * v.frequency:.4f}\n" for v in self.variants),
             "bed": "".join(f"{v.chromosome}\t{v.start}\t{v.start + 1}\t{v.ref}\t{v.alt}\n" for v in self.variants),
         }
+
+    def graph(self):
+        """An rGFA graph without any variant."""
+        return "".join(f"S\ts{number}\t{bases}\tLN:i:{len(bases)}\tSN:Z:{name}\tSO:i:0\tSR:i:0\n"
+                       for number, (name, bases) in enumerate(self.sequences.items(), start=1))
 
     def windows(self, start=1000, end=2000, step=500):
         """A BED file with windows in the middle of every chromosome, where the reads of a `Person` have an even depth."""

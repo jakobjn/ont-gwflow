@@ -1,7 +1,7 @@
 import json
 import re
 import shlex
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
@@ -51,15 +51,19 @@ def unsigned_review(
     runs: Mapping[str, str],
     release: Release,
     results: Mapping[str, object],
+    verdicts: Collection[str],
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
     """Retain the review record of a sample as it is before two people sign it. It has the checksum of every result that they review.
 
-    `runs` has the identity of each sequencing run, and `results` the files, by names such as align/verdict.
+    `runs` has the identity of each sequencing run, and `results` the files, by names such as align/verdict. `verdicts` has the names of
+    those that are verdicts. The record lists their checks that did not pass, so nobody has to look for them.
     """
     if not isinstance(release, Release) or not isinstance(resources, Resources):
         raise TypeError("Expected Release and Resources")
+    if not verdicts or not set(verdicts) <= results.keys():
+        raise ValueError("Name the verdict of each gate among the results")
     staged = _staged(results)
     task = Task(inputs=[*results.values()])
     target = task.target(
@@ -72,7 +76,8 @@ def unsigned_review(
         walltime=resources.walltime,
         image=_image(image),
     )
-    target << _command("unsigned.py", {"sample": sample, "runs": dict(runs), "release": asdict(release), "results": sorted(results)})
+    target << _command("unsigned.py", {
+        "sample": sample, "runs": dict(runs), "release": asdict(release), "results": sorted(results), "verdicts": sorted(verdicts)})
     task.retain("unsigned", source=target.output("unsigned.json"), path="unsigned.json")
     task.retain("versions", source=target.output("versions.json"), path="versions.json")
     return task

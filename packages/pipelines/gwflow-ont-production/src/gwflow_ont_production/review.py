@@ -60,14 +60,17 @@ class Reviews:
         return cls(directory, ReportParameters(release, **acceptance, not_shown=NOT_SHOWN, not_assessed=NOT_ASSESSED),
                    {stage: Resources(**resources[stage]) for stage in stages}, {stage: images.get(stage) for stage in stages})
 
-    def register(self, workflow, sample, arm, tasks):
-        """Register the unsigned review of a sample, and its report if two people signed the record. `tasks` has the Tasks with results by stage."""
+    def register(self, workflow, sample, arm, results):
+        """Register the unsigned review of a sample, and its report if two people signed the record.
+
+        `results` has the outputs of all Tasks by stage and name, as in align/verdict.
+        """
         key, folder = f"{sample.key}.{arm}", f"{sample.key}/{arm}"
-        results = {f"{stage}/{name}": output for stage, task in tasks.items() for name, output in task.outputs.items()}
+        verdicts = {name: output for name, output in results.items() if name.endswith("/verdict")}
         runs = {run.key: checksum(json.dumps(run.identity, sort_keys=True, separators=(",", ":")).encode()) for run in sample.runs}
         review = workflow.task(
-            unsigned_review(sample=sample.key, runs=runs, release=self.parameters.release, results=results, resources=self.resources["review"],
-                            image=self.images["review"]),
+            unsigned_review(sample=sample.key, runs=runs, release=self.parameters.release, results=results, verdicts=[*verdicts],
+                            resources=self.resources["review"], image=self.images["review"]),
             alias="review", key=key, result_dir=f"{folder}/review",
         )
         path = self.directory / f"{sample.key}.json"
@@ -77,9 +80,9 @@ class Reviews:
         workflow.task(
             clinical_report(
                 review=SignedReview(path, checksum(signed), sample.sample_id, sample.runs), unsigned=review.outputs["unsigned"],
-                verdicts={name: output for name, output in results.items() if name.endswith("/verdict")},
+                verdicts=verdicts,
                 callsets={name: ReviewedCallset(results[name], title) for name, title in CALLSETS.items()},
-                parameters=replace(self.parameters, provisional=settings_in_use(tasks)), resources=self.resources["report"],
+                parameters=replace(self.parameters, provisional=settings_in_use(results)), resources=self.resources["report"],
                 image=self.images["report"],
             ),
             alias="report", key=key, result_dir=f"{folder}/report",
@@ -105,18 +108,18 @@ class Reviews:
         return None
 
 
-def settings_in_use(tasks):
-    """The values without validation, by stage or as in cnv/merge by a child of a Composite Task. `tasks` has the Tasks of a sample by stage.
+def settings_in_use(results):
+    """The values without validation, by stage or as in cnv/merge by a child of a Composite Task. `results` has the results of a sample by name.
 
-    A child that is switched off, or that lacks its files, made no result, so its values are left out. The outputs of each child that is
-    planned have its name in front.
+    A child that is switched off, or that lacks its files, made no result, so its values are left out. The results of each child that is
+    planned have its name in front, as in cnv/merge_versions.
     """
     used = {}
     for stage, table in provisional_values().items():
         for name, value in table.items():
             if not isinstance(value, dict):
                 used.setdefault(stage, {})[name] = value
-            elif any(output.startswith(f"{name}_") for output in tasks[stage].outputs):
+            elif any(result.startswith(f"{stage}/{name}_") for result in results):
                 used[f"{stage}/{name}"] = value
     return used
 
@@ -165,6 +168,8 @@ def _differences(record, sample, runs, release, written):
         return
     if other := changed(record["results"], unsigned["results"]):
         yield f"these results changed after the review: {other}"
+    if record["quality"] != unsigned.get("quality"):
+        yield "its part `quality` is not what the pipeline wrote"
 
 
 def changed(before, after):

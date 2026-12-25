@@ -20,7 +20,7 @@ run = Run("R1", "e4994c62-93f9-439a-bc8f-d20c95a137a5", "MinKNOW 25.09.16", "dna
 gwf = Workflow(defaults={"cores": 1, "memory": "1g", "walltime": "00:10:00"})
 review = gwf.task(
     unsigned_review(sample="S1", runs={"R1": "0" * 64}, release=release, results={"align/verdict": "verdict.json", "small/vcf": "calls.vcf.gz"},
-                    **settings),
+                    verdicts=["align/verdict"], **settings),
     alias="review", key="S1", result_dir="S1/review",
 )
 signed = here / "signed.json"
