@@ -5,15 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gwflow_ont_quality_gate import Resources, Rule, StatedValues, quality_gate
+from gwflow_ont_quality_gate import Resources, Rule, quality_gate
 from gwflow_ont_samples import VERDICT_SCHEMA, schema_problems
 from judged import IMAGE, judge, metric, run, verdict_task
 
 DEPTH = Rule(action="Sequence the sample again.", stop_below=30, provisional=True)
 CONTAMINATION = Rule(action="Repeat the extraction.", flag_above=0.01, stop_above=0.02)
 KARYOTYPE = Rule(action="Report the finding to the laboratory.", expected=("46,XX", "46,XY"), otherwise="flag")
-IDENTITY = Rule(action="Find out which sample was sequenced.", stop_below=0.95)
-SEX = Rule(action="Compare with the referral.", stated="sex", otherwise="flag", stop_unless_passed="identity")
 
 
 class VerdictTests(unittest.TestCase):
@@ -37,7 +35,24 @@ class VerdictTests(unittest.TestCase):
                  "outcome": "pass", "reason": None, "action": None},
                 {"metric": "contamination", "value": 0.015, "threshold": {"flag_above": 0.01, "stop_above": 0.02},
                  "provisional": False, "outcome": "flag", "reason": None, "action": "Repeat the extraction."}],
-            "information": [metric("bases", 9)]})
+            "information": [metric("bases", 9)], "limitations": []})
+
+    def test_a_limitation_is_stated_beside_the_checks_and_changes_no_outcome(self):
+        limitation = "This gate does not look at the ancestry."
+        for depth, outcome in ((30, "pass"), (3, "stop")):
+            with self.subTest(outcome):
+                verdict, _ = self.assert_outcomes(outcome, {"depth": outcome}, {"depth": DEPTH}, metric("depth", depth), limitations=[limitation])
+                self.assertEqual(verdict["limitations"], [limitation])
+
+    def test_a_metric_without_a_rule_changes_no_outcome(self):
+        for metrics, options, stated in (
+            ([metric("bases", 0)], {}, metric("bases", 0)),
+            ([metric("bases", None, "No reads.")], {}, metric("bases", None, "No reads.")),
+            ([], {"not_measured": {"bases": "No reads."}}, metric("bases", None, "No reads.")),
+        ):
+            with self.subTest(stated=stated, options=options):
+                verdict, _ = self.assert_outcomes("pass", {"depth": "pass"}, {"depth": DEPTH}, metric("depth", 30), *metrics, **options)
+                self.assertEqual(verdict["information"], [stated])
 
     def test_a_value_on_a_limit_passes(self):
         both = Rule(action="Report it.", stop_below=0, flag_below=1, stop_above=2)
@@ -67,7 +82,7 @@ class VerdictTests(unittest.TestCase):
         rules = {"depth": DEPTH, "contamination": CONTAMINATION}
         for metrics, options in (
             ([metric("contamination", None, "Too few markers.")], {}),
-            ([], {"not_assessed": {"contamination": "Too few markers."}}),
+            ([], {"not_measured": {"contamination": "Too few markers."}}),
         ):
             with self.subTest(options=options):
                 verdict, gate = self.assert_outcomes("flag", {"depth": "pass", "contamination": "not_assessed"}, rules,
@@ -77,42 +92,19 @@ class VerdictTests(unittest.TestCase):
                 self.assertTrue(check["action"])
                 self.assertIn("- contamination: not assessed. ", gate.stdout)
 
-    def test_a_difference_from_the_referral_is_a_flag_only_if_the_identity_passed(self):
-        rules = {"sex": SEX, "identity": IDENTITY}
-        for sex, identity, expected in (
-            ("male", 0.99, ("pass", "pass")), ("female", 0.99, ("flag", "pass")), ("female", 0.5, ("stop", "stop")),
-            ("female", None, ("stop", "not_assessed")), ("male", None, ("pass", "not_assessed")),
-            ("unknown", 0.99, ("not_assessed", "pass")),
-        ):
-            with self.subTest(sex=sex, identity=identity):
-                overall = "stop" if "stop" in expected else "pass" if set(expected) == {"pass"} else "flag"
-                verdict, _ = self.assert_outcomes(
-                    overall, dict(zip(("sex", "identity"), expected)), rules, metric("sex", "male"),
-                    metric("identity", identity, None if identity else "No genotype."), sex=sex)
-                self.assertEqual(verdict["checks"][0]["threshold"], {
-                    "expected": [] if sex == "unknown" else [sex], "otherwise": "flag", "stop_unless_passed": "identity"})
-
-    def test_no_job_log_shows_a_finding_or_what_the_referral_states(self):
+    def test_no_job_log_shows_a_finding(self):
         """Other users can often read job logs. So a check of a text names no value, limit, or reason."""
-        reason = "chrX has 1.6 copies."
-        rules = {"karyotype": KARYOTYPE, "sex": SEX, "identity": IDENTITY}
-        for karyotype, why, sex, stated, identity, outcomes in (
-            ("47,XXY", None, "male", "female", 0.99, ("flag", "flag")),
-            ("47,XXY", None, "male", "female", 0.5, ("flag", "stop")),
-            (None, reason, None, "female", 0.99, ("not_assessed", "not_assessed")),
-            (None, reason, None, "male", 0.5, ("not_assessed", "not_assessed")),
-            ("46,XY", None, "male", "unknown", 0.99, ("pass", "not_assessed")),
+        for otherwise, karyotype, reason, outcome in (
+            ("flag", "47,XXY", None, "flag"), ("stop", "47,XXY", None, "stop"), ("flag", None, "chrX has 1.6 copies.", "not_assessed"),
         ):
-            with self.subTest(karyotype=karyotype, stated=stated, identity=identity):
-                written, verdict, gate = judge(rules, [metric("karyotype", karyotype, why), metric("sex", sex, None if sex else reason),
-                                                       metric("identity", identity)], sex=stated)
-                self.assertEqual(tuple(check["outcome"] for check in verdict["checks"][:2]), outcomes)
+            with self.subTest(outcome):
+                rule = Rule(action="Report the finding to the laboratory.", expected=("46,XX", "46,XY"), otherwise=otherwise)
+                written, verdict, gate = judge({"karyotype": rule}, [metric("karyotype", karyotype, reason)])
+                self.assertEqual(verdict["checks"][0]["outcome"], outcome)
                 log = written.stdout + written.stderr + gate.stdout + gate.stderr
-                for private in ("XX", "XY", "male", "copies", "unknown", "did not pass."):
+                for private in ("XX", "XY", "copies"):
                     self.assertNotIn(private, log)
-                shown = [name for name, outcome in zip(rules, outcomes) if outcome == "stop" or gate.returncode == 0 and outcome != "pass"]
-                for name in shown:
-                    self.assertRegex(log, f"(?m)^- {name}: (flag|stop|not assessed). [A-Z]")
+                self.assertRegex(log, f"(?m)^- karyotype: {outcome.replace('_', ' ')}. [A-Z]")
                 self.assertIn("verdict.json", log)
 
     def test_other_users_can_never_read_the_verdict(self):
@@ -167,19 +159,12 @@ class DefinitionTests(unittest.TestCase):
             lambda: rule(stop_below=float("nan")), lambda: rule(stop_below=2, flag_below=1), lambda: rule(flag_above=2, stop_above=1),
             lambda: rule(stop_below=1, otherwise="flag"), lambda: rule(stop_below=1, expected=("a",), otherwise="flag"),
             lambda: rule(expected=("a",)), lambda: rule(expected=("a",), otherwise="pass"), lambda: rule(expected=(), otherwise="flag"),
-            lambda: rule(expected=("a",), stated="sex", otherwise="flag"), lambda: StatedValues({}, {"manifest": "run.json"}),
             lambda: verdict_task({}), lambda: verdict_task({"Depth x": DEPTH}), lambda: verdict_task({"depth": DEPTH}, documents=0),
-            lambda: verdict_task({"depth": DEPTH}, not_assessed={"contamination": "No panel."}),
-            lambda: verdict_task({"depth": DEPTH}, not_assessed={"depth": ""}), lambda: verdict_task({"sex": SEX}, sex="male"),
-            lambda: verdict_task({"sex": SEX, "identity": IDENTITY}), lambda: verdict_task({"depth": DEPTH}, image="relative.sif"),
+            lambda: verdict_task({"depth": DEPTH}, not_measured={"depth": ""}), lambda: verdict_task({"depth": DEPTH}, limitations="No panel."),
+            lambda: verdict_task({"depth": DEPTH}, limitations=[""]), lambda: verdict_task({"depth": DEPTH}, image="relative.sif"),
         ):
             with self.subTest(), self.assertRaises(ValueError):
                 build_invalid()
-
-    def test_what_the_referral_states_is_in_no_command(self):
-        """Every user of a compute node can read the arguments of its processes."""
-        task = verdict_task({"sex": SEX, "identity": IDENTITY}, sex="female")
-        self.assertNotIn("female", task.targets["verdict"].spec)
 
     def test_results(self):
         self.assertEqual(set(verdict_task({"depth": DEPTH}).retained), {"verdict", "versions"})

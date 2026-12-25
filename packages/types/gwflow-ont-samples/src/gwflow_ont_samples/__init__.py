@@ -1,12 +1,11 @@
 from .files import AlignedSample, Callset, SampleReads
 from .manifest import (
-    SCHEMA, Consent, DeliveredFile, Family, Genotype, ManifestError, Records, Referral, Run, RunManifest, Sample, manifest_problems,
-    members,
+    SCHEMA, Consent, DeliveredFile, Family, ManifestError, Records, Referral, Run, RunManifest, Sample, manifest_problems, members,
 )
 from .metrics import KARYOTYPE_SCHEMA, QC_METRICS_SCHEMA, READ_METRICS_SCHEMA, VERDICT_SCHEMA
 from .review import REVIEW_SCHEMA, review_problems
 from .schema import schema_problems
 
 __all__ = ["KARYOTYPE_SCHEMA", "QC_METRICS_SCHEMA", "READ_METRICS_SCHEMA", "REVIEW_SCHEMA", "SCHEMA", "VERDICT_SCHEMA", "AlignedSample",
-           "Callset", "Consent", "DeliveredFile", "Family", "Genotype", "ManifestError", "Records", "Referral", "Run", "RunManifest",
-           "Sample", "SampleReads", "manifest_problems", "members", "review_problems", "schema_problems"]
+           "Callset", "Consent", "DeliveredFile", "Family", "ManifestError", "Records", "Referral", "Run", "RunManifest", "Sample",
+           "SampleReads", "manifest_problems", "members", "review_problems", "schema_problems"]

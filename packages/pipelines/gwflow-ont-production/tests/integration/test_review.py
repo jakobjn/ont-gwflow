@@ -28,7 +28,7 @@ def sample(number):
     models = json.loads(BUNDLE.read_text())["basecall_models"][0]
     return {
         "key": f"S{number}", "sample_id": f"LAB-{number}",
-        "referral": {"specimen_type": "blood", "sex": "unknown", "affected": True, "hpo_terms": [], "gene_panel": None,
+        "referral": {"specimen_type": "blood", "hpo_terms": [], "gene_panel": None,
                      "consent": dict.fromkeys(["secondary_findings", "reanalysis", "data_reuse"], False)},
         "runs": [{"key": "R1", "run_id": f"run-{number}", "sequencer_software": "MinKNOW 25.09.16", "basecall_model": models["basecall"],
                   "modified_base_model": models["modified"], "files": [{"path": f"reads_{number}.bam", "format": "uBAM", "sha256": "0" * 64}],
@@ -106,7 +106,7 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     after = run.submissions()
     assert {name for name in after if after[name] != before.get(name)} == {name for name in after if name.startswith("report__S1.A3")}
     report = (run.results / "S1/A3/report/report.html").read_text()
-    for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G", "does not verify the identity of the sample",
+    for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G",
                  "Not assessed: variants of the mitochondrial genome", ">Flag<", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
         assert text in report, text
     readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*")

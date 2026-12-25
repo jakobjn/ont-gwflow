@@ -3,6 +3,11 @@
 from gwflow_ont_quality_gate import Rule
 
 NORMAL_KARYOTYPES = "46,XX", "46,XY"
+# Every verdict states these. They are no checks, because they are the same for all samples.
+LIMITATIONS = (
+    "This version of the pipeline does not verify the identity of the sample. A swapped sample can pass, so confirm the identity in another way.",
+    "This version of the pipeline sets no minimum depth, so a sample with a low mean depth can pass.",
+)
 
 
 def alignment_rules(parameters):
@@ -10,7 +15,6 @@ def alignment_rules(parameters):
     def provisional(*names):
         return any(name in parameters.provisional for name in names)
 
-    karyotype_is_provisional = provisional("min_karyotype_depth", "max_copy_deviation", "min_depth_mapping_quality")
     return {
         "aligned_reads": Rule(
             stop_below=1,
@@ -24,28 +28,14 @@ def alignment_rules(parameters):
             stop_below=parameters.min_read_n50, provisional=provisional("min_read_n50"),
             action="The reads are too short to call variants reliably. Extract the DNA again, or ask for a new specimen.",
         ),
-        "mean_depth": Rule(
-            stop_below=parameters.min_mean_depth, provisional=provisional("min_mean_depth", "min_depth_mapping_quality"),
-            action="Sequence the sample again, and add the new run to the manifest.",
-        ),
         "contamination": Rule(
             flag_above=parameters.flag_contamination, stop_above=parameters.stop_contamination,
             provisional=provisional("flag_contamination", "stop_contamination"),
             action="After a stop, extract the DNA again from the original specimen. After a flag, confirm variants with a low allele fraction.",
         ),
-        "identity_concordance": Rule(
-            stop_below=parameters.min_identity_concordance, provisional=provisional("min_identity_concordance", "min_identity_sites"),
-            action="The reads do not fit the independent genotype, so one of the two may belong to another person. "
-                   "Trace both back to their specimens before anything is reported.",
-        ),
         "karyotype": Rule(
-            expected=NORMAL_KARYOTYPES, otherwise="flag", provisional=karyotype_is_provisional,
+            expected=NORMAL_KARYOTYPES, otherwise="flag",
+            provisional=provisional("min_karyotype_depth", "max_copy_deviation", "min_depth_mapping_quality"),
             action="Read karyotype.json. Confirm a gain or loss of a chromosome with another method before it is reported.",
-        ),
-        "sex": Rule(
-            stated="sex", otherwise="flag", stop_unless_passed="identity_concordance", provisional=karyotype_is_provisional,
-            action="The sex chromosomes and the referral do not agree. If the identity check passed, this can be a finding or an error in "
-                   "the referral, so tell the clinician. Otherwise the sample may be swapped: supply an independent genotype, or correct "
-                   "the referral.",
         ),
     }

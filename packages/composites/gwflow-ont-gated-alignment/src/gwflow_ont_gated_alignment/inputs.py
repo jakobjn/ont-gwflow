@@ -12,7 +12,6 @@ class GateReferences:
 
     fasta: object
     fai: object
-    identity_sites: object = None
     contamination_ud: object = None
     contamination_mu: object = None
     contamination_bed: object = None

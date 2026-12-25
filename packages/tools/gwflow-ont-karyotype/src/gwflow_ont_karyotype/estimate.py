@@ -35,13 +35,8 @@ def main():
                         for chromosome in CHROMOSOMES if chromosome in depths],
     })
 
-    if "chrY" in whole:
-        sex = ("male" if whole["chrY"] else "female", None)
-    else:
-        sex = (None, nothing or unclear["chrY"])
     metrics = {
         "karyotype": (None, reason) if karyotype == UNKNOWN else (karyotype, None),
-        "sex": sex,
         "x_copies": (copies.get("chrX"), nothing),
         "y_copies": (copies.get("chrY"), nothing),
     }
