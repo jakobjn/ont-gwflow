@@ -1,0 +1,5 @@
+# DeepVariant's own image has 2.1 GB before it is unpacked. This small one has Python, samtools, bgzip, and tabix.
+image = "gwflow-ont-read-qc"
+
+[programs]
+"/opt/deepvariant/bin/run_deepvariant" = "run_deepvariant"

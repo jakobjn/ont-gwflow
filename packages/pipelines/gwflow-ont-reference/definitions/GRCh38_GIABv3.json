@@ -11,6 +11,15 @@
       "license": "CC0 (NIST data use policy)",
       "note": "The checksum is in https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/references/checksum.md5"
     },
+    "par_regions": {
+      "file": "GRCh38_PAR.bed",
+      "url": "https://storage.googleapis.com/deepvariant/case-study-testdata/GRCh38_PAR.bed",
+      "checksum": "md5:a538173d85ea32638e05d36b602c8c32",
+      "version": "2023-04-26",
+      "license": "Not stated. DeepVariant itself has the BSD-3-Clause license",
+      "clinical_use": "unclear",
+      "note": "The pseudoautosomal regions of chrX and chrY. The documentation of DeepVariant 1.10.0 links to this file, and its bucket states the checksum. They are the regions of the GRCh38 assembly at NCBI without its gaps, and on chrX without the first base of the second region. Those of chrY are N in GRCh38-GIABv3."
+    },
     "vg_graph": {
       "file": "hprc-v2.1-mc-grch38.gbz",
       "url": "https://s3-us-west-2.amazonaws.com/human-pangenomics/pangenomes/freeze/release2/minigraph-cactus/v2.1/hprc-v2.1-mc-grch38/hprc-v2.1-mc-grch38.gbz",

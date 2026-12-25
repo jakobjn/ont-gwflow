@@ -15,7 +15,7 @@ class Clone:
     def __init__(self, path):
         """Copy the repository without its packages, and with only the shared part of its tests."""
         self.path = path
-        for name in ("dev", "conda-linux-64.lock", "conftest.py", "pytest.ini", "tests/run_directory.py"):
+        for name in ("dev", "conda-linux-64.lock", "conftest.py", "pytest.ini", "tests/run_directory.py", "tests/stand_in.py"):
             (path / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, path / name)
         for name in ("scripts", "vendor"):

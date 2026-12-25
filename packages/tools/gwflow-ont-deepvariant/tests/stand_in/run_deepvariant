@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Stands in for `run_deepvariant` of DeepVariant 1.10.0 in tests. It is not a variant caller.
+
+It accepts only the options that DeepVariant's own `--help` lists, and writes files of the same form. It calls a substitution
+wherever at least a fifth of the reads differ from the reference, and its qualities are invented.
+
+STAND_IN_FAULT lets a test disturb the shard that starts with chr1: `late` makes it wait, `lost` leaves its records out, and
+`renamed` gives its sample another name.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+MODELS = ["WGS", "WES", "PACBIO", "ONT_R104", "HYBRID_PACBIO_ILLUMINA", "MASSEQ", "RNASEQ"]
+REQUIRED = ["model_type", "ref", "reads", "output_vcf"]
+TEXT = ["ref", "reads", "output_vcf", "haploid_contigs", "par_regions_bed", "intermediate_results_dir", "logging_dir", "customized_model",
+        "customized_model_json", "customized_small_model", "regions", "sample_name", "make_examples_extra_args", "call_variants_extra_args",
+        "postprocess_variants_extra_args", "output_gvcf", "report_title", "emit_vcf_by_small_model_gq_values"]
+SWITCHES = ["dry_run", "runtime_report", "version", "disable_small_model", "use_hp_information", "phase_vcf", "vcf_stats_report"]
+HEADER = """##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##FILTER=<ID=RefCall,Description="Genotyping model thinks this site is reference.">
+##FILTER=<ID=LowQual,Description="Confidence in this variant being real is below calling threshold.">
+##FILTER=<ID=NoCall,Description="Site has depth=0 resulting in no call.">
+##INFO=<ID=END,Number=1,Type=Integer,Description="Stop position of the interval">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Conditional genotype quality">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Read depth">
+##FORMAT=<ID=MIN_DP,Number=1,Type=Integer,Description="Minimum DP observed within the GVCF block.">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Read depth for each allele">
+##FORMAT=<ID=VAF,Number=A,Type=Float,Description="Variant allele fractions.">
+##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Phred-scaled genotype likelihoods rounded to the closest integer">
+##DeepVariant_version=1.10.0
+"""
+
+
+def switch(value):
+    if value.lower() not in ("true", "t", "1", "false", "f", "0"):
+        raise argparse.ArgumentTypeError("expected true or false")
+    return value.lower() in ("true", "t", "1")
+
+
+def options():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--model_type", choices=MODELS)
+    for name in TEXT:
+        parser.add_argument(f"--{name}")
+    for name in ("num_shards", "postprocess_cpus"):
+        parser.add_argument(f"--{name}", type=int)
+    for name in SWITCHES:
+        # As for DeepVariant, a value needs the equals sign.
+        parser.add_argument(f"--{name}", nargs="?", const=True, type=switch)
+        parser.add_argument(f"--no{name}", dest=name, action="store_false")
+    for argument, following in zip(sys.argv[1:], sys.argv[2:], strict=False):
+        if argument.removeprefix("--") in SWITCHES and not following.startswith("--"):
+            parser.error(f"{argument} takes its value after an equals sign")
+    found = parser.parse_args()
+    if found.version:
+        print("DeepVariant version 1.10.0")
+        sys.exit()
+    for name in REQUIRED:
+        if getattr(found, name) is None:
+            sys.exit(f"--{name} is required.")
+    return found
+
+
+def output(*command):
+    return subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout
+
+
+def pileup(reads, reference, contig):
+    """The position, reference base, and bases of the reads, for every base of a contig."""
+    for line in output("samtools", "mpileup", "-aa", "--no-BAQ", "--fasta-ref", reference, "--region", contig, reads).splitlines():
+        _, position, base, depth, bases, _ = line.split("\t")
+        bases = re.sub(r"\^.|\$", "", bases) if int(depth) else ""
+        yield int(position), base.upper(), bases.upper().replace(",", ".")
+
+
+def calls(contig, sites, is_haploid):
+    """The records of the VCF file and of the gVCF file."""
+    variants, everything, block = [], [], []
+
+    def close():
+        if block:
+            start, base, _ = block[0]
+            depth = min(depth for *_, depth in block)
+            everything.append(f"{contig}\t{start}\t.\t{base}\t<*>\t0\t.\tEND={block[-1][0]}\tGT:GQ:MIN_DP:PL\t0/0:{min(depth + 1, 50)}:{depth}:0,30,300")
+            block.clear()
+
+    for position, base, bases in sites:
+        if base == "N":  # DeepVariant writes nothing for it.
+            close()
+            continue
+        others = Counter(bases.replace(".", ""))
+        alternate, count = others.most_common(1)[0] if others else ("", 0)
+        if not count or count / len(bases) < 0.2:
+            block.append((position, base, len(bases)))
+            continue
+        close()
+        fraction = count / len(bases)
+        if fraction > (0.5 if is_haploid(contig, position) else 0.8):
+            genotype = "1/1"
+        else:
+            genotype = "0/0" if is_haploid(contig, position) else "0/1"
+        quality, call_filter = (0, "RefCall") if genotype == "0/0" else (40, "PASS")
+        site = f"{contig}\t{position}\t.\t{base}\t{alternate}"
+        depths = f"{genotype}:40:{len(bases)}:{len(bases) - count},{count}"
+        variants.append(f"{site}\t{quality}\t{call_filter}\t.\tGT:GQ:DP:AD:VAF:PL\t{depths}:{fraction:.6g}:40,0,40")
+        everything.append(f"{site},<*>\t{quality}\t{call_filter}\t.\tGT:GQ:DP:AD:VAF:PL\t{depths},0:{fraction:.6g},0:40,0,40,990,990,990")
+    close()
+    return variants, everything
+
+
+def write(path, header, records):
+    with open(path, "wb") as stream:
+        subprocess.run(["bgzip", "--stdout"], input="\n".join([header, *records, ""]), text=True, check=True, stdout=stream)
+    subprocess.run(["tabix", "--preset", "vcf", path], check=True)
+
+
+def main():
+    given = options()
+    if given.use_hp_information:
+        raise NotImplementedError("The --use_hp_information flag has been deprecated.")
+    if given.phase_vcf and given.model_type not in ("PACBIO", "ONT_R104"):
+        raise RuntimeError("Emiting phasing information is only supported for PacBio and ONT models.")
+    if given.intermediate_results_dir:
+        Path(given.intermediate_results_dir, "make_examples").mkdir(parents=True)
+    print(f"\n***** Intermediate results will be written to {given.intermediate_results_dir} in docker. ****\n", flush=True)
+
+    lengths = {name: int(length) for name, length, *_ in map(str.split, Path(f"{given.ref}.fai").read_text().splitlines())}
+    regions = given.regions.split() if given.regions else [*lengths]
+    if unknown := set(regions) - lengths.keys():
+        sys.exit(f"The stand-in calls whole contigs only, not {unknown}")
+    haploid = set((given.haploid_contigs or "").split(","))
+    par = [line.split("\t")[:3] for line in Path(given.par_regions_bed).read_text().splitlines()] if given.par_regions_bed else []
+
+    def is_haploid(contig, position):
+        return contig in haploid and not any(name == contig and int(start) < position <= int(end) for name, start, end in par)
+
+    fault = os.environ.get("STAND_IN_FAULT") if regions[0] == "chr1" else None
+    if fault == "late":
+        time.sleep(5)
+    variants, everything = [], []
+    for contig in lengths:  # DeepVariant sorts its records, whatever the order of the regions.
+        if contig in regions and fault != "lost":
+            found = calls(contig, pileup(given.reads, given.ref, contig), is_haploid)
+            variants, everything = variants + found[0], everything + found[1]
+    header = HEADER + "".join(f"##contig=<ID={name},length={length}>\n" for name, length in lengths.items())
+    header += "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + ("default" if fault == "renamed" else given.sample_name or "default")
+    write(given.output_vcf, header, variants)
+    if given.output_gvcf:
+        write(given.output_gvcf, header, everything)
+
+
+if __name__ == "__main__":
+    os.environ["LC_ALL"] = "C"
+    main()
