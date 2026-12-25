@@ -26,8 +26,8 @@ def run(target, work, **options):
                           text=True, capture_output=True, **options)
 
 
-def judge(rules, *documents, **options):
-    """The completed verdict command, the verdict, and the completed gate command."""
+def judge(rules, *documents, private=False, **options):
+    """The completed verdict command, the verdict, and the completed gate command. `private` goes to the gate."""
     with tempfile.TemporaryDirectory() as work:
         for number, metrics in enumerate(documents):
             Path(work, f"metrics_{number}.json").write_text(json.dumps({"schema_version": 1, "metrics": metrics}))
@@ -35,7 +35,7 @@ def judge(rules, *documents, **options):
         if written.returncode:
             return written, None, None
         verdict = json.loads(Path(work, "verdict.json").read_text())
-        gate = run(quality_gate(verdict="/results/verdict.json", image=IMAGE).targets["gate"], work)
+        gate = run(quality_gate(verdict="/results/verdict.json", private=private, image=IMAGE).targets["gate"], work)
         assert Path(work, "passed.txt").exists() == (gate.returncode == 0)
         return written, verdict, gate
 

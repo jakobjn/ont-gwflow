@@ -88,10 +88,11 @@ def quality_verdict(
 
 
 @task_template
-def quality_gate(*, verdict: object, resources: Resources = Resources(), image: str | Path | None = None) -> Task:
+def quality_gate(*, verdict: object, private: bool = False, resources: Resources = Resources(), image: str | Path | None = None) -> Task:
     """Fail with the message QUALITY STOP if a verdict says stop. Put it beside the verdict in a Composite Task.
 
-    Whatever reads that composite then waits for the gate, and does not run after a stop.
+    Whatever reads that composite then waits for the gate, and does not run after a stop. Set `private` if a number or a flag is a
+    finding: the job log then says only whether the sample may continue.
     """
     if not isinstance(resources, Resources):
         raise TypeError("Expected Resources")
@@ -106,6 +107,6 @@ def quality_gate(*, verdict: object, resources: Resources = Resources(), image: 
         walltime=resources.walltime,
         image=_image(image),
     )
-    target << _command("gate.py")
+    target << _command("gate.py", "private" if private else "open")
     task.retain("versions", source=target.output("versions.json"), path="versions.json")
     return task

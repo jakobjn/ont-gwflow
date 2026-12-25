@@ -107,6 +107,23 @@ class VerdictTests(unittest.TestCase):
                 self.assertRegex(log, f"(?m)^- karyotype: {outcome.replace('_', ' ')}. [A-Z]")
                 self.assertIn("verdict.json", log)
 
+    def test_a_private_gate_shows_no_check_of_a_sample(self):
+        """Where a number or a flag is a finding, the job log says only whether the sample may continue."""
+        logs = {}
+        for value, outcome in ((0.001, "pass"), (0.015, "flag"), (None, "not_assessed"), (0.03, "stop")):
+            with self.subTest(outcome):
+                _, verdict, gate = judge({"contamination": CONTAMINATION}, [metric("contamination", value, None if value else "Too few markers.")],
+                                         private=True)
+                self.assertEqual(verdict["checks"][0]["outcome"], outcome)
+                self.assertEqual(gate.returncode, 1 if outcome == "stop" else 0)
+                logs[outcome] = gate.stdout + gate.stderr
+                for private in ("contamination", "0.0", "flag", "assessed", "Repeat", "markers"):
+                    self.assertNotIn(private, logs[outcome])
+                self.assertIn("verdict.json", logs[outcome])
+        self.assertEqual(logs["pass"], logs["flag"])
+        self.assertEqual(logs["pass"], logs["not_assessed"])
+        self.assertIn("QUALITY STOP: Sample S1 did not pass the alignment gate", logs["stop"])
+
     def test_other_users_can_never_read_the_verdict(self):
         target = verdict_task({"depth": DEPTH}).targets["verdict"]
         for umask, mode in ((0o002, 0o660), (0o022, 0o640), (0o077, 0o600)):
