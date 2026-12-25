@@ -77,19 +77,9 @@ class Consent:
 @dataclass(frozen=True)
 class Referral:
     specimen_type: str
-    sex: str
-    affected: bool
     hpo_terms: tuple[str, ...]
     gene_panel: str | None
     consent: Consent
-
-
-@dataclass(frozen=True)
-class Genotype:
-    """A genotype of the same person from an independent assay: a VCF file with one sample."""
-
-    path: str
-    sha256: str
 
 
 @dataclass(frozen=True)
@@ -99,14 +89,12 @@ class Sample:
     referral: Referral
     runs: tuple[Run, ...]
     closed: bool = False
-    genotype: Genotype | None = None
 
     @classmethod
     def from_json(cls, document):
         """Build the record from an entry that follows the schema."""
-        referral, genotype = document["referral"], document.get("genotype")
+        referral = document["referral"]
         return cls(**document | {
-            "genotype": Genotype(**genotype) if genotype else None,
             "runs": tuple(map(Run.from_json, document["runs"])),
             "referral": Referral(**referral | {"hpo_terms": tuple(referral["hpo_terms"]),
                                                "consent": Consent(**referral["consent"])}),
@@ -141,8 +129,6 @@ class RunManifest:
     def to_json(self):
         document = asdict(self)
         for sample in document["samples"]:
-            if sample["genotype"] is None:
-                del sample["genotype"]
             for run in sample["runs"]:
                 if run["records"] is None:
                     del run["records"]
@@ -172,7 +158,6 @@ def _contradictions(document):
     yield from _repeated("family key", families, "key")
     yield from _repeated("run ID", runs, "run_id")
     yield from _repeated("file path", [file for run in runs for file in members(run, "files")], "path")
-    yield from _repeated("genotype file", [sample["genotype"] for sample in samples if isinstance(sample.get("genotype"), dict)], "path")
     for sample in samples:
         name, own_runs = sample.get("key"), members(sample, "runs")
         yield from _repeated(f"run key of sample {name}", own_runs, "key")

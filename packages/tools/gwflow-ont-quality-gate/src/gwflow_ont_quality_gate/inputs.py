@@ -1,18 +1,6 @@
-from collections.abc import Mapping
-from dataclasses import dataclass
-
-
-@dataclass(frozen=True)
-class StatedValues:
-    """What the referral states, by name, and the external files that say so.
-
-    A Logical input carries the values. So no command line shows them, and other changes in the files keep Reuse.
-    The value "unknown" leaves its check unassessed.
-    """
-
-    values: Mapping[str, str]
-    files: Mapping[str, object]
-
-    def __post_init__(self):
-        if not self.values or not all(isinstance(value, str) and value for value in self.values.values()):
-            raise ValueError("StatedValues needs a text for each value")
+def check_inputs(metrics, not_measured):
+    """Refuse a verdict without metrics documents, or without a reason for a metric that is not measured."""
+    if not metrics:
+        raise ValueError("Provide at least one metrics document")
+    if not all(not_measured.values()):
+        raise ValueError("State the reason for every metric that is not measured")

@@ -4,10 +4,9 @@ Judges the metrics of a sample by the rules of a pipeline, and stops the sample 
 
 | Name | What it does |
 | --- | --- |
-| `quality_verdict(sample=, gate=, metrics=, rules=, stated=, not_assessed=, resources=, image=)` | Retains the verdict. This Task succeeds whatever the outcome. |
+| `quality_verdict(sample=, gate=, metrics=, rules=, not_measured=, limitations=, resources=, image=)` | Retains the verdict. This Task succeeds whatever the outcome. |
 | `quality_gate(verdict=, resources=, image=)` | Fails with `QUALITY STOP` if the verdict says stop |
 | `Rule` | How one metric is judged, and what to do if it does not pass |
-| `StatedValues` | What the referral states, for the rules that compare with it |
 
 ## Build a gate
 
@@ -26,21 +25,17 @@ composite.retain("verdict", source=verdict.outputs["verdict"])
 ## Rules
 
 `metrics` are [QC metrics documents](../../types/gwflow-ont-samples/README.md#qc-metrics). Each metric may occur once in all of them.
-`rules` has one rule for each metric to judge. The verdict lists the other metrics as information.
+`rules` has one rule for each metric to judge. The verdict lists the other metrics as information, and they change no outcome.
+`not_measured` gives a reason for each metric that no Task could be planned for. If the metric has a rule, its check is not assessed.
 
 | Rule | Meaning |
 | --- | --- |
 | `stop_below`, `flag_below`, `flag_above`, `stop_above` | The limits of a number. A value on a limit passes. |
 | `expected` and `otherwise` | The accepted texts, and whether another text is a `flag` or a `stop` |
-| `stated` and `otherwise` | The same, but the accepted text is a value from `StatedValues` |
-| `stop_unless_passed` | The name of another metric. A flag becomes a stop unless the check of that metric passed. |
 | `action` | What people should do if the check does not pass |
 | `provisional` | Marks a check that depends on a value without validation |
 
-A command line never shows the values in `StatedValues`, because every user of a compute node can read the arguments of its processes.
-A Logical input carries them to the job in a file. It has the stated values as its identity, so another change in the
-manifest does not judge a sample again. But gwflow refuses a file that changes **while** the Task runs. If someone writes the manifest during those
-seconds, the verdict Task fails and has to be run again.
+`limitations` are sentences about what the gate never checks, whatever the sample. The verdict states them outside its checks, and they change no outcome.
 
 ## Outcomes
 
@@ -52,7 +47,7 @@ seconds, the verdict Task fails and has to be run again.
 | `stop` | The sample must not continue. | At least one check says stop. |
 
 So a check that could not run never looks like a pass. A rule needs either a value, or a reason why there is none: from the Task that
-tried to measure it, or in `not_assessed` if no Task could be planned. Otherwise, the verdict Task fails. It also fails for a metric that
+tried to measure it, or in `not_measured`. Otherwise, the verdict Task fails. It also fails for a metric that
 occurs twice, or that is not a finite number. The gate passes only a verdict that it can read and that agrees with its own checks. These
 technical failures never contain the words `QUALITY STOP`.
 
@@ -60,13 +55,13 @@ See the [format of the verdict](../../types/gwflow-ont-samples/README.md#verdict
 
 ## Privacy
 
-A verdict can hold findings, such as a karyotype, and what the referral states.
+A verdict can hold findings, such as a karyotype.
 
 - **Files.** Other users can never read the verdict. The umask of the operator decides whether the group can.
 - **Job logs.** They follow the umask too, so other users can often read them. A message names each check with its outcome and its action, and shows
   the value and the limits of numbers only. For texts and for every reason, it points to the verdict. So the action of a rule must not
   hold anything about the sample. If a number would reveal a finding, such as the copies of chrY, do not write a rule for it.
-- **Command lines.** They show the rules, but not the values in `StatedValues`.
+- **Command lines.** They show the rules and the limitations, but no value of the sample.
 
 ## Install for a workflow
 

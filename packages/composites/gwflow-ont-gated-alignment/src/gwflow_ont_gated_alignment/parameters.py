@@ -10,14 +10,11 @@ class GateParameters:
     """
 
     min_read_n50: float
-    min_mean_depth: float
     min_depth_mapping_quality: int
     min_karyotype_depth: float
     max_copy_deviation: float
     flag_contamination: float
     stop_contamination: float
-    min_identity_concordance: float
-    min_identity_sites: int
     provisional: Collection[str] = ()
 
     def __post_init__(self):

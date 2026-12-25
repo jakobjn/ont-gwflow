@@ -57,8 +57,6 @@ def exercise(work):
     assert json.loads((work / "results/S1/verdict/versions.json").read_text())["python"].startswith("3.12.")
     gwflow("clean", "--delete")
     assert run("flag") == first
-    # Another change in the file that states the sex is no reason to judge the sample again.
-    (work / "run.json").write_text("{}")
     change(work, 'memory = "1g"', 'memory = "900m"')
     assert actions() == ["reuse", "reuse"], status()
     change(work, "stop_below = 30", "stop_below = 40")
@@ -70,7 +68,7 @@ def exercise(work):
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "depth.json", "karyotype.json", "run.json"):
+    for name in ("workflow.py", "profile.toml", "depth.json", "karyotype.json"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_ont_quality_gate")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())

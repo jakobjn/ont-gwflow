@@ -14,9 +14,9 @@ Paths start at the directory of the manifest, so a results tree can be moved as 
 `minigraph_contigs`. A release with a pangenome graph also has `vg_graph`, `vg_haplotypes`, and `vg_samples`.
 A release with a locus panel also has `pangenome_vcf`, `locityper_loci`, `locityper_kmers`, and `locityper_db`.
 The callers read `par_regions`, a BED file with the pseudoautosomal regions of chrX and chrY. Production needs it for a reference with these chromosomes.
-The production pipeline judges an alignment with `identity_sites`, `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. Without them, it
-[does not assess](../../composites/gwflow-ont-gated-alignment/README.md#checks-that-cannot-run) what they are for. The human definition has the `contamination_` files only.
-The other two are still [unconfirmed](../../pipelines/gwflow-ont-reference/definitions/unconfirmed.json).
+The production pipeline judges an alignment with `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. Without them, it
+[does not assess](../../composites/gwflow-ont-gated-alignment/README.md#checks-that-cannot-run) what they are for. The human definition lacks
+`depth_regions`, which is still [unconfirmed](../../pipelines/gwflow-ont-reference/definitions/unconfirmed.json).
 
 Two prefixes keep files for the benchmark apart, and production must not read them. `loo_` comes before the name of a graph, a panel, or
 a file made from them, if the benchmark samples are left out, as in `loo_vg_graph`. `loo_samples` lists the samples in those files. `benchmark_` comes
