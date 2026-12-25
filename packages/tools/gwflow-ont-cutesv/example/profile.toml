@@ -1,0 +1,16 @@
+# The last four are what cuteSV suggests for nanopore reads. The support is lower than the default of 10, because the invented reads
+# have a depth of 10 for each copy of a chromosome.
+[call]
+min_support = 5
+min_mapping_quality = 20
+min_sv_length = 50
+max_sv_length = 100000
+max_cluster_bias_ins = 100
+diff_ratio_merging_ins = 0.3
+max_cluster_bias_del = 100
+diff_ratio_merging_del = 0.3
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"

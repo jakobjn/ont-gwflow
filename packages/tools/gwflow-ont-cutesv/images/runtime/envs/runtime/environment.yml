@@ -1,0 +1,9 @@
+name: runtime
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - cutesv =2.1.4
+  - bcftools =1.25
+  - python =3.12
