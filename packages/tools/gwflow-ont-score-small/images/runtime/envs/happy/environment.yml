@@ -1,0 +1,8 @@
+name: happy
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - hap.py =0.3.15
+  - rtg-tools =3.12.1

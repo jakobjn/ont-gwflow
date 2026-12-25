@@ -1,0 +1,34 @@
+import os
+import tomllib
+from pathlib import Path
+
+from gwflow import Workflow
+from gwflow_ont_score_small import (
+    Callset, GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores,
+)
+from gwflow_ont_scores import TruthSet
+
+profile = tomllib.loads(Path(__file__).with_name("profile.toml").read_text())
+shared = {
+    "reference": GenomeReference("genome.fa", "genome.fa.fai"),
+    "parameters": SizeLimit(**profile["size"]),
+    "resources": Resources(**profile["resources"]),
+    "image": os.environ.get("WORKFLOW_SIF"),
+}
+truth = TruthSet("HG001", "an invented truth", vcf="truth.vcf.gz", tbi="truth.vcf.gz.tbi", regions="regions.bed")
+gwf = Workflow()
+
+
+def prepared(key, role, callset):
+    task = gwf.task(prepared_callset(callset=callset, role=role, **shared), alias=role, key=key, result_dir=f"{key}/{role}")
+    return PreparedCallset(*(task.outputs[name] for name in ("vcf", "tbi", "counts")))
+
+
+scored = Scored(
+    "HG001.example", truth=truth,
+    prepared_truth=prepared("HG001", "truth", Callset(truth.vcf, truth.tbi)),
+    calls=prepared("HG001.example", "calls", Callset("calls.vcf.gz", "calls.vcf.gz.tbi")),
+    strata={name: f"{name}.bed" for name in ("edge", "nothing", "outside")},
+)
+for name, scores in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
+    gwf.task(scores(scored=scored, **shared), alias=name, key=scored.callset, result_dir=f"HG001/{name}")
