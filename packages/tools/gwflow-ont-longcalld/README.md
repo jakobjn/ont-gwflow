@@ -26,6 +26,7 @@ and its index, and `versions.json`.
 - It calls chromosomes 1 to 22, X, and Y. **It does not call chrM**, or any other contig.
 - It finds no inversions, duplications, or translocations.
 - It calls no mosaic insertion or deletion shorter than `caller_min_sv_length`.
+- **It drops variants whose reads all have the same strand.** Of 198 variants in invented reads of one strand, it found 179 at 10x, but only 9 at 40x. With the same reads on both strands, it found 196 at 40x.
 - Half of a genotype can be missing, such as `.|1`.
 
 Germline genotypes are phased: `|` in `GT`, and the phase set in `PS`. longcallD can also write the alignment with haplotype tags, a refined alignment, and the names of the reads behind each

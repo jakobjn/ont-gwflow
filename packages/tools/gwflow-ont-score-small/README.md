@@ -20,9 +20,9 @@ Both scorers retain the same files:
 ## Which scorer to use
 
 - **hap.py** ignores the phase, and compares variants. Use it for a callset without phases, such as that of DeepVariant.
-- **vcfdist** compares haplotypes, so close variants on the wrong copies are errors. It counts alleles: a homozygous variant counts twice. It gives a longer match for differently written
-  variants. By itself it silently leaves out every heterozygous variant without a phase, so the Task gives these an arbitrary one. vcfdist can swap the two copies of a group of close
-  variants, so this only matters where a group has several of them. `phase_dependent_fn` and `phase_dependent_fp` count the errors in such groups.
+- **vcfdist** compares haplotypes, so close variants on the wrong copies are errors. It counts alleles: a homozygous variant counts twice.
+- By itself, vcfdist silently leaves out every heterozygous variant without a phase, so the Task gives these an arbitrary one. vcfdist can swap the two copies of a group of close variants, so
+  this only matters where a group has several of them. `phase_dependent_fn` and `phase_dependent_fp` count the errors in such groups.
 
 ## How each case is treated
 
