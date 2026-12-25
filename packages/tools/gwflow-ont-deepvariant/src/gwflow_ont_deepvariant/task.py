@@ -77,16 +77,20 @@ def _call(sample, contigs, model, cores):
     """Call the contigs of one shard.
 
     DeepVariant fails if it cannot read what the index lists. But it succeeds if the index was made from an alignment that is cut off.
+    It prints its options, which tell who has one chrX and one chrY. The job log is open to other users, so the messages go to a file.
     """
     return f"""if ! samtools quickcheck alignment.bam; then
     echo "alignment.bam is damaged or cut off" >&2
     exit 1
 fi
 {_choose_ploidy(contigs)}
-/opt/deepvariant/bin/run_deepvariant --model_type {model} --ref genome.fa --reads alignment.bam \\
+if ! /opt/deepvariant/bin/run_deepvariant --model_type {model} --ref genome.fa --reads alignment.bam \\
     --regions "{' '.join(contigs)}" --sample_name {shlex.quote(sample)} "${{ploidy[@]}}" --phase_vcf=false \\
     --output_vcf {CALLS['vcf']} --output_gvcf {CALLS['gvcf']} \\
-    --num_shards {cores} --intermediate_results_dir scratch"""
+    --num_shards {cores} --intermediate_results_dir scratch > deepvariant.log 2>&1; then
+    echo "DeepVariant failed. Its messages show the sex chromosomes, so they are in deepvariant.log in the work directory of this job." >&2
+    exit 1
+fi"""
 
 
 def _gather(shards, contigs, cores):

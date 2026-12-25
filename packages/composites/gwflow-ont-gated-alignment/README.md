@@ -42,7 +42,11 @@ The limits come from `GateParameters`, and the actions are in [rules.py](src/gwf
 | `karyotype` | | Anything but `46,XX` and `46,XY` |
 
 **An abnormal karyotype is always a flag**, and never a stop, because it can be the answer to the referral. The run manifest does not state the sex of a person, so nothing compares the
-karyotype with it.
+karyotype with it. The value is the number of chromosomes in the reads, and neither a sex that someone stated nor a test for a gene.
+
+**An unclear number of copies gives no karyotype**, and never the nearest normal one. The check is then `not_assessed`, and the sample gets a flag. `information` in the verdict has
+the copies of each chromosome with two quantiles, as in `median 1.65, 25% quantile 1.53, 75% quantile 1.72`. If all three are shifted alike, some of the cells can have another number of chromosomes. If they lie
+apart, a part of the chromosome differs. [gwflow-ont-karyotype](../../tools/gwflow-ont-karyotype/README.md#what-it-cannot-see) states what stays invisible.
 
 `provisional` in `GateParameters` names the values that have not been validated. The verdict marks every check that uses one of them.
 
@@ -55,14 +59,16 @@ They are `not_assessed` in the verdict, with the reason, and the outcome is then
 | `contamination_ud`, `contamination_mu`, and `contamination_bed` | `contamination` |
 | `depth_regions` | `karyotype`, whose document says `not_confident`. The verdict also says why there is no `mean_depth`. |
 
-Each tool package describes what its files must contain. `depth_regions` is a BED file with windows on chr1 to chr22, chrX, and chrY.
+Each tool package describes what its files must contain. `depth_regions` is a BED file with windows on chr1 to chr22, chrX, and chrY, which the
+[reference pipeline](../../pipelines/gwflow-ont-reference/README.md#the-windows-for-the-depth) makes.
 
 ## Resources and images
 
 `resources` and `images` are mappings by child. The value in `resources` holds plain options, as in a site profile. Unknown children are refused.
 The resources of a check without reference files may stay.
 
-A changed limit repeats only `verdict` and `gate`, except for the values that a measurement uses: `min_depth_mapping_quality`, `max_copy_deviation`, and `min_karyotype_depth`.
+A changed limit repeats only `verdict` and `gate`, except for the values that a measurement uses: `min_depth_mapping_quality`, `max_copy_deviation`,
+`min_karyotype_depth`, `karyotype_bin_size`, and `karyotype_bin_quantile`.
 
 ## Tests
 

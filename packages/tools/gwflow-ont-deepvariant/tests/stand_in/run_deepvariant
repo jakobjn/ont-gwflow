@@ -139,6 +139,7 @@ def main():
         raise RuntimeError("Emiting phasing information is only supported for PacBio and ONT models.")
     if given.intermediate_results_dir:
         Path(given.intermediate_results_dir, "make_examples").mkdir(parents=True)
+    print("\n***** Running the command:*****", *sys.argv, flush=True)  # DeepVariant shows its options in several such lines.
     print(f"\n***** Intermediate results will be written to {given.intermediate_results_dir} in docker. ****\n", flush=True)
 
     lengths = {name: int(length) for name, length, *_ in map(str.split, Path(f"{given.ref}.fai").read_text().splitlines())}

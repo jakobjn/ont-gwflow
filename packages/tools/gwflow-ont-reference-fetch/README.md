@@ -1,12 +1,15 @@
 # gwflow-ont-reference-fetch
 
-Three Tasks and one check for the files of a reference bundle. They use Python 3.12 and no other tool.
+Four Tasks and one check for the files of a reference bundle. They use Python 3.12 and no other tool.
 
 - `reference_fetch` gets one published file, checks its [published checksum](#checksums), and optionally decompresses it.
   It retains `outputs["file"]`.
 - `reference_samples` lists the samples in graphs and variant files, and fails if a file holds one that is not in the given list.
   It reads the `SN` tags of an rGFA graph, the header of a VCF, or a table with a sample and a contig in each line, and retains
   `outputs["samples"]`. Samples end at the first `#`, as in `HG00097#1#CM094060.1`. Names of another form therefore fail.
+- `depth_windows` divides what remains of some regions, after others are left out, into windows for measuring the depth. It retains `outputs["windows"]`, a BED file, and
+  `outputs["summary"]` with the number and length of the windows on each chromosome. The [reference pipeline](../../pipelines/gwflow-ont-reference/README.md#the-windows-for-the-depth) explains
+  the regions for GRCh38, where the Task needed 200 MB and 1 second.
 - `reference_manifest` computes the size and SHA-256 of every file of a release and retains the manifest as
   `outputs["bundle"]`. The [schema](../../types/gwflow-ont-reference-bundle) describes it.
 - `load_bundle(path)` returns a `ReferenceBundle`, and raises `BundleError` if any file does not match the manifest.

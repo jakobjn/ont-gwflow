@@ -6,6 +6,7 @@ from gwflow_ont_reference_fetch import BundledFile, FetchParameters, SourceFile,
 from gwflow_ont_reference_fetch import Resources as FetchResources
 from gwflow_ont_vg_giraffe import Resources as VgResources
 
+from .depth_windows import register_windows
 from .leave_one_out import PREFIXES, register_samples
 from .locityper import LOCI, VCF, register_locityper
 from .minigraph import GFA, register_minigraph
@@ -67,6 +68,8 @@ def register_reference(gwf, definition, *, resources, images=None):
         _, register = PANGENOME[stage]
         for prefix in prefixes:
             files |= register(gwf, definition, files, prefix=prefix, resources=resources[stage], image=images.get(stage))
+    if definition.depth_windows:
+        files |= register_windows(gwf, definition, files, resources=resources["manifest"], image=images.get("fetch"))
     if definition.leave_one_out:
         files |= register_samples(gwf, definition, files, resources=resources["manifest"], image=images.get("fetch"))
 

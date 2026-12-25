@@ -82,8 +82,8 @@ So a callset that lacks many variants can pass. `limitations` in every verdict s
 
 ### Checks that cannot run
 
-They are `not_assessed`, with the reason, and the outcome is then a flag at best. The most frequent reason is a karyotype that is `not_confident`, because the reference bundle lacks
-`depth_regions`: then nothing can be compared with chrX, but its heterozygosity is still in the verdict. The other reasons are in
+They are `not_assessed`, with the reason, and the outcome is then a flag at best. One reason is a karyotype that is `not_confident`: then nothing can be compared with chrX,
+but its heterozygosity is still in the verdict, and can help to understand the karyotype. The other reasons are in
 [the definitions](../../tools/gwflow-ont-call-qc/README.md#no-value-rather-than-a-wrong-one).
 
 ## Privacy

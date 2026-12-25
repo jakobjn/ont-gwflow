@@ -1,4 +1,4 @@
 {"schema_version": 1, "metrics": [
   {"metric": "karyotype", "value": "46,XX", "reason": null},
-  {"metric": "x_copies", "value": 2.0, "reason": null}
+  {"metric": "chrx_copies", "value": "median 2.01, 25% quantile 1.95, 75% quantile 2.08", "reason": null}
 ]}

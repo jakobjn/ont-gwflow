@@ -13,6 +13,8 @@ class GateParameters:
     min_depth_mapping_quality: int
     min_karyotype_depth: float
     max_copy_deviation: float
+    karyotype_bin_size: int
+    karyotype_bin_quantile: float
     flag_contamination: float
     stop_contamination: float
     provisional: Collection[str] = ()

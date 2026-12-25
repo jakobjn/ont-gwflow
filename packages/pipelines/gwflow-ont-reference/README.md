@@ -27,6 +27,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | `minigraph` | `minigraph/KEY/` | name of the graph and a digest. Only for a definition with an [SV graph](#add-an-sv-graph) |
 | `vg` | `vg/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
 | `locityper_kmers`, `locityper_db` | `locityper/KEY/` | `fasta` or name of the VCF, and a digest. Only for a definition with a [locus panel](#add-a-locus-panel) |
+| `windows` | `windows/KEY/` | `depth_regions` and a digest. Only for a definition with [windows for the depth](#the-windows-for-the-depth) |
 | `samples` | `samples/KEY/` | `leave_one_out` and a digest. Only for a definition with [files for the benchmark](#add-files-for-the-benchmark) |
 | `bundle` | `bundles/RELEASE/` | release |
 
@@ -58,15 +59,62 @@ such reads. Production refuses reads from any other model. The definition of the
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 76 sources of 69 GB in all: the genome and its pseudoautosomal regions, the bins of QDNAseq, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 81 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
 Every file named `benchmark_stratum_…` is a stratum of the benchmark. The 15 files of the release are a choice from the 1.3 GB of GIAB's archive; add others in the same way.
-The files themselves have not been fetched, and no human graph has been indexed yet.
+Apart from the ten files behind the [depth windows](#the-windows-for-the-depth), nothing has been fetched yet, and no human graph has been indexed.
 
 [unconfirmed.json](definitions/unconfirmed.json) lists the sources that are still missing, each with the reason in `unconfirmed`. The pipeline does
 not read it, and refuses such an entry. Once you have the missing facts, add them, remove `unconfirmed`, and move the entry to your `reference.json`.
 
 `ont-reference verify` lists the sources whose license leaves clinical use open. Decide about those before you use them for patients.
+
+### The windows for the depth
+
+Production estimates the [karyotype](../../tools/gwflow-ont-karyotype) and the mean depth in windows, which the manifest names `depth_regions`. The pipeline makes them from sources of the
+definition, if it has this section. Nobody has to supply a file.
+
+```json
+"depth_windows": {
+  "included": ["benchmark_stratum_autosomes", "benchmark_stratum_chrX_nonPAR", "benchmark_stratum_chrY_nonPAR"],
+  "excluded": ["depth_gaps", "depth_chrX_XTR", "…"],
+  "window_size": 10000, "min_window_size": 2000
+}
+```
+
+- `included` and `excluded` name sources with BED files, plain or compressed. What remains of the included regions is divided into equal windows of at most `window_size` bases. A stretch
+  shorter than `min_window_size` gives none. Windows never overlap, and share no base with an excluded region.
+- The Task fails if a file does not fit the genome, if an excluded file leaves nothing out, or if a chromosome gets no window. `summary.json` beside the windows has their number and
+  length on each chromosome.
+
+**The human definition** takes all regions from the [genome stratifications of GIAB, v3.6](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/README.md).
+Their README says that the data "are freely available for reuse without embargo". Cite doi:10.1101/2023.10.27.563846. The included files have neither gaps nor pseudoautosomal regions. We ran the Task on the
+real files, compared every checksum with that of the publisher, and got the same windows from a second program.
+
+| Left out, one after the other | Mb left on chr1 to chr22 | On chrX | On chrY | Why |
+| --- | --- | --- | --- | --- |
+| Nothing | 2,756 | 152.1 | 23.6 | |
+| The X-transposed and ampliconic regions | 2,756 | 146.3 | 10.5 | chrX and chrY share the first, and the second are copies within a chromosome |
+| Segmental duplications | 2,613 | 140.6 | 8.7 | Reads map to several places. The genome also masks some of these. |
+| Low mappability | 2,485 | 130.7 | 7.8 | The windows count only reads with a mapping quality of 20 or more |
+| 15 kb on both sides of each gap | 2,482 | 130.5 | 7.5 | Satellites there collect reads. On chrY, this more than halved the windows in which a woman has reads, from 7.0% to 3.1%. |
+| Stretches below 2 kb, which is what the windows cover | 2,353 | 120.9 | 6.5 | |
+
+The windows keep tandem repeats and homopolymers. They hardly change the depth of long reads, but would cut the genome into small pieces. The choice of the regions changed the copies of a
+real man and a real woman by 1 to 2% only. It decides how many single windows are wrong.
+
+The 369,017 windows, by chromosome:
+
+| Chromosome | Windows | Mb | Chromosome | Windows | Mb | Chromosome | Windows | Mb |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| chr1 | 29,522 | 195.2 | chr9 | 14,551 | 97.6 | chr17 | 10,844 | 64.1 |
+| chr2 | 30,658 | 212.4 | chr10 | 16,816 | 114.5 | chr18 | 9,616 | 68.4 |
+| chr3 | 25,603 | 176.7 | chr11 | 16,943 | 114.8 | chr19 | 8,240 | 43.4 |
+| chr4 | 24,154 | 168.3 | chr12 | 17,699 | 116.6 | chr20 | 8,113 | 54.2 |
+| chr5 | 22,875 | 158.2 | chr13 | 12,285 | 86.8 | chr21 | 4,407 | 29.6 |
+| chr6 | 22,326 | 151.3 | chr14 | 11,804 | 78.6 | chr22 | 4,726 | 27.9 |
+| chr7 | 19,421 | 130.8 | chr15 | 10,214 | 67.8 | **chrX** | 18,624 | 120.9 |
+| chr8 | 18,592 | 129.9 | chr16 | 9,929 | 65.4 | **chrY** | 1,055 | 6.5 |
 
 ### Add an SV graph
 

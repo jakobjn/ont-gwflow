@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ont-gwflow:karyotype:1",
   "title": "Karyotype",
-  "description": "The number of copies of each chromosome, from the depth of an alignment. It sees whole chromosomes only.",
+  "description": "The number of copies of each chromosome in the reads, from the depth of an alignment.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "karyotype", "sex_chromosomes", "reason", "autosome_depth", "chromosomes"],
@@ -14,7 +14,7 @@
       "pattern": "^([0-9]+,X[XY]*(,[+-][0-9]+)*|not_confident)$"
     },
     "sex_chromosomes": {
-      "description": "Such as XX, XY, X, or XXY, or not_confident. Do not assume anything for not_confident.",
+      "description": "Such as XX, XY, X, or XXY, or not_confident. It is what the reads show, and not a stated sex. Do not assume anything for not_confident.",
       "type": "string",
       "pattern": "^(X+Y*|not_confident)$"
     },
@@ -34,11 +34,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["chromosome", "depth", "copies"],
+        "required": ["chromosome", "depth", "bins", "copies", "low_copies", "high_copies"],
         "properties": {
           "chromosome": {"type": "string", "pattern": "^chr([1-9]|1[0-9]|2[0-2]|X|Y)$"},
-          "depth": {"description": "The median depth of its windows.", "type": "number", "minimum": 0},
-          "copies": {"description": "Null if the depth is too low.", "type": ["number", "null"], "minimum": 0}
+          "depth": {"description": "The median depth of its bins.", "type": "number", "minimum": 0},
+          "bins": {"description": "The number of stretches in which the depth was measured.", "type": "integer", "minimum": 1},
+          "copies": {"description": "The median of the bins. Null if the depth is too low.", "type": ["number", "null"], "minimum": 0},
+          "low_copies": {"description": "A low quantile of the bins, which the science profile chooses.", "type": ["number", "null"], "minimum": 0},
+          "high_copies": {"description": "The high quantile that belongs to it.", "type": ["number", "null"], "minimum": 0}
         }
       }
     }

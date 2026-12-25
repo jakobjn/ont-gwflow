@@ -13,10 +13,11 @@
 # The benchmark has no gates, so only the acceptance sees them.
 "alignment_gate.*" = "B6"
 "calls_gate.*" = "B6"
-# These three decide the karyotype, which DeepVariant reads.
+# These decide the karyotype, which DeepVariant reads.
 "alignment_gate.min_depth_mapping_quality" = "B3"
 "alignment_gate.min_karyotype_depth" = "B3"
 "alignment_gate.max_copy_deviation" = "B3"
+"alignment_gate.karyotype_*" = "B3"
 
 [reference-bundle]
 # The downsampling measures the depth with the length of the genome.
@@ -31,7 +32,7 @@
 "loo_*" = "B2"
 # What a caller reads, and the truth.
 "par_regions" = "B3"
-"depth_regions" = "B3"
+"depth_*" = "B3"
 "qdnaseq_bins" = "B3"
 "tandem_repeats_bed" = "B3"
 "severus_pon" = "B3"

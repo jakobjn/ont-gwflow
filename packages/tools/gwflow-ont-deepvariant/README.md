@@ -42,7 +42,8 @@ A job that calls chrX or chrY reads the [karyotype document](../../types/gwflow-
 | `XY` | chrX and chrY are haploid (`--haploid_contigs`), apart from the pseudoautosomal regions (`--par_regions_bed`) |
 | Everything else, such as `XX`, `X`, `XXY`, and `not_confident` | Every contig is diploid, which is DeepVariant's default |
 
-- The jobs and their commands are the same for every karyotype. The log of DeepVariant shows its own options, and so the choice.
+- The jobs and their commands are the same for every karyotype. DeepVariant prints its own options, and so the choice. Other users can often read a job log, so these
+  messages go to `deepvariant.log` in the work directory of the job, which they cannot read.
 - In a haploid region, DeepVariant only excludes heterozygous genotypes. It still writes a hemizygous variant as `1/1`.
 - **On a single chrX or chrY, `RefCall` and `NoCall` do not show that a variant is absent.** If some of the reads differ, DeepVariant must choose between
   `0/0` and `1/1`. It does not say that it left out another genotype. [The limits](#what-deepvariant-makes-of-a-site-in-a-haploid-region) are below.
@@ -131,7 +132,7 @@ The example passed, with 3 shards and with 1. The test workflow was also run wit
 | Only the end marker missing, or cut and indexed afterwards | DeepVariant succeeds. The Task now checks for it, and fails. |
 
 - The sample in the files has the name of its key, although the read group of the alignment names another one.
-- The job log shows DeepVariant's options, its environment, and how many candidate variants a shard has. It shows no position, genotype, or read, also not after a failure.
+- DeepVariant's messages show its options, its environment, and how many candidate variants a shard has. They show no position, genotype, or read, also not after a failure.
 
 **Still untested:** real reads, a human genome, indels, the time and memory of a full-size shard, and the quality of the calls.
 

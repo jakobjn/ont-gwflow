@@ -7,6 +7,8 @@ NORMAL_KARYOTYPES = "46,XX", "46,XY"
 LIMITATIONS = (
     "This version of the pipeline does not verify the identity of the sample. A swapped sample can pass, so confirm the identity in another way.",
     "This version of the pipeline sets no minimum depth, so a sample with a low mean depth can pass.",
+    "The karyotype counts the chromosomes in the reads. It is neither the stated sex of the person nor a test for a gene. An unclear number stays unclear, and is never "
+    "replaced by the nearest normal one. A change of less than about a quarter of a chromosome is not visible here.",
 )
 
 
@@ -35,7 +37,7 @@ def alignment_rules(parameters):
         ),
         "karyotype": Rule(
             expected=NORMAL_KARYOTYPES, otherwise="flag",
-            provisional=provisional("min_karyotype_depth", "max_copy_deviation", "min_depth_mapping_quality"),
-            action="Read karyotype.json. Confirm a gain or loss of a chromosome with another method before it is reported.",
+            provisional=provisional("min_karyotype_depth", "max_copy_deviation", "karyotype_bin_size", "karyotype_bin_quantile", "min_depth_mapping_quality"),
+            action="Read karyotype.json. A change can be real, or belong to some of the cells only. Confirm it with another method before it is reported.",
         ),
     }
