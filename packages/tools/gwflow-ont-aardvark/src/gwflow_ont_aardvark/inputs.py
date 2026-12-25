@@ -2,20 +2,21 @@ from dataclasses import dataclass
 
 from gwflow_ont_samples import Callset
 
-VCFS = "deepvariant", "longcalld", "longcalld_sv", "consensus"
+VCFS = "deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus"
 
 
 @dataclass(frozen=True)
 class Callsets:
     """The callsets of one sample. A callset can have no records.
 
-    `deepvariant` has all records of DeepVariant, also those that it did not call. `longcalld` and `longcalld_sv` are longcallD's small variants and
-    structural variants. `consensus` has the structural variants of all callers, and `raw_calls` is the table of the consensus with every call.
+    `deepvariant` has all records of DeepVariant, also those that it did not call. `longcalld`, `longcalld_sv`, and `longcalld_mosaic` are longcallD's small,
+    structural, and mosaic variants. `consensus` has the structural variants of all callers, and `raw_calls` is the table of the consensus with every call.
     """
 
     deepvariant: Callset
     longcalld: Callset
     longcalld_sv: Callset
+    longcalld_mosaic: Callset
     consensus: Callset
     raw_calls: object
 

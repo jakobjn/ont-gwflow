@@ -19,5 +19,5 @@ class BackboneCalls:
     @property
     def files(self):
         callsets = self.callsets
-        vcfs = [callsets.deepvariant, callsets.longcalld, callsets.longcalld_sv, callsets.consensus]
+        vcfs = [callsets.deepvariant, callsets.longcalld, callsets.longcalld_sv, callsets.longcalld_mosaic, callsets.consensus]
         return [*(path for callset in vcfs for path in (callset.vcf, callset.tbi)), callsets.raw_calls, self.cnvs]

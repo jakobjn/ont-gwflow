@@ -99,8 +99,13 @@ def vcf(*records, header="", sample="S1"):
             + "".join(f"{record}\n" for record in records))
 
 
-def raw_calls(longcalld_sv, too_short=(), supports={}):
+def raw_calls(longcalld_sv, consensus=(), too_short=()):
     """The table of the consensus, for the calls of longcallD. `too_short` has the (position, length) of its alleles that support nothing."""
+    supports = {}
+    for record in consensus:
+        fields = record.split("\t")
+        info = dict(field.partition("=")[::2] for field in fields[7].split(";"))
+        supports[info.get("LONGCALLD")] = fields[2]
     rows = ["caller\tid\tcontig\tposition\ttype\tlength\tfilter\tgenotype\tconsensus\tstatus"]
     for record in longcalld_sv:
         contig, position, _, ref, alts, _, status, _, _, values = record.split("\t")
@@ -112,11 +117,11 @@ def raw_calls(longcalld_sv, too_short=(), supports={}):
     return "".join(f"{row}\n" for row in rows)
 
 
-def files(deepvariant=(), longcalld=(), longcalld_sv=(), consensus=(), too_short=(), karyotype="XY"):
+def files(deepvariant=(), longcalld=(), longcalld_sv=(), longcalld_mosaic=(), consensus=(), too_short=(), karyotype="XY"):
     """The text of each input file of the merge that is not part of the reference. `compress` gives them their index."""
     return {"deepvariant.vcf": vcf(*deepvariant), "longcalld.vcf": vcf(*longcalld, header=LONGCALLD_HEADER),
-            "longcalld_sv.vcf": vcf(*longcalld_sv, header=LONGCALLD_HEADER), "consensus.vcf": vcf(*consensus, header=CONSENSUS_HEADER),
-            "raw_calls.tsv": raw_calls(longcalld_sv, too_short), "karyotype.json": KARYOTYPES[karyotype]}
+            "longcalld_sv.vcf": vcf(*longcalld_sv, header=LONGCALLD_HEADER), "longcalld_mosaic.vcf": vcf(*longcalld_mosaic, header=LONGCALLD_HEADER),
+            "consensus.vcf": vcf(*consensus, header=CONSENSUS_HEADER), "raw_calls.tsv": raw_calls(longcalld_sv, consensus, too_short), "karyotype.json": KARYOTYPES[karyotype]}
 
 
 def compress(image, texts):
@@ -152,10 +157,11 @@ CONSTRUCTED = {
     ],
     "longcalld": [
         small("longcalld", snv(500), "0|1"), small("longcalld", snv(1500), "1|0"), small("longcalld", snv(2000), "1|1"), small("longcalld", snv(2040), "0|1"),
-        small("longcalld", ("chr1", 2500, at("chr1", 2500, 2), snv(2500)[3] + snv(2501)[3]), "0|1"), small("longcalld", snv(4000), "0|1", "MOSAIC"),
+        small("longcalld", ("chr1", 2500, at("chr1", 2500, 2), snv(2500)[3] + snv(2501)[3]), "0|1"),
         small("longcalld", deletion(5057, 3), "0|1"), small("longcalld", snv(2000, "chrX"), "0|1"),
     ],
     "longcalld_sv": [small("longcalld", deletion(12001, 80), "0|1")],
+    "longcalld_mosaic": [small("longcalld", snv(4000), "0|1", "MOSAIC")],
     "consensus": [
         sv("sv1", deletion(10000, 52), sniffles2="s1"), sv("sv2", deletion(11001, 60), sniffles2="s2", cutesv="c2"),
         sv("sv3", deletion(12001, 80), sniffles2="s3", longcalld="chr1_12001_DEL_80"), sv("sv4", deletion(14000, 10000), sniffles2="s4", svpg="p4"),

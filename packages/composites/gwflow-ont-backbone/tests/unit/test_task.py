@@ -9,7 +9,7 @@ RESOURCES = {"merge": {"cores": 2, "memory": "8g", "walltime": "01:00:00"}, "tie
 IMAGES = {child: f"/local/{child}.sif" for child in CHILDREN}
 PARAMETERS = BackboneParameters(merge=MergeParameters("deepvariant", "deepvariant", 50, 10000, 500, 0.8), tiers=TierParameters("pileup", 0.5, 100000))
 CALLSETS = Callsets(raw_calls="/sv/raw_calls.tsv", **{name: Callset("S1.A3", f"/calls/{name}.vcf.gz", f"/calls/{name}.vcf.gz.tbi")
-                                                     for name in ("deepvariant", "longcalld", "longcalld_sv", "consensus")})
+                                                     for name in ("deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus")})
 CALLS = BackboneCalls(CALLSETS, "/cnv/cnvs.json")
 
 

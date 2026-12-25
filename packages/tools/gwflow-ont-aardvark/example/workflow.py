@@ -11,7 +11,7 @@ gwf = Workflow()
 gwf.task(
     merge_callsets(
         callsets=Callsets(raw_calls="raw_calls.tsv", **{name: Callset("S1.A3", f"{name}.vcf.gz", f"{name}.vcf.gz.tbi")
-                                                       for name in ("deepvariant", "longcalld", "longcalld_sv", "consensus")}),
+                                                       for name in ("deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus")}),
         reference=Reference("genome.fa", "genome.fa.fai", tandem_repeats="repeats.bed", par_regions="par.bed"),
         karyotype="karyotype.json",
         parameters=MergeParameters(**profile["merge"]),

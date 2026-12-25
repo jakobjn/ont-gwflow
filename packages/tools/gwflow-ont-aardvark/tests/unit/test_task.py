@@ -3,7 +3,7 @@ import unittest
 from gwflow_ont_aardvark import Callsets, MergeParameters, Reference, Resources, merge_callsets
 from gwflow_ont_samples import Callset
 
-VCFS = "deepvariant", "longcalld", "longcalld_sv", "consensus"
+VCFS = "deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus"
 CALLSETS = {name: Callset("S1.A3", f"/calls/{name}.vcf.gz", f"/calls/{name}.vcf.gz.tbi") for name in VCFS} | {"raw_calls": "/calls/raw_calls.tsv"}
 PARAMETERS = {"tandem_repeats_lead": "deepvariant", "elsewhere_lead": "deepvariant", "min_variant_gap": 50, "max_compared_length": 10000,
               "max_distance": 500, "min_sequence_similarity": 0.8}

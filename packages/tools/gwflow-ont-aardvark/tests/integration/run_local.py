@@ -66,7 +66,7 @@ def exercise(work):
         assert [said(record) for record in merged] == expected, [said(record) for record in merged]
         assert [(record[1], record[6]) for record in mosaic] == [("4000", "MOSAIC")]
         rows = gzip.decompress((results / "calls.tsv.gz").read_bytes()).decode().splitlines()
-        assert len(rows) == 1 + 12 + 8 + 1 + 5  # Every record of the four callsets
+        assert len(rows) == 1 + 12 + 7 + 1 + 1 + 5  # Every record of the five callsets
         for name in ("merged.vcf.gz.tbi", "mosaic.vcf.gz.tbi"):
             assert gzip.decompress((results / name).read_bytes()).startswith(b"TBI\1")
         assert json.loads((results / "versions.json").read_text()) == VERSIONS

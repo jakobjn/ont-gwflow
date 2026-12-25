@@ -13,7 +13,7 @@ gwf.task(
     backbone(
         calls=BackboneCalls(
             callsets=Callsets(raw_calls="raw_calls.tsv", **{name: Callset("S1.A3", f"{name}.vcf.gz", f"{name}.vcf.gz.tbi")
-                                                           for name in ("deepvariant", "longcalld", "longcalld_sv", "consensus")}),
+                                                           for name in ("deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus")}),
             cnvs="cnvs.json",
         ),
         karyotype="karyotype.json",

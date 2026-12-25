@@ -18,7 +18,7 @@ import pysam
 
 SMALL_CALLERS = "deepvariant", "longcalld"
 SV_CALLERS = "sniffles2", "cutesv", "svpg", "longcalld"
-CALLSETS = "deepvariant", "longcalld", "longcalld_sv", "consensus"
+CALLSETS = "deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus"
 STRATA = "tandem_repeats", "elsewhere"
 # What Aardvark's name for a region with calls of both callers means. It has no name for a region that it gave up.
 VERDICTS = {"identical": "agree", "different": "conflict", None: "not_compared"}
@@ -105,7 +105,8 @@ class Sv:
     info: dict
     callers: list
     merge: str = "bypassed"
-    genotypes: list = field(default_factory=list)
+    genotypes: list = field(default_factory=list)  # Of each caller, in its own words
+    copies: list = field(default_factory=list)  # The same without a phase, for the callers that found a copy
     other: list = field(default_factory=list)
 
     @property
@@ -191,7 +192,7 @@ class Merge:
                 raise Refused(f"The callset {name} has a contig that the reference does not have")
         self.one_copy = one_copy_regions(lengths)
         self.repeats = read_regions("repeats.bed")
-        self.raw_sv_calls = read_raw_calls()
+        self.raw_sv_calls, self.sv_genotypes = read_raw_calls()
         self.read, self.numbers = Counter(), Counter()
         self.regions = self.kept = 0
 
@@ -202,7 +203,7 @@ class Merge:
             self.table = table
             names = "\t".join(["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", self.options["sample"]]) + "\n"
             write(merged, "##fileformat=VCFv4.2\n", contigs, *self.definitions("INFO", "consensus"), HEADER, FORMATS, names)
-            write(mosaic, "##fileformat=VCFv4.2\n", contigs, *self.definitions("(?:INFO|FILTER|FORMAT)", "longcalld", "longcalld_sv"), HEADER, names)
+            write(mosaic, "##fileformat=VCFv4.2\n", contigs, *self.definitions("(?:INFO|FILTER|FORMAT)", "longcalld_mosaic"), HEADER, names)
             write(table, "callset\tcontig\tposition\tid\tref\talt\tfilter\tgenotype\tstatus\trecord\n")
             for contig in self.lengths:
                 if any(contig in callset.contigs for callset in self.callsets.values()):
@@ -239,7 +240,7 @@ class Merge:
             yield line.split("\t")
 
     def read_small(self, callset, contig, sequence, said, sv_statuses=None):
-        """The small variants that one caller called, and its mosaic records.
+        """The small variants that one caller called, or its mosaic records.
 
         `said` gets what the caller says about an allele that it does not call. `sv_statuses` has the row of the consensus for each allele of
         longcallD's structural variants. The alleles that are too short for the consensus are small variants.
@@ -250,6 +251,8 @@ class Merge:
             _, position, name, ref, alts, _, status, _, keys, values = fields
             sample = dict(zip(keys.split(":"), values.split(":")))
             genotype = sample.get("GT", ".")
+            if (status == "MOSAIC") != (callset == "longcalld_mosaic"):
+                raise Refused(f"The callset {callset} has germline and mosaic variants mixed up")
             if status == "MOSAIC":
                 mosaic.append(mosaic_record(fields))
             for number, alt in enumerate(alts.split(","), start=1):
@@ -274,17 +277,15 @@ class Merge:
         if sequence[start:start + len(ref)] != ref:
             raise Refused(f"The callset of {caller} is not of this reference")
         genotype = sample.get("GT", ".")
-        alleles = set(split_genotype(genotype))
-        homozygous = alleles == {str(number)}
-        one_copy = overlaps(self.one_copy.get(contig), start, start + 1)
-        if homozygous:
-            copies = "1" if one_copy else "1/1"
-        else:
-            copies = "0/1" if alleles == {"0", str(number)} else "./1"
+        one_copy = self.has_one_copy(contig, start)
+        homozygous = set(split_genotype(genotype)) == {str(number)}
         reads = sample.get("AD", ".").split(",")
         reads = f"{reads[0]},{reads[number]}" if len(reads) > number else "."
-        return Call(caller, row, *normalize(start, ref, alt, sequence), fields[5], genotype, copies, homozygous or one_copy,
+        return Call(caller, row, *normalize(start, ref, alt, sequence), fields[5], genotype, without_phase(genotype, number, one_copy), homozygous or one_copy,
                     (sample.get("GQ", "."), sample.get("DP", "."), reads))
+
+    def has_one_copy(self, contig, start):
+        return overlaps(self.one_copy.get(contig), start, start + 1)
 
     def read_svs(self, contig):
         svs = []
@@ -295,6 +296,9 @@ class Merge:
             info = dict(item.partition("=")[::2] for item in info.split(";"))
             sv = Sv(row, fields, info, [caller for caller in SV_CALLERS if caller.upper() in info])
             sv.genotypes.append(f"kanpig:{values.split(':')[0]}")
+            for genotype in self.sv_genotypes.get(name, []):
+                sv.genotypes.append(f"longcalld:{genotype}")
+                sv.copies.append(without_phase(genotype, min(found_alleles(genotype)), self.has_one_copy(contig, sv.start)))
             if re.fullmatch("[ACGTNacgtn]+", alt) and sv.longer and abs(sv.longer) < self.options["max_compared_length"]:
                 sv.merge = "one_callset"
             svs.append(sv)
@@ -306,7 +310,8 @@ class Merge:
         sequence = self.genome.fetch(contig).upper()
         self.rows, said = [], {}
         small = [self.read_small("deepvariant", contig, sequence, said), self.read_small("longcalld", contig, sequence, said),
-                 self.read_small("longcalld_sv", contig, sequence, said, iter(self.raw_sv_calls.get(contig, [])))]
+                 self.read_small("longcalld_sv", contig, sequence, said, iter(self.raw_sv_calls.get(contig, []))),
+                 self.read_small("longcalld_mosaic", contig, sequence, said)]
         calls = [call for found, _ in small for call in found]
         svs = self.read_svs(contig)
 
@@ -351,6 +356,8 @@ class Merge:
     def sv_stands(self, contig, sv, pairs):
         for pair in pairs:
             sv.genotypes += [call.statement for call in pair.calls]
+            # Several calls that are on one copy each can be on different ones.
+            sv.copies.append(pair.calls[0].copies if len(pair.calls) == 1 or all(call.homozygous for call in pair.calls) else "./1")
             if pair.identical:
                 sv.callers.append(pair.calls[0].caller)
             else:
@@ -509,7 +516,11 @@ class Merge:
         info = sv.info | {"CALLERS": ",".join(sv.callers), "MERGE": sv.merge, "GENOTYPES": ",".join(sv.genotypes)}
         if sv.other:
             info["OTHER"] = ",".join(sv.other)
-        record = Record(sv.start, sv.fields[3], sv.fields[4], [*sv.fields[5:7], info_text(info), *sv.fields[8:]], sv.fields[2])
+        keys, values = sv.fields[8:]
+        # Where kanpig found no copy, the genotype of another caller stands in. The measures are not about that one.
+        if sv.copies and not found_alleles(values.split(":")[0]):
+            values = ":".join([sv.copies[0], *"." * keys.count(":")])
+        record = Record(sv.start, sv.fields[3], sv.fields[4], [*sv.fields[5:7], info_text(info), keys, values], sv.fields[2])
         sv.row.become("kept", record)
         return record
 
@@ -604,19 +615,38 @@ def overlaps(regions, start, end):
 
 
 def read_raw_calls():
-    """The position and the status of longcallD's calls in the table of the consensus, by contig. They have the order of its own callset."""
-    calls = {}
+    """What the table of the consensus says about the calls of longcallD.
+
+    The first result has the position and the status of each, by contig, in the order of its own callset. The second one has the genotypes of
+    those that support a record of the consensus, by the ID of the record.
+    """
+    calls, genotypes = {}, {}
     with open("raw_calls.tsv") as lines:
         names = next(lines).rstrip("\n").split("\t")
         for line in lines:
             row = dict(zip(names, line.rstrip("\n").split("\t"), strict=True))
             if row["caller"] == "longcalld":
                 calls.setdefault(row["contig"], []).append((row["position"], row["status"]))
-    return calls
+                if row["status"] == "supports" and found_alleles(row["genotype"]):
+                    genotypes.setdefault(row["consensus"], []).append(row["genotype"])
+    return calls, genotypes
 
 
 def split_genotype(genotype):
     return re.split(r"[/|]", genotype)
+
+
+def found_alleles(genotype):
+    """The alternative alleles in a genotype, without the reference and the missing ones."""
+    return set(split_genotype(genotype)) - {"0", "."}
+
+
+def without_phase(genotype, number, one_copy):
+    """The genotype of one allele alone. In `./1`, the other copy has another alternative allele, or it is not known."""
+    alleles = set(split_genotype(genotype))
+    if alleles == {str(number)}:
+        return "1" if one_copy else "1/1"
+    return "0/1" if alleles == {"0", str(number)} else "./1"
 
 
 def normalize(start, ref, alt, sequence):

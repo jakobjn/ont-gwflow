@@ -63,7 +63,7 @@ class Merged:
 
 def check_that_no_call_is_lost(inputs, merged):
     """Count the calls in the input here again, and compare them with the table. Every record has a call that it comes from."""
-    for callset in ("deepvariant", "longcalld", "longcalld_sv", "consensus"):
+    for callset in ("deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus"):
         records = [line.split("\t") for line in inputs[f"{callset}.vcf"].splitlines() if not line.startswith("#")]
         alleles = sorted((record[0], record[1]) for record in records for _ in record[4].split(","))
         assert sorted((row["contig"], row["position"]) for row in merged.rows if row["callset"] == callset) == alleles, callset
@@ -184,8 +184,8 @@ def test_mosaic_calls_stay_apart_as_they_are(merge):
     mosaic, structural = small("longcalld", snv(4000), "0|1", "MOSAIC"), small("longcalld", deletion(9000, 70), "0|1", "MOSAIC")
     merged = merge(
         deepvariant=[small("deepvariant", snv(4010)), small("deepvariant", snv(8000))],
-        longcalld=[mosaic, small("longcalld", snv(4010), "0|1"), small("longcalld", snv(8000), "0|1", "MOSAIC")],
-        longcalld_sv=[structural],
+        longcalld=[small("longcalld", snv(4010), "0|1")],
+        longcalld_mosaic=[mosaic, small("longcalld", snv(8000), "0|1", "MOSAIC"), structural],
     )
     assert [call[1:] for call in merged.said] == [(4010, snv(4010)[3], "deepvariant,longcalld", "agree"), (8000, snv(8000)[3], "deepvariant", "one_caller")]
     assert info(merged.records[1])["GENOTYPES"] == "deepvariant:0/1,longcalld:0|1:MOSAIC"
@@ -194,7 +194,7 @@ def test_mosaic_calls_stay_apart_as_they_are(merge):
         original = original.split("\t")
         assert record[:2] + record[3:7] + record[8:] == original[:2] + original[3:7] + original[8:]
         assert record[7] == original[7] + ";CALLERS=longcalld;MERGE=mosaic"
-    assert merged.became("longcalld_sv") == [(9000, "mosaic", 9000)]
+    assert merged.became("longcalld_mosaic") == [(4000, "mosaic", 4000), (8000, "mosaic", 8000), (9000, "mosaic", 9000)]
 
 
 def test_one_copy_of_chrx(merge):
@@ -273,6 +273,24 @@ def test_the_same_sequence_is_no_confirmation_if_the_genotypes_do_not_fit(merge)
     assert [(call[1], call[4]) for call in merged.said] == [(11001, "conflict"), (12000, "conflict")]
 
 
+def test_the_genotype_of_a_caller_stands_in_where_kanpig_has_none(merge):
+    """Otherwise nobody could report the variant. What kanpig wrote stays visible, and its measures do not describe the genotype of another program."""
+    inserted = "ACGGTCATTGCAGGCTTAACCGTATGCCAT" * 2
+    merged = merge(
+        deepvariant=[small("deepvariant", insertion(12000, inserted), "1/1")],
+        longcalld_sv=[small("longcalld", place, genotype) for place, genotype in (
+            (deletion(11001, 60), "1|0"), (deletion(13000, 70), "1|1"), (deletion(14000, 80), "1|1"), (deletion(2000, 60, "chrX"), "1|1"))],
+        consensus=[
+            sv("sv1", deletion(11001, 60), "./.", longcalld="chr1_11001_DEL_60"), sv("sv2", insertion(12000, inserted), "0/0", cutesv="c1"),
+            sv("sv3", deletion(13000, 70), "0/0", longcalld="chr1_13000_DEL_70"), sv("sv4", deletion(14000, 80), "0/1", longcalld="chr1_14000_DEL_80"),
+            sv("sv5", deletion(15000, 90), "./.", sniffles2="s1"), sv("sv6", deletion(2000, 60, "chrX"), "0", longcalld="chrX_2000_DEL_60")],
+    )
+    assert [(record[2], record[9], info(record)["GENOTYPES"]) for record in merged.records] == [
+        ("sv1", "0/1:.:.:.:.:.", "kanpig:./.,longcalld:1|0"), ("sv2", "1/1:.:.:.:.:.", "kanpig:0/0,deepvariant:1/1"),
+        ("sv3", "1/1:.:.:.:.:.", "kanpig:0/0,longcalld:1|1"), ("sv4", "0/1:40:50:.:20:9,11", "kanpig:0/1,longcalld:1|1"),
+        ("sv5", "./.:40:50:.:20:9,11", "kanpig:./."), ("sv6", "1:.:.:.:.:.", "kanpig:0,longcalld:1|1")]
+
+
 def test_other_events_near_a_structural_variant_stay_apart(merge):
     """A deletion 200 bases away, an insertion with another sequence, and one of half the length."""
     merged = merge(
@@ -340,10 +358,13 @@ def failure(run):
 @pytest.mark.parametrize(("callset", "text", "reason"), [
     ("deepvariant", lambda vcf: vcf.replace("FORMAT\tS1", "FORMAT\tS2"), "is not of this sample alone"),
     ("longcalld", lambda vcf: vcf.replace("chr2", "chr9"), "has a contig that the reference does not have"),
+    ("longcalld", lambda vcf: vcf.replace("PASS", "MOSAIC"), "The callset longcalld has germline and mosaic variants mixed up"),
+    ("longcalld_mosaic", lambda vcf: vcf, "The callset longcalld_mosaic has germline and mosaic variants mixed up"),
     ("longcalld", lambda vcf: vcf.replace(f"\t{snv(500)[2]}\t", "\tAACCGGTT\t"), "is not of this reference"),
 ])
 def test_a_callset_that_does_not_fit_is_refused(start, callset, text, reason):
-    calls = {callset: [small(callset, snv(500)), small(callset, snv(100, "chr2"))]}
+    caller = callset.partition("_")[0]
+    calls = {callset: [small(caller, snv(500)), small(caller, snv(100, "chr2"))]}
     changed = compress(start.image, {f"{callset}.vcf": text(files(**calls)[f"{callset}.vcf"])})
     assert reason in failure(start(changed, **calls))
 

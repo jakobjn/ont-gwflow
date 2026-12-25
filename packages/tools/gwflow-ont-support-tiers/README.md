@@ -31,7 +31,7 @@ Marks how well each variant of one sample is supported, adds the copy-number var
 
 - That DeepVariant and longcallD are independent is an assumption. Both read the same alignment. `deepvariant_error_mode = "phased_consensus"` takes it back, and then no variant passes that only
   these two have.
-- **kanpig decides nothing here.** Its answer is in `KANPIG` and in the genotype.
+- **kanpig decides nothing here.** Its answer is in `KANPIG` and in `GENOTYPES`.
 - `PASS` is no statement about the genotype of a structural variant.
 
 ## What the read depth says

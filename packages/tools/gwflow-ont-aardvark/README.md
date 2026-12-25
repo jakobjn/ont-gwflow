@@ -3,7 +3,7 @@
 Merges the small variants of DeepVariant and longcallD, and carries the structural variants of the consensus along. Aardvark 1.3.0 decides whether both callers describe the same
 sequence. The callset says who has each variant, and a table says what became of every input record.
 
-`merge_callsets(callsets=Callsets(deepvariant=, longcalld=, longcalld_sv=, consensus=, raw_calls=), reference=Reference(fasta=, fai=, tandem_repeats=, par_regions=), karyotype=, parameters=MergeParameters(...), resources=, image=)`
+`merge_callsets(callsets=Callsets(deepvariant=, longcalld=, longcalld_sv=, longcalld_mosaic=, consensus=, raw_calls=), reference=Reference(fasta=, fai=, tandem_repeats=, par_regions=), karyotype=, parameters=MergeParameters(...), resources=, image=)`
 retains
 
 | Outputs | File | Content |
@@ -13,7 +13,8 @@ retains
 | `calls` | `calls.tsv.gz` | One row for each alternative allele of each input record, with what became of it |
 | `versions` | `versions.json` | The versions of Aardvark and htslib |
 
-`consensus` and `raw_calls` are the outputs of [gwflow-ont-sv-consensus](../gwflow-ont-sv-consensus). Any callset can have no records. This Task does not judge how well a call is
+`longcalld`, `longcalld_sv`, and `longcalld_mosaic` are the three callsets of [gwflow-ont-longcalld](../gwflow-ont-longcalld). `consensus` and `raw_calls` are the outputs of
+[gwflow-ont-sv-consensus](../gwflow-ont-sv-consensus). Any callset can have no records. This Task does not judge how well a call is
 supported. [gwflow-ont-support-tiers](../gwflow-ont-support-tiers) does.
 
 ## What the comparison says
@@ -37,8 +38,10 @@ supported. [gwflow-ont-support-tiers](../gwflow-ont-support-tiers) does.
 
 - **In a region with a conflict, two records can be one event**, such as a deletion of 20 bases for one caller and 22 for the other. They have the same `REGION`.
 - Each allele is trimmed and moved to the left, as `bcftools norm` does. The table has the caller's own position.
-- `QUAL`, `GQ`, `DP`, and `AD` are those of the first caller in `GENOTYPES`. The genotype has no phase. `./1` means that the other copy has another alternative allele, or that the caller
+- For small variants, `QUAL`, `GQ`, `DP`, and `AD` are those of the first caller in `GENOTYPES`. The genotype has no phase. `./1` means that the other copy has another alternative allele, or that the caller
   did not state it.
+- **A structural variant has the genotype of kanpig if that has a copy of the variant.** If not, it has the genotype of longcallD, or else that of the caller of small variants with the same event, and all
+  other sample fields are empty. So a variant that one of them can genotype can be reported. `GENOTYPES` has the answers of all of them, and kanpig's comes first.
 - In each stratum, one caller leads. Its records describe the variants that both have. Who leads changes no value of `MERGE`.
 
 ## One event as a small and a structural variant
@@ -83,7 +86,7 @@ Every alternative allele has one row in `calls.tsv.gz`, with one of these in the
 The short alleles that the consensus calls `too_short` are merged with the small variants, because no small callset has them.
 
 **The job fails if the numbers do not add up:** if the records read are not as many as the lines of each file, if a call has no status, if Aardvark did not load every call that it was given, or if the
-callset has another number of records than the table.
+callset has another number of records than the table. It also fails if a mosaic variant is in another callset than `longcalld_mosaic`, or a germline variant is in that one.
 
 ## Aardvark 1.3.0
 
