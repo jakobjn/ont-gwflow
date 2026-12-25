@@ -18,10 +18,11 @@ IMAGES = {"align": "minimap2", "read_qc": "read-qc", "contamination": "verifybam
           "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate"}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
-# The reads of a good sample, of one with a finding, and of one with too few reads to use
-SAMPLES = {"S1": Person(GENOME, "a", MALE).reads(depth=16, length=8000),
+# The reads of a good sample, of one with a finding, and of one with too few reads to use. The depth is that of each copy, so
+# the first has 28x and the last has 24x, on both sides of the limit in the science profile.
+SAMPLES = {"S1": Person(GENOME, "a", MALE).reads(depth=14, length=8000),
            "S2": Person(GENOME, "b", MALE | {"chr21": 3}).reads(depth=16, length=8000),
-           "S3": Person(GENOME, "c", MALE).reads(depth=2, length=8000)}
+           "S3": Person(GENOME, "c", MALE).reads(depth=12, length=8000)}
 
 
 def sha256(content):
@@ -84,7 +85,8 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
 
     verdicts = {key: json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text()) for key in SAMPLES}
     assert {key: verdict["outcome"] for key, verdict in verdicts.items()} == {"S1": "pass", "S2": "flag", "S3": "stop"}
-    assert [check["metric"] for check in verdicts["S2"]["checks"] if check["outcome"] != "pass"] == ["karyotype"]
+    failed = {key: [check["metric"] for check in verdict["checks"] if check["outcome"] != "pass"] for key, verdict in verdicts.items()}
+    assert failed == {"S1": [], "S2": ["karyotype"], "S3": ["mean_depth"]}
     # A sample without a flag must not look as if its identity had been checked.
     assert all("does not verify the identity of the sample" in " ".join(verdict["limitations"]) for verdict in verdicts.values())
 
