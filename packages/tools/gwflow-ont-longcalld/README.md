@@ -25,6 +25,8 @@ and its index, and `versions.json`.
   The Task does not change that. A step that merges callsets must apply the karyotype.
 - It calls chromosomes 1 to 22, X, and Y. **It does not call chrM**, or any other contig.
 - It finds no inversions, duplications, or translocations.
+- **It finds no long deletions.** With invented reads of 10,000 and of 25,000 bases, it called one of 9,000 bases, and none of 12,000 or more. minimap2 probably causes this: with the preset `lr:hq`, it
+  splits the alignment of a read at a gap of more than 10,000 bases.
 - It calls no mosaic insertion or deletion shorter than `caller_min_sv_length`.
 - Half of a genotype can be missing, such as `.|1`.
 

@@ -36,6 +36,21 @@ def test_an_alignment_without_variants_gives_an_empty_callset(call, runtime_imag
         assert (run.results / "S1/A3/sniffles2" / name).stat().st_size
 
 
+@pytest.mark.parametrize("kind, expected", [
+    ("turned around", [("chr1", 26000, "A]chr2:7000]"), ("chr1", 26001, "[chr2:7002[A"), ("chr2", 7000, "G]chr1:26000]"), ("chr2", 7001, "[chr1:26002[C")]),
+    ("same direction", []),
+])
+def test_translocations(call, runtime_image, tmp_path, kind, expected):
+    """Sniffles2 2.8.1 has two known faults: it loses one kind (its issue 612), and two mates are one base too high (issue 617).
+
+    If a new version fails here because it has the fixes, correct the README, and CAN_CALL in the consensus. All four junctions should be here then.
+    """
+    run = call(synthetic.align(runtime_image("gwflow-ont-minimap2"), tmp_path, synthetic.reads(person=synthetic.TRANSLOCATED[kind])))
+    run.wait()
+    records = [line.split("\t") for line in lines(run) if not line.startswith("#")]
+    assert [(record[0], int(record[1]), record[4]) for record in records] == expected
+
+
 @pytest.mark.parametrize("content", [BAM.read_bytes()[:-28], synthetic.damaged(BAM)], ids=["without its end", "with a damaged block"])
 def test_a_damaged_alignment_fails_the_job_without_its_messages(call, content):
     """With a damaged block, Sniffles2 itself reports success, and leaves out a chromosome."""

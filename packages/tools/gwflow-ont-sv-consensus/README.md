@@ -29,14 +29,26 @@ Any of the callsets can have no records, and all of them. The same files always 
 kanpig gives an answer only for a deletion or an insertion with a sequence, up to `max_genotyped_length`. All others are `not_tried`, with the genotype `./.`. The genotypes of the callers are in `raw_calls.tsv`.
 The order of the alleles in a genotype such as `0|1` holds only among near calls with the same `PS`.
 
-| Type | Sniffles2 2.8.1 | cuteSV 2.1.4 | SVPG 1.5.0 | longcallD 0.0.12 |
-| --- | --- | --- | --- | --- |
-| Deletion, insertion | yes | yes | yes | yes |
-| Duplication, inversion | yes | yes | no | no |
-| Breakend that turns a piece around | yes | yes | no | no |
-| Breakend that keeps the direction of both pieces | no | yes | no | no |
+### Which caller finds what
 
-Each caller also has a largest length, which `CANNOT_CALL` does not know. So above the limit of cuteSV and SVPG, their silence says nothing either.
+This is what each caller found of the variants that we planted in invented reads.
+
+| Event | Sniffles2 2.8.1 | cuteSV 2.1.4 | SVPG 1.5.0 | longcallD 0.0.12 | Behind it at most |
+| --- | --- | --- | --- | --- | --- |
+| Deletion up to about 10 kb, insertion | yes | yes | yes | yes | Four callers, both kinds of evidence |
+| Deletion from about 10 kb to 100 kb | yes | yes | yes | no | Three callers, one kind of evidence |
+| Inversion up to 100 kb | yes | yes | no | no | Two callers, one kind of evidence |
+| Tandem duplication up to 100 kb | yes | rejects it | a short one, as an insertion at another place | no | **Sniffles2 alone** |
+| Deletion, inversion, or duplication above 100 kb | yes | no | no | no | **Sniffles2 alone** |
+| Translocation that turns a piece around | yes | yes | no | no | Two callers, one kind of evidence |
+| Translocation that keeps the direction of both pieces | no | yes | no | no | **cuteSV alone** |
+
+- **Only a deletion up to about 10 kb or an insertion can have both kinds of evidence.** For every other event, one value in `ERROR_MODES` is the most there can be, and says nothing against it.
+- The insertions had 200 and 400 bases. Longer ones were not tested. A read must span them.
+- The 100 kb are the largest length that the science profile gives to cuteSV and SVPG. It does not hold for breakends.
+- cuteSV gave the duplications, each on one of two copies, the genotype of the reference. They are in `REJECTED`.
+- `CANNOT_CALL` knows the types, but not the lengths. It does not name longcallD for a deletion of 30 kb, or cuteSV and SVPG for one of 120 kb.
+- Sniffles2 misses the last kind because of a [fault of this version](../gwflow-ont-sniffles2/README.md#why-version-281).
 
 ## What is one event
 
@@ -87,6 +99,7 @@ kanpig has no minimum number of reads. It uses only reads that span all the near
 
 - The tests run Truvari and kanpig on callsets with invented calls, and compare the groups with the expected ones.
 - The callsets of the [example](example) are what the four callers wrote for invented reads. All 32 calls belong to the ten expected records.
+- By hand, once: deletions, tandem duplications, and inversions of 30 kb and 120 kb, with reads of 10 kb, through all four callers and the consensus.
 - **It has not run on a whole genome**, and the accuracy was not measured. The default resources are estimates.
 - kanpig accepts an alignment without its end marker, so the job looks for the marker itself.
 

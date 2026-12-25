@@ -35,6 +35,18 @@ def test_an_alignment_without_variants_gives_an_empty_callset(call, runtime_imag
     assert gzip.decompress((run.results / "S1/A3/cutesv/sv.vcf.gz.tbi").read_bytes()).startswith(b"TBI\1")
 
 
+@pytest.mark.parametrize("kind, expected", [
+    ("turned around", [("chr1", 26000, "A]chr2:6999]"), ("chr1", 26001, "[chr2:7001[A")]),
+    ("same direction", [("chr1", 26000, "A[chr2:7001["), ("chr1", 26001, "]chr2:7000]A")]),
+])
+def test_both_kinds_of_translocation_are_called(call, runtime_image, tmp_path, kind, expected):
+    """Nobody else calls the one that keeps the direction, so the pipeline depends on cuteSV for it."""
+    run = call(synthetic.align(runtime_image("gwflow-ont-minimap2"), tmp_path, synthetic.reads(person=synthetic.TRANSLOCATED[kind])))
+    run.wait()
+    records = [line.split("\t") for line in lines(run) if not line.startswith("#")]
+    assert [(record[0], int(record[1]), record[4]) for record in records] == expected
+
+
 @pytest.mark.parametrize("content", [BAM.read_bytes()[:-28], synthetic.damaged(BAM)], ids=["without its end", "with a damaged block"])
 def test_a_damaged_alignment_fails_the_job_without_its_messages(call, content):
     run = call({"alignment.bam": content})

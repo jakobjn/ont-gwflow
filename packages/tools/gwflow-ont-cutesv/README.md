@@ -17,7 +17,7 @@ Calls structural variants of nanopore reads with cuteSV 2.1.4.
 ## What cuteSV does not do
 
 - **Its genotypes are always diploid**, also on chrX and chrY of a male person. It has no option for that, and the Task does not change them.
-- **It can write a call whose genotype is that of the reference.** The planted duplication of the test data has `0/0` and the filter `q5`. Such a record is what cuteSV wrote, so it stays.
+- **It can write a call whose genotype is that of the reference.** Every tandem duplication that we planted on one of two copies has `0/0` and the filter `q5`. Such a record is what cuteSV wrote, so it stays.
 - It has no option for tandem repeats.
 - It describes an inversion with one `INV` record for each end, and the field `STRAND` says which one it is.
 - The Task calls chr1 to chr22, chrX, and chrY, like longcallD. A breakend there can have its other end on another contig.
@@ -36,7 +36,8 @@ They have no defaults, because they belong to the science profile of a pipeline.
 
 ## What was tested
 
-- The tests run cuteSV on invented reads with 1% errors. They compare every record with the planted variants: deletions, insertions, a tandem duplication, an inversion, and a translocation.
+- The tests run cuteSV on invented reads with 1% errors. They compare every record with the planted variants: deletions, insertions, a tandem duplication, an inversion, and both kinds of translocation. **No other caller of the
+  pipeline reports a translocation that keeps the direction of both pieces.**
 - **It has not run on a whole genome**, and the accuracy was not measured. The default resources are estimates.
 
 ## Privacy

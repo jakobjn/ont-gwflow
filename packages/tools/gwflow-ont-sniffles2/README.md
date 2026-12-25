@@ -20,10 +20,27 @@ Calls structural variants of nanopore reads with Sniffles2 2.8.1.
 ## What Sniffles2 does not do
 
 - **Its genotypes are always diploid**, also on chrX and chrY of a male person. The Task does not change them. The option `--genotype-ploidy` accepts only 2.
-- **It misses translocations that keep the direction of both pieces.** Version 2.8.1 reports a breakend only if a read continues on the other strand. The test data have
-  such a translocation. cuteSV reports it. Sniffles2 does not, not even at a depth of 40 and with `--no-qc`. In its source, the function `for_bnd` skips such reads.
+- **It misses every translocation that keeps the direction of both pieces.** This is a known fault of 2.8.0 and 2.8.1:
+  [issue 612](https://github.com/fritzsedlazeck/Sniffles/issues/612). These versions report a breakend only if a read continues on the other strand. cuteSV reports both kinds.
+- In a breakend such as `[chr2:7002[A`, the position of the other side is one base too high: [issue 617](https://github.com/fritzsedlazeck/Sniffles/issues/617).
 - It describes an inversion as one `INV` record and also as up to four `BND` records.
 - The Task calls chr1 to chr22, chrX, and chrY, like longcallD. It names them, because Sniffles2 skips a contig shorter than 1 Mb that is not named.
+
+## Why version 2.8.1
+
+**Do not go back to 2.7.5**, the last version before these faults. It reports both kinds of translocation, but describes many of them wrongly. We ran both versions on the same invented reads:
+
+| Planted | 2.8.1 | 2.7.5 |
+| --- | --- | --- |
+| Translocation that keeps the direction | Nothing | At best, one side of each junction is right, within one base. The other side has the wrong direction, and often a place about half a read length away. |
+| Translocation that turns a piece around | All four sides, two of them one base off | Each side has the wrong direction, or a place about 2,500 bases away |
+| Tandem duplication on one of two copies | 10 reads, genotype quality 60 | 7 reads, genotype quality 8 |
+| Deletions of 46, 48, and 49 bases, with `--minsvlen 50` | Left out | Reported |
+
+The other deletions, the insertions, and the `INV` record were the same. 2.7.5 writes no breakends for an inversion. It takes the direction from the order of the pieces in the read, and ignores the strand of the read. With it, the consensus of the
+test data would have two translocations that do not exist.
+
+Move to a newer version when a release has the fix of issue 612, and the test `test_translocations` shows both kinds. The test names what else to change.
 
 ## Parameters
 
@@ -37,7 +54,7 @@ They have no defaults, because they belong to the science profile of a pipeline.
 
 ## What was tested
 
-- The tests run Sniffles2 on invented reads with 1% errors. They compare every record with the planted variants: deletions, insertions, a tandem duplication, an inversion, and a translocation.
+- The tests run Sniffles2 on invented reads with 1% errors. They compare every record with the planted variants: deletions, insertions, a tandem duplication, an inversion, and both kinds of translocation.
 - **It has not run on a whole genome**, and the accuracy was not measured. The default resources are estimates.
 
 ## Privacy

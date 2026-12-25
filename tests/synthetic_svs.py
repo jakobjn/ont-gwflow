@@ -35,6 +35,11 @@ PERSON = [
     [("chrY", 0, 4000), INSERTED["chrY"], ("chrY", 4000, 8000)],
 ]
 REFERENCE = [[(name, 0, len(sequence))] for name, sequence in GENOME.items()]
+# A person with a balanced translocation, and a normal copy of both chromosomes. It joins two pieces in the direction of the reference, or turns one around.
+TRANSLOCATED = {
+    "same direction": [[("chr1", 0, 26000), ("chr2", 7000, 14000)], [("chr2", 0, 7000), ("chr1", 26000, 32000)], *REFERENCE[:2]],
+    "turned around": [[("chr1", 0, 26000), ("chr2", 7000, 0)], [("chr1", 32000, 26000), ("chr2", 7000, 14000)], *REFERENCE[:2]],
+}
 FILES = "genome.fa", "genome.fa.fai", "alignment.bam", "alignment.bam.bai"
 
 

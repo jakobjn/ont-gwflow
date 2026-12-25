@@ -16,6 +16,18 @@ The structural variants of one sample, as one Composite Task. Three callers run 
 
 **Judge a variant by `ERROR_MODES`, not by the number of its callers.** Sniffles2, cuteSV, and SVPG are one kind of evidence, and longcallD is another. See [who supports a call](../../tools/gwflow-ont-sv-consensus/README.md#who-supports-a-call).
 
+**For some events, only one caller stands behind a variant.** SVPG and longcallD call only deletions and insertions. With the parameters of the science profile:
+
+| Event | Found by |
+| --- | --- |
+| Deletion up to about 10 kb, insertion | All four, so both kinds of evidence are possible |
+| Deletion from about 10 kb to 100 kb | Sniffles2, cuteSV, and SVPG |
+| Inversion up to 100 kb, translocation that turns a piece around | Sniffles2 and cuteSV |
+| Tandem duplication, and every deletion, inversion, or duplication above 100 kb | **Sniffles2 alone.** cuteSV found the shorter duplications, but rejected them itself. |
+| Translocation that keeps the direction of both pieces | **cuteSV alone**, because of a [fault of Sniffles2 2.8.1](../../tools/gwflow-ont-sniffles2/README.md#why-version-281) |
+
+The README of the consensus has [the table by caller](../../tools/gwflow-ont-sv-consensus/README.md#which-caller-finds-what), and says what these statements rest on.
+
 If one caller fails, the others can finish. The next `gwflow run` starts only what is missing.
 
 The [example](example/workflow.py) has the invented reads of a male person. The callset of longcallD is what longcallD wrote for them.

@@ -17,6 +17,7 @@ import pysam
 ERROR_MODES = {"sniffles2": "read_signatures", "cutesv": "read_signatures", "svpg": "read_signatures", "longcalld": "phased_consensus"}
 CALLERS = list(ERROR_MODES)
 # The types that a caller can report with an alignment to the reference. BND_SAME is a breakend that keeps the direction of both pieces.
+# Sniffles2 2.8.1 lost it by a fault, issue 612 of Sniffles.
 CAN_CALL = {
     "sniffles2": {"DEL", "INS", "DUP", "INV", "BND"},
     "cutesv": {"DEL", "INS", "DUP", "INV", "BND", "BND_SAME"},
