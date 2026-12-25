@@ -56,6 +56,7 @@ right size. The intake Task compares the reads with the digest again.
 | `deepvariant` | `S1.A3` | `S1/A3/deepvariant/` | The [small variants](../../tools/gwflow-ont-deepvariant) as VCF and gVCF, with one copy of chrX and chrY if the karyotype is clearly XY. It runs only after the gate. |
 | `longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets. It runs only after the gate. |
 | `sv` | `S1.A3` | `S1/A3/sv/` | The [structural variants](../../composites/gwflow-ont-sv-evidence) of Sniffles2, cuteSV, and SVPG, each in a folder, and one callset with those of longcallD in `consensus`. It names the callers of each variant, and has genotypes of kanpig. It runs only after the gate. |
+| `cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run. It runs only after the gate. |
 
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
 has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
@@ -88,8 +89,8 @@ of the pipeline holds the sample ID.
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
 | `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. |
-| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align` and `sv`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, and by Task within `align` and `sv`, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, and `cnv`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, `sv`, and `cnv`, for development builds without published images |
 
 ## Science profile
 
@@ -98,9 +99,11 @@ read-quality cut-off. It is part of the package, so it changes only with a relea
 
 - Each stage has one table, whose names are those of the parameter record in the tool package. `science_parameters("intake")` returns it.
 - A value in the `provisional` table of its stage has not been validated by the benchmark. Move it up when it has. The verdict of a sample marks the checks that use
-  such a value. So far, all limits of the gate and all values of longcallD and of the stage `sv` are provisional. Their sources are in comments.
+  such a value. So far, all limits of the gate and all values of longcallD and of the stages `sv` and `cnv` are provisional. Their sources are in comments.
 - The model of a caller is not in the profile. The reference bundle names it for each basecall model, in `caller_models`. Production refuses a bundle that names none.
 - **cuteSV, SVPG, and longcallD need a fixed number of supporting reads**, so these values fit only some depths. They are the defaults of the tools, until a depth is chosen. Sniffles2 finds the number from the depth.
+- `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If
+  you switch it on, Spectre uses the small variants of DeepVariant.
 - Raise `version` with every change of a value. No Task depends on the version, so only the Tasks that use a changed value run again.
 
 ## Test a checkout

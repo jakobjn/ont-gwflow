@@ -9,7 +9,8 @@ from gwflow_ont_samples import AlignedSample
 from .parameters import DepthParameters
 from .resources import Resources
 
-RETAINED = {"windows": "depth.regions.bed.gz", "metrics": "metrics.json", "versions": "versions.json"}
+WINDOWS = {"windows": "depth.regions.bed.gz", "metrics": "metrics.json", "versions": "versions.json"}
+BINS = {"bins": "depth.regions.bed.gz", "summary": "depth.mosdepth.summary.txt", "versions": "versions.json"}
 # The mean depth of the windows on chr1 to chr22, where a long window counts more than a short one.
 MEAN_DEPTH = r"""$1 ~ /^chr([1-9]|1[0-9]|2[0-2])$/ { length_ = $3 - $2; bases += length_; depth += length_ * $NF }
 END {
@@ -49,13 +50,36 @@ def mosdepth_windows(
         raise TypeError("Expected AlignedSample, DepthParameters, and Resources")
     if not windows:
         raise ValueError("Provide a BED file with windows")
-    staged = {"alignment.bam": alignment.bam, "alignment.bam.bai": alignment.bai, "windows.bed": windows}
+    metrics = f"gzip -dc depth.regions.bed.gz | awk {shlex.quote(MEAN_DEPTH)} > metrics.json"
+    return _depth(alignment, "windows.bed", parameters, resources, image, WINDOWS, staged={"windows.bed": windows}, then=metrics)
+
+
+@task_template
+def mosdepth_bins(
+    *,
+    alignment: AlignedSample,
+    bin_size: int,
+    parameters: DepthParameters,
+    resources: Resources = Resources(),
+    image: str | Path | None = None,
+) -> Task:
+    """Retain the mean depth of equal bins along every chromosome, and mosdepth's summary of each chromosome."""
+    if not isinstance(alignment, AlignedSample) or not isinstance(parameters, DepthParameters) or not isinstance(resources, Resources):
+        raise TypeError("Expected AlignedSample, DepthParameters, and Resources")
+    if type(bin_size) is not int or bin_size < 1:
+        raise ValueError("bin_size must be a positive integer")
+    return _depth(alignment, bin_size, parameters, resources, image, BINS)
+
+
+def _depth(alignment, by, parameters, resources, image, retained, *, staged={}, then=""):
+    """A Task that runs mosdepth once, and then a line of Bash."""
+    staged = {"alignment.bam": alignment.bam, "alignment.bam.bai": alignment.bai} | staged
     task = Task(inputs=[*staged.values()])
     target = task.target(
         "depth",
         inputs=task.inputs,
         stage_as=staged,
-        outputs=[*RETAINED.values()],
+        outputs=[*retained.values()],
         cores=resources.cores,
         memory=resources.memory,
         walltime=resources.walltime,
@@ -63,10 +87,10 @@ def mosdepth_windows(
     )
     # The depth of chrX and chrY shows a finding, so other users get no access to the files.
     target << _command(f"""umask o=
-mosdepth --threads {resources.cores - 1} --no-per-base --mapq {parameters.min_mapping_quality} --by windows.bed depth alignment.bam
-gzip -dc depth.regions.bed.gz | awk {shlex.quote(MEAN_DEPTH)} > metrics.json
+mosdepth --threads {resources.cores - 1} --no-per-base --mapq {parameters.min_mapping_quality} --by {by} depth alignment.bam
+{then}
 version=$(mosdepth --version)
 printf '{{"mosdepth": "%s"}}\\n' "${{version#mosdepth }}" > versions.json""")
-    for name, path in RETAINED.items():
+    for name, path in retained.items():
         task.retain(name, source=target.output(path), path=path)
     return task
