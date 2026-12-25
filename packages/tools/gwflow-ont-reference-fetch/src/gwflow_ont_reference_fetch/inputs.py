@@ -32,6 +32,21 @@ class SampledFile:
 
 
 @dataclass(frozen=True)
+class DepthRegions:
+    """BED files by name, plain or compressed: where windows may lie, and what they must not touch. `fai` is the index of the reference."""
+
+    included: Mapping[str, object]
+    excluded: Mapping[str, object]
+    fai: object
+
+    def __post_init__(self):
+        if not self.included or not self.fai:
+            raise ValueError("DepthRegions needs a file with regions, and the index of the reference")
+        if both := self.included.keys() & self.excluded.keys():
+            raise ValueError(f"{', '.join(sorted(both))} cannot be both included and excluded")
+
+
+@dataclass(frozen=True)
 class BundledFile:
     """A file for the bundle manifest. Its fields are those of the published schema, except for `file` and `versions`.
 

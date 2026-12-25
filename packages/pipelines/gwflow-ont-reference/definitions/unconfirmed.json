@@ -29,10 +29,6 @@
     "methylation_controls": {
       "file": "methylation_controls",
       "unconfirmed": "The laboratory must make this panel from its own runs, with the accepted basecall models."
-    },
-    "depth_regions": {
-      "file": "depth_regions.bed",
-      "unconfirmed": "This BED file must be made for the pipeline: windows on chr1 to chr22, chrX, and chrY, without gaps and without sequence that chrX and chrY share. Without it, the mean depth is not measured and the karyotype is not assessed."
     }
   }
 }

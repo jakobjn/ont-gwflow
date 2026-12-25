@@ -1,14 +1,15 @@
 import json
 import shlex
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
 from gwflow_ont_reference_bundle import ReferenceBundle
 
-from .inputs import BundledFile, SampledFile, SourceFile
-from .parameters import FetchParameters
+from .inputs import BundledFile, DepthRegions, SampledFile, SourceFile
+from .parameters import FetchParameters, WindowParameters
 from .resources import Resources
 
 
@@ -85,6 +86,32 @@ def reference_samples(
     formats = {name: file.format for name, file in files.items()}
     target << _command("samples.py", *map(json.dumps, (formats, list(samples), list(excluded_contigs))))
     for name, path in zip(("samples", "versions"), outputs):
+        task.retain(name, source=target.output(path), path=path)
+    return task
+
+
+@task_template
+def depth_windows(
+    *,
+    regions: DepthRegions,
+    parameters: WindowParameters,
+    resources: Resources = Resources(),
+    image: str | Path | None = None,
+) -> Task:
+    """Retain a BED file with windows for measuring the depth, and their number and length on each chromosome.
+
+    The windows lie in the included regions, share no base with an excluded one, and do not overlap.
+    """
+    if not isinstance(regions, DepthRegions) or not isinstance(parameters, WindowParameters) or not isinstance(resources, Resources):
+        raise TypeError("Expected DepthRegions, WindowParameters, and Resources")
+    staged = {f"regions/{name}": file for name, file in {**regions.included, **regions.excluded}.items()} | {"reference.fa.fai": regions.fai}
+    task = Task(inputs=staged.values())
+    outputs = ["depth_regions.bed", "summary.json", "versions.json"]
+    target = task.target("windows", inputs=task.inputs, stage_as=staged, outputs=outputs, cores=1,
+                         memory=resources.memory, walltime=resources.walltime, image=_image(image))
+    options = asdict(parameters) | {"included": [*regions.included], "excluded": [*regions.excluded]}
+    target << _command("windows.py", json.dumps(options))
+    for name, path in zip(("windows", "summary", "versions"), outputs):
         task.retain(name, source=target.output(path), path=path)
     return task
 

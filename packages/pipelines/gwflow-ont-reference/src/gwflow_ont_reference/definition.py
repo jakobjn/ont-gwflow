@@ -8,7 +8,7 @@ from pathlib import Path, PurePath
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
-from . import leave_one_out, locityper, minigraph, vg
+from . import depth_windows, leave_one_out, locityper, minigraph, vg
 
 BUNDLE = BUNDLE_SCHEMA["properties"]
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
@@ -41,6 +41,7 @@ SCHEMA = {
         },
         "minigraph": minigraph.SECTION,
         "leave_one_out": leave_one_out.SECTION,
+        "depth_windows": depth_windows.SECTION,
         "basecall_models": BUNDLE["basecall_models"],
     },
 }
@@ -80,6 +81,7 @@ class Definition:
     basecall_models: Sequence[Mapping]
     minigraph: Mapping[str, str] | None = None
     leave_one_out: Mapping[str, Sequence[str]] | None = None
+    depth_windows: Mapping[str, object] | None = None
 
     def download_path(self, source):
         """Where a file goes that is downloaded before the run."""
@@ -108,7 +110,7 @@ def load_definition(path):
                             {key: value for key, value in entry.items() if key not in ("file", "decompress")})
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
-    built = {*INDEX_FILES, locityper.KMERS}
+    built = {*INDEX_FILES, locityper.KMERS, depth_windows.BUILT}
     for prefix in leave_one_out.PREFIXES:
         built |= {prefix + name for name in (*minigraph.BUILT, *vg.BUILT, *locityper.BUILT)}
     problems += [f"sources.{name}: the pipeline builds this file itself" for name in sorted(sources.keys() & built)]
@@ -118,9 +120,10 @@ def load_definition(path):
         if present and not sources.keys() & set(needed):
             problems.append(f"{part}: needs the source {' or '.join(needed)}")
     problems += leave_one_out.problems(sources, document.get("leave_one_out"))
+    problems += depth_windows.problems(sources, document.get("depth_windows"))
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):
         problems.append("sources.fasta: needs decompress, because the callers read an uncompressed reference")
     if problems:
         raise BundleError(path, problems)
     return Definition(path, document["release"], sources, document["minimap2"], document["basecall_models"],
-                      document.get("minigraph"), document.get("leave_one_out"))
+                      document.get("minigraph"), document.get("leave_one_out"), document.get("depth_windows"))

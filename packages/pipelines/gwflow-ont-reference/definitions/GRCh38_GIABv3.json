@@ -20,6 +20,41 @@
       "clinical_use": "unclear",
       "note": "The pseudoautosomal regions of chrX and chrY. The documentation of DeepVariant 1.10.0 links to this file, and its bucket states the checksum. They are the regions of the GRCh38 assembly at NCBI without its gaps, and on chrX without the first base of the second region. Those of chrY are N in GRCh38-GIABv3."
     },
+    "depth_gaps": {
+      "file": "GRCh38_gaps_slop15kb.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/OtherDifficult/GRCh38_gaps_slop15kb.bed.gz",
+      "checksum": "md5:194125f93992e1167d1b534fd23171c6",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "depth_chrX_XTR": {
+      "file": "GRCh38_chrX_XTR.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrX_XTR.bed.gz",
+      "checksum": "md5:a470b4cc45e8436e7ac14ec7a2ae0904",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "depth_chrY_XTR": {
+      "file": "GRCh38_chrY_XTR.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrY_XTR.bed.gz",
+      "checksum": "md5:d5cea682cffb54aa9035b2cd20844f58",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "depth_chrX_ampliconic": {
+      "file": "GRCh38_chrX_ampliconic.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrX_ampliconic.bed.gz",
+      "checksum": "md5:b2a4aa92d7606d2a9120fb684150b233",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
+    "depth_chrY_ampliconic": {
+      "file": "GRCh38_chrY_ampliconic.bed.gz",
+      "url": "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/XY/GRCh38_chrY_ampliconic.bed.gz",
+      "checksum": "md5:230f83346d7839a1b95af183db3bf57a",
+      "version": "GIAB stratifications v3.6",
+      "license": "Freely available for reuse (README of the release)"
+    },
     "qdnaseq_bins": {
       "file": "hg38.15kbp.SR50.rda",
       "url": "https://raw.githubusercontent.com/asntech/QDNAseq.hg38/v1.2.0/data/hg38.15kbp.SR50.rda",
@@ -831,6 +866,24 @@
       "NA21309",
       "_MINIGRAPH_"
     ]
+  },
+  "depth_windows": {
+    "included": [
+      "benchmark_stratum_autosomes",
+      "benchmark_stratum_chrX_nonPAR",
+      "benchmark_stratum_chrY_nonPAR"
+    ],
+    "excluded": [
+      "depth_gaps",
+      "depth_chrX_XTR",
+      "depth_chrY_XTR",
+      "depth_chrX_ampliconic",
+      "depth_chrY_ampliconic",
+      "benchmark_stratum_segdups",
+      "benchmark_stratum_low_mappability"
+    ],
+    "window_size": 10000,
+    "min_window_size": 2000
   },
   "basecall_models": [
     {
