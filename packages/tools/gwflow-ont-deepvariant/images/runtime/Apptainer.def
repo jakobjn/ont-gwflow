@@ -1,0 +1,12 @@
+Bootstrap: docker
+From: google/deepvariant@sha256:962e5a83b1d76aae6990625d47102785f791603f2138aa1fa9aa4fb6a2eecbe6
+
+# The official image for CPUs, google/deepvariant:1.10.0, without a change. It also holds Python, bgzip, and tabix.
+%test
+    set -e
+    /opt/deepvariant/bin/run_deepvariant --version | grep -Fx "DeepVariant version 1.10.0"
+    test -s /opt/models/ont_r104/saved_model.pb
+    test -s /opt/models/ont_r104/model.example_info.json
+    python3 --version
+    bgzip --version
+    tabix --version

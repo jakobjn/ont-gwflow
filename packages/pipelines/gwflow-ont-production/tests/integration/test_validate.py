@@ -27,7 +27,7 @@ READS = synthetic.make_reads(1, 6, GROUP)
 # The Tasks of the stage `align`. The bundle of these tests lacks the files of the last two.
 CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
-CALLERS = "longcalld",  # The stages after the gate, with one Task for each sample
+CALLERS = "deepvariant", "longcalld"  # The stages after the gate, with one Task for each sample
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -408,7 +408,9 @@ def test_each_sample_is_aligned_once_whatever_its_number_of_runs(deliver):
 @pytest.mark.parametrize("before, after, reason", [
     ('"lr:hq"', '"map-ont"', "The index was built with the preset map-ont, so it cannot align with lr:hq"),
     (synthetic.MODEL, OTHER_MODEL, f"S1.R1: {synthetic.MODEL} with {synthetic.MODIFIED} is not accepted"),
-], ids=["index with another preset", "other basecall models"])
+    ('"deepvariant": ', '"clair3": ', f"The bundle tiny_1 names no model of deepvariant for {synthetic.MODEL} with {synthetic.MODIFIED}"),
+    ('"ONT_R104"', '"ONT_R9"', "model must be one of WGS, "),
+], ids=["index with another preset", "other basecall models", "no model for a caller", "an unknown model for a caller"])
 def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, reason):
     """The site profile can name another bundle than the one that the delivery was checked against."""
     run = deliver({"reads.bam": GOOD})
@@ -421,7 +423,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
 
 
 @pytest.mark.parametrize("before, after, reason", [
-    ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align"),
+    ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align, deepvariant"),
     ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),

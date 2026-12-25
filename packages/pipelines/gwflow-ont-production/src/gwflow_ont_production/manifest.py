@@ -17,3 +17,12 @@ def load_run(path):
 def accepted_models(bundle):
     """The pairs of a basecall and a modified-base model that a reference bundle accepts."""
     return {(model.basecall, model.modified) for model in bundle.basecall_models}
+
+
+def caller_model(bundle, caller, sample):
+    """The model that a reference bundle pairs with the reads of a sample. Another one can give wrong calls, so there is no default."""
+    models = sample.runs[0].models  # The schema of the manifest allows only one pair for each sample.
+    found, = (model.caller_models for model in bundle.basecall_models if (model.basecall, model.modified) == models)
+    if caller not in found:
+        raise ManifestError([f"The bundle {bundle.release} names no model of {caller} for {' with '.join(models)}"])
+    return found[caller]

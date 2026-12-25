@@ -1,4 +1,7 @@
-"""Run the pipeline with the real tools and the real science profile, on invented samples: from `validate` to the callers."""
+"""Run the pipeline with the real science profile, on invented samples: from `validate` to the callers.
+
+The tools are the real ones, except for DeepVariant, whose image is too large.
+"""
 
 import gzip
 import hashlib
@@ -32,7 +35,7 @@ def sha256(content):
 def write_bundle(directory, runtime_image):
     """A reference bundle with files for every check of the gate."""
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()),
-             "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000))} | {
+             "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n")} | {
         f"contamination_{suffix.lower()}": (f"panel.{suffix}", text) for suffix, text in GENOME.panel().items()}
     for name, text in files.values():
         (directory / name).write_text(text)
@@ -46,7 +49,7 @@ def write_bundle(directory, runtime_image):
 
 
 @pytest.fixture
-def run(run_directory, runtime_image, tmp_path):
+def run(run_directory, runtime_image, stand_in, tmp_path):
     """A run directory with the samples that `validate` accepted, and the arguments of the containers in `run.containers`."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
@@ -68,9 +71,10 @@ def run(run_directory, runtime_image, tmp_path):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
     by_stage, by_child = ("".join(f'{stage} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for stage, name in names.items())
                           for names in (STAGE_IMAGES, IMAGES))
-    site += f"\n[images]\n{by_stage}[images.align]\n{by_child}"
+    deepvariant, needed = stand_in("gwflow-ont-deepvariant")
+    site += f'\n[images]\ndeepvariant = "{deepvariant}"\n{by_stage}[images.align]\n{by_child}'
     path, containers = recording(tmp_path)
-    run = run_directory(EXAMPLE, env={"PATH": path}, cores=3, memory="3g",
+    run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
                         files=files | {"site.toml": site, "delivery.json": {"schema_version": 1, "samples": samples}})
     run.command("gwflow-ont-production", "validate", "delivery.json", "--bundle", bundle / "bundle.json")
     run.containers = containers
@@ -81,7 +85,7 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     run.run()
     with pytest.raises(AssertionError, match="QUALITY STOP: Sample S3 did not pass the alignment gate"):
         run.wait("align__S3.A3", timeout=300)
-    run.wait("longcalld__S1.A3", "longcalld__S2.A3", timeout=300)
+    run.wait(*(f"{caller}__{key}.A3" for caller in ("deepvariant", "longcalld") for key in ("S1", "S2")), timeout=300)
 
     verdicts = {key: json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text()) for key in SAMPLES}
     assert {key: verdict["outcome"] for key, verdict in verdicts.items()} == {"S1": "pass", "S2": "flag", "S3": "stop"}
@@ -90,10 +94,11 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
     # A sample without a flag must not look as if its identity had been checked.
     assert all("does not verify the identity of the sample" in " ".join(verdict["limitations"]) for verdict in verdicts.values())
 
-    for key in ("S1", "S2"):
-        calls = gzip.decompress((run.results / f"{key}/A3/longcalld/small.vcf.gz").read_bytes()).decode().splitlines()
-        assert f"\tFORMAT\t{key}" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
-    assert not (run.results / "S3/A3/longcalld").exists()
+    for name in ("deepvariant/calls.vcf.gz", "longcalld/small.vcf.gz"):
+        for key in ("S1", "S2"):
+            calls = gzip.decompress((run.results / f"{key}/A3" / name).read_bytes()).decode().splitlines()
+            assert f"\tFORMAT\t{key}" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
+        assert not (run.results / "S3/A3" / name).parent.exists()
 
     # The sample IDs are in no argument, and in no file that every user can read, such as a job log.
     arguments = run.containers.read_text()
