@@ -13,9 +13,11 @@ PACKAGE = Path(__file__).resolve().parents[2]
 EXAMPLE, ENTRY = PACKAGE / "example", Path(__file__).with_name("samples.py")
 KARYOTYPE = json.loads((EXAMPLE / "karyotype.json").read_text())
 CONTIGS = {"chr1": 4000, "chr2": 2000, "chrX": 4000, "chrY": 3000}
-# The sites of the example. Of the reads, 21 of 30 differ at chrX:2500, and all at chrY:2000.
-DIPLOID = {("chr1", 1500): "0/1", ("chr1", 2500): "1/1", ("chrX", 500): "0/1", ("chrX", 2500): "0/1", ("chrY", 2000): "1/1"}
-HAPLOID = DIPLOID | {("chrX", 2500): "1/1"}
+# The genotype and filter of the sites in the example. Of the 30 reads, 6 differ at chrX:1700, 24 at chrX:2500, and 15 at chrX:3500.
+# DeepVariant itself gave the same.
+DIPLOID = {("chr1", 1500): ("0/1", "PASS"), ("chr1", 2500): ("1/1", "PASS"), ("chrX", 500): ("0/1", "PASS"), ("chrX", 1700): ("./.", "NoCall"),
+           ("chrX", 2500): ("0/1", "PASS"), ("chrX", 3500): ("0/1", "PASS"), ("chrY", 2000): ("1/1", "PASS")}
+HAPLOID = DIPLOID | {("chrX", 1700): ("0/0", "RefCall"), ("chrX", 2500): ("1/1", "PASS"), ("chrX", 3500): ("./.", "NoCall")}
 
 
 @pytest.fixture
@@ -38,8 +40,9 @@ def records(path):
 
 
 def genotypes(path):
-    return {(contig, int(position)): values.split(":")[0] for contig, position, *_, call_filter, _, _, values in records(path)[1]
-            if call_filter == "PASS"}
+    """The genotype and the filter of every site where reads differ from the reference."""
+    return {(contig, int(position)): (values.split(":")[0], call_filter)
+            for contig, position, _, _, alternate, _, call_filter, _, _, values in records(path)[1] if alternate != "<*>"}
 
 
 def covered(path):
@@ -76,6 +79,15 @@ def test_contigs_without_reads(register, runtime_image, tmp_path):
     run.wait()
     assert records(run.results / "S1/calls.vcf.gz") == ("S1", [])
     assert covered(run.results / "S1/calls.g.vcf.gz") == CONTIGS
+
+
+def test_an_alignment_that_is_cut_off_is_not_called(register):
+    """DeepVariant itself succeeds without the end marker, although reads can be missing."""
+    run = register({"S1": ["XY", {"bam": "cut.bam"}]},
+                   {"cut.bam": (EXAMPLE / "alignment.bam").read_bytes()[:-28], "cut.bam.bai": EXAMPLE / "alignment.bam.bai"})
+    run.run()
+    with pytest.raises(AssertionError, match="alignment.bam is damaged or cut off"):
+        run.wait()
 
 
 def test_the_shards_and_their_order_do_not_change_the_result(register):

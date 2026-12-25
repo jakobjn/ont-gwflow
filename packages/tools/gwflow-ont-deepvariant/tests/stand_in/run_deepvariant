@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stands in for `run_deepvariant` of DeepVariant 1.10.0 in tests. It is not a variant caller.
 
-It accepts only the options that DeepVariant's own `--help` lists, and writes files of the same form. It calls a substitution
-wherever at least a fifth of the reads differ from the reference, and its qualities are invented.
+It accepts only the options that DeepVariant's own `--help` lists, and writes files of the same form. It looks at substitutions
+only, and its qualities are invented. Its genotypes follow what DeepVariant did with 30 invented reads on a site. See `judged`.
 
 STAND_IN_FAULT lets a test disturb the shard that starts with chr1: `late` makes it wait, `lost` leaves its records out, and
 `renamed` gives its sample another name.
@@ -28,7 +28,7 @@ HEADER = """##fileformat=VCFv4.2
 ##FILTER=<ID=RefCall,Description="Genotyping model thinks this site is reference.">
 ##FILTER=<ID=LowQual,Description="Confidence in this variant being real is below calling threshold.">
 ##FILTER=<ID=NoCall,Description="Site has depth=0 resulting in no call.">
-##INFO=<ID=END,Number=1,Type=Integer,Description="Stop position of the interval">
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position (for use with symbolic alleles)">
 ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
 ##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Conditional genotype quality">
 ##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Read depth">
@@ -36,6 +36,7 @@ HEADER = """##fileformat=VCFv4.2
 ##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Read depth for each allele">
 ##FORMAT=<ID=VAF,Number=A,Type=Float,Description="Variant allele fractions.">
 ##FORMAT=<ID=PL,Number=G,Type=Integer,Description="Phred-scaled genotype likelihoods rounded to the closest integer">
+##FORMAT=<ID=MID,Number=1,Type=String,Description="Identifies which model called this variant.">
 ##DeepVariant_version=1.10.0
 """
 
@@ -82,6 +83,17 @@ def pileup(reads, reference, contig):
         yield int(position), base.upper(), bases.upper().replace(",", ".")
 
 
+def judged(fraction, haploid):
+    """The genotype, filter, and quality for a fraction of the reads. In a haploid region, no genotype replaces a heterozygous one."""
+    if fraction >= (0.75 if haploid else 0.85):
+        return "1/1", "PASS", 40
+    if haploid and fraction < 0.3:
+        return "0/0", "RefCall", 0
+    if not haploid and fraction >= 0.3:
+        return "0/1", "PASS", 40
+    return "./.", "NoCall", 0.2
+
+
 def calls(contig, sites, is_haploid):
     """The records of the VCF file and of the gVCF file."""
     variants, everything, block = [], [], []
@@ -99,20 +111,16 @@ def calls(contig, sites, is_haploid):
             continue
         others = Counter(bases.replace(".", ""))
         alternate, count = others.most_common(1)[0] if others else ("", 0)
-        if not count or count / len(bases) < 0.2:
+        if not count or count / len(bases) < 0.1:
             block.append((position, base, len(bases)))
             continue
         close()
         fraction = count / len(bases)
-        if fraction > (0.5 if is_haploid(contig, position) else 0.8):
-            genotype = "1/1"
-        else:
-            genotype = "0/0" if is_haploid(contig, position) else "0/1"
-        quality, call_filter = (0, "RefCall") if genotype == "0/0" else (40, "PASS")
+        genotype, call_filter, quality = judged(fraction, is_haploid(contig, position))
         site = f"{contig}\t{position}\t.\t{base}\t{alternate}"
         depths = f"{genotype}:40:{len(bases)}:{len(bases) - count},{count}"
-        variants.append(f"{site}\t{quality}\t{call_filter}\t.\tGT:GQ:DP:AD:VAF:PL\t{depths}:{fraction:.6g}:40,0,40")
-        everything.append(f"{site},<*>\t{quality}\t{call_filter}\t.\tGT:GQ:DP:AD:VAF:PL\t{depths},0:{fraction:.6g},0:40,0,40,990,990,990")
+        variants.append(f"{site}\t{quality}\t{call_filter}\t.\tGT:GQ:DP:AD:VAF:MID:PL\t{depths}:{fraction:.6g}:deepvariant:40,0,40")
+        everything.append(f"{site},<*>\t{quality}\t{call_filter}\t.\tGT:GQ:DP:AD:VAF:MID:PL\t{depths},0:{fraction:.6g},0:deepvariant:40,0,40,990,990,990")
     close()
     return variants, everything
 
