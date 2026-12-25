@@ -124,11 +124,11 @@ is a technical one.
 | [Variant calling](../../composites/gwflow-ont-gated-calls/README.md#checks) | `gate` of `calls__S1.A3` | `S1/A3/calls/verdict/verdict.json` | the calls cannot be from a usable human sample: no SNV, far too many, or an impossible ratio of transitions to transversions |
 
 1. Read the verdict. It lists every metric with its value, limits, outcome, and what to do. The job log shows only a part, or nothing after the second gate, because other users can often read it.
-2. If the alignment stopped, more reads can save the sample. Add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
-3. If the calls stopped, more of the same reads rarely help. All callsets are in the folders above, and `gwflow clean` keeps them. Find the cause with them and with the
-   first verdict:
-   - Too many variants, or a ratio near that of random errors: look at the read quality and the contamination, and at the basecall model of the run. Then repeat the sequencing, or
-     prepare the library again.
+2. If the first gate stopped the sample, more reads can save it. Add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
+3. If the second gate did, find the cause first, because another run of the same library can have the same fault. All callsets are in the folders above, and `gwflow clean` keeps
+   them. Read them together with the first verdict:
+   - Too many variants, or a ratio near that of random errors: look at the read quality and the contamination, and at the basecall model of the run. Then sequence again, if needed
+     with a new library.
    - No variant at all: this is an error of the pipeline or of the reference bundle, and not of the sample. Report it to whoever maintains the pipeline, and leave the sample open.
 4. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way. **Nobody can turn a stop into a pass in a run directory.** The limits change only
    with a [release](#science-profile). Until then, a wrong stop means that the sample needs another way to a result, so report that too.
