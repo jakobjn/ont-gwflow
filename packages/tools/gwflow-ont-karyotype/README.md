@@ -8,7 +8,7 @@ from [gwflow-ont-mosdepth](../gwflow-ont-mosdepth).
 | Output | File | Content |
 | --- | --- | --- |
 | `karyotype` | `karyotype.json` | The [karyotype document](../../types/gwflow-ont-samples/README.md#karyotype), for the callers |
-| `metrics` | `metrics.json` | `karyotype`, `sex`, `x_copies`, and `y_copies`, as a [QC metrics document](../../types/gwflow-ont-samples/README.md#qc-metrics) |
+| `metrics` | `metrics.json` | `karyotype`, `x_copies`, and `y_copies`, as a [QC metrics document](../../types/gwflow-ont-samples/README.md#qc-metrics) |
 | `versions` | `versions.json` | The version of Python |
 
 ## Method
@@ -18,7 +18,6 @@ from [gwflow-ont-mosdepth](../gwflow-ont-mosdepth).
 3. A number of copies is clear if it differs from a whole number by at most `max_copy_deviation`.
 4. The sex chromosomes are clear if both chrX and chrY are, and the karyotype is clear if all 24 chromosomes are. Otherwise the value is `not_confident`, with a reason.
    At least one copy of chrX is required.
-5. `sex` is `male` if there is a clear number of copies of chrY above 0, and `female` if there are 0. It says nothing about the anatomy or the gender of a person.
 
 The [DRAGEN Ploidy Estimator](https://help.dragen.illumina.com/dragen-v4.4/product-guide/dragen-v4.4/dragen-dna-pipeline/ploidy-calling/ploidy-estimator) uses the same
 medians, and calls a sex karyotype within 0.5 copies of a whole number. This package leaves a zone between two numbers in which it gives no answer.
