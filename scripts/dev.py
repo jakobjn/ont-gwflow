@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from affected import affected as affected_packages
+from compare import compare as compare_releases
 from image import fingerprint, runtime_image
 from install import gwflow_origin, install as install_packages, install_gwflow
 from lock import write_lock
@@ -68,6 +69,10 @@ def rebuild(args):
     rebuild_environment(args.release, args.prefix)
 
 
+def compare(args):
+    print(*compare_releases(args.old, args.new), sep="\n")
+
+
 def lock(args):
     print(write_lock(args.directory))
 
@@ -101,6 +106,9 @@ def main():
     subparser = command(rebuild, "Create the environment of a release from the packages in its directory.")
     subparser.add_argument("release", type=Path, metavar="DIRECTORY", help="The directory that `release` made")
     subparser.add_argument("prefix", type=Path, metavar="PREFIX", help="A new directory for the Conda environment")
+    subparser = command(compare, "List what changed between two releases, and the benchmark stages that this affects.")
+    subparser.add_argument("old", type=Path, metavar="OLD", help="The `release.json` of the earlier release")
+    subparser.add_argument("new", type=Path, metavar="NEW", help="The `release.json` of the later release")
     subparser = command(lock, "Solve DIRECTORY/environment.yml and write the explicit lock beside it.")
     subparser.add_argument("directory", nargs="?", default=ROOT, metavar="DIRECTORY")
     arguments = sys.argv[1:]
