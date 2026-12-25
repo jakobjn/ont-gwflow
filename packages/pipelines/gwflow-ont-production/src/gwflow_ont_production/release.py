@@ -6,8 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from gwflow_ont_clinical_report import Acceptance, Release
-
-from .science import profile_version
+from gwflow_ont_science_profile import profile_version
 
 
 def current_release(bundle):

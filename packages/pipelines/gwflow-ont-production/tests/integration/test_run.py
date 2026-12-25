@@ -13,7 +13,7 @@ import pytest
 import synthetic_reads
 from containers import recording
 from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
-from gwflow_ont_production.science import provisional_values
+from gwflow_ont_science_profile import provisional_values
 from in_image import in_image
 from synthetic_sample import MALE, Genome, Person, delivery
 

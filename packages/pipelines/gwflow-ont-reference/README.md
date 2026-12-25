@@ -53,12 +53,14 @@ Each entry of `sources` gets a name in the manifest. `fasta` is required and mus
 | `clinical_use` | `unclear` or `forbidden`, if the license does not plainly allow clinical use. The `note` must then say why. `ont-reference verify` lists these files, and a person decides about them. |
 
 `basecall_models` lists the accepted pairs of basecall and modified-base models, each with the model that every caller uses for
-such reads. Production refuses reads from any other model.
+such reads. Production refuses reads from any other model. The definition of the human genome pairs `sup@v5.2.0` with DeepVariant's `ONT_R104`, and
+[a person must decide whether this fits](../../tools/gwflow-ont-deepvariant/README.md#the-model-for-reads-of-version-5).
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 62 sources of 70 GB in all: the genome and its pseudoautosomal regions, the bins of QDNAseq, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 76 sources of 69 GB in all: the genome and its pseudoautosomal regions, the bins of QDNAseq, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
+Every file named `benchmark_stratum_…` is a stratum of the benchmark. The 15 files of the release are a choice from the 1.3 GB of GIAB's archive; add others in the same way.
 The files themselves have not been fetched, and no human graph has been indexed yet.
 
 [unconfirmed.json](definitions/unconfirmed.json) lists the sources that are still missing, each with the reason in `unconfirmed`. The pipeline does

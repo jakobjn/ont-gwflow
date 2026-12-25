@@ -17,8 +17,9 @@ from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_production.register import STAGES
 from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
-from gwflow_ont_production.science import provisional_parameters, science_parameters
 from gwflow_ont_read_intake import samtools_command
+from gwflow_ont_samples import PUBLIC_RUNS
+from gwflow_ont_science_profile import provisional_parameters, science_parameters
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 REFERENCE = Path(__file__).resolve().parents[5] / "fixtures/reference"
@@ -166,13 +167,33 @@ def with_group(**fields):
     (synthetic.ubam([synthetic.without_tags(READS[0], "qs"), *READS[1:]], GROUP), f"lacks the mean Q-score qs:f on read {READS[0]['name']}"),
     (synthetic.ubam([synthetic.with_quality(read, float("nan")) for read in READS], GROUP), "lacks the mean Q-score qs:f on 6 reads"),
     (synthetic.ubam([*READS, READS[2]], GROUP), f"has 1 read ID more than once, for example {READS[2]['name']}"),
+    (synthetic.ubam(READS, GROUP, "@PG\tID:minimap2\tPN:minimap2\tCL:minimap2 -ax lr:hq genome.fa"), "holds reads taken from an alignment: .* names minimap2"),
+    (synthetic.ubam([READS[0] | {"tags": [*READS[0]["tags"], ("tp", "A", b"P")]}, *READS[1:]], GROUP),
+     f"holds reads taken from an alignment: read {READS[0]['name']} has the tag tp"),
 ], ids=["POD5", "FASTQ", "gzipped FASTQ", "empty", "unknown", "aligned",
         "unaligned reads of an alignment", "aligned without references", "cut in the middle", "cut between blocks",
         "other sample", "no sample", "other run", "other model", "no modified-base model", "no read groups", "read without group",
-        "one read without methylation", "all reads without ML", "read without Q-score", "Q-scores that are not a number", "duplicate read"])
+        "one read without methylation", "all reads without ML", "read without Q-score", "Q-scores that are not a number", "duplicate read", "program that aligns",
+        "tag of an aligner"])
 def test_a_file_is_refused_with_its_reason(deliver, content, reason):
     problem, = refused(deliver({"reads.bam": content}))
     assert re.fullmatch(rf"S1\.R1 reads\.bam {reason}.*", problem), problem
+
+
+def test_an_alignment_that_was_reset_is_refused(deliver, image):
+    """samtools removes the reference sequences, so the file looks as if the sequencer had written it, except for its history."""
+    aligned = synthetic.ubam(READS, GROUP, references=CHR1, aligned=True)
+    reset = subprocess.run([*samtools_command(image), "reset", "--output-fmt", "BAM", "-"], input=aligned, stdout=subprocess.PIPE, check=True).stdout
+    problem, = refused(deliver({"reads.bam": reset}))
+    assert problem == "S1.R1 reads.bam holds reads taken from an alignment: its header names samtools reset. Deliver the unaligned reads that the sequencer wrote"
+
+
+def test_a_public_run_is_refused_whatever_its_header_says(deliver):
+    """Someone can remove every trace of the alignment. The run ID stays, because the manifest must state the same one."""
+    for run, public in PUBLIC_RUNS.items():
+        problem, = refused(deliver({"reads.bam": with_group(run=run)}, run=run))
+        assert problem.startswith(f"S1.R1 reads.bam holds public reads of {public.genome}, which only the benchmark uses"), problem
+    assert {public.genome for public in PUBLIC_RUNS.values()} == {f"HG00{number}" for number in range(1, 8)}
 
 
 def test_a_missing_file_is_refused(deliver):
@@ -423,7 +444,7 @@ def test_the_values_of_a_cnv_caller_are_provisional_and_have_a_source(child):
 
 
 def assert_every_value_has_a_comment(name):
-    profile = files("gwflow_ont_production").joinpath("science-profile.toml").read_text()
+    profile = files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text()
     table = profile.split(f"[{name}]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
     assert re.fullmatch(r"((#.*\n)+(\w+ = \S+\n)+)+", table), "A value has no comment above it"
 

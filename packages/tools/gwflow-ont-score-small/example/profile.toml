@@ -1,0 +1,8 @@
+# The common limit of 50 bases for a structural variant.
+[size]
+min_sv_length = 50
+
+[resources]
+cores = 1
+memory = "2g"
+walltime = "00:10:00"

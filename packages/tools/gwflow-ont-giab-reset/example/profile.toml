@@ -1,0 +1,15 @@
+# The depth and the seed belong to a benchmark campaign, and the quality cut-off to the science profile of the pipeline.
+[depth]
+depth = 2
+seed = 1
+min_read_quality = 9.0
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[run]
+run_id = "0123456789abcdef0123456789abcdef01234567"
+path = "calls.sorted.bam"
+checksum = "md5:a9248216f96d6465993d922e2dd3f77a"

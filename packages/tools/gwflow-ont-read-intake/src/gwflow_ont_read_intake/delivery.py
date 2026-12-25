@@ -5,6 +5,8 @@ import re
 import zlib
 from dataclasses import dataclass, field
 
+from gwflow_ont_samples import PUBLIC_RUNS
+
 from .records import BUFFER, AlignedError, HashedFile, ReadSet, UnreadableError, open_reads, read_quality
 
 # The last bytes of a complete file, from the SAM and CRAM 3 specifications.
@@ -19,6 +21,10 @@ REFUSED = {
     "SAM": "a SAM text file",
     None: "not in a known format",
 }
+# Reads that were aligned before can look like those of a sequencer again, for example after `samtools reset`. They may be public reads,
+# or lack some of their bases. These programs in the header, and these tags, which only aligners write, give them away.
+ALIGNING = re.compile(r"\b(samtools reset|RevertSam|minimap2|winnowmap|ngmlr|dorado aligner|vg giraffe|minigraph)\b")
+ALIGNMENT_TAGS = frozenset([b"NM", b"MD", b"AS", b"SA", b"tp", b"cm", b"s1", b"s2", b"de", b"rl"])
 
 
 @dataclass(frozen=True)
@@ -108,6 +114,10 @@ def _read(header, records, found, names):
     groups = {b"Z%b\0" % group.id.encode(): group for group in found.read_groups}
     if not groups:
         found.problems.append("has no read groups, so its sample, run, and models are unknown")
+    for genome in {PUBLIC_RUNS[group.run_id].genome for group in found.read_groups if group.run_id in PUBLIC_RUNS}:
+        found.problems.append(f"holds public reads of {genome}, which only the benchmark uses")
+    program = ALIGNING.search("\n".join(line for line in header.splitlines() if line.startswith("@PG\t")))
+    aligned = f"its header names {program[0]}" if program else None
     without_group, without_methylation, without_quality = Tally(), Tally(), Tally()
     for record in records:
         found.records.add(record)
@@ -119,6 +129,10 @@ def _read(header, records, found, names):
             without_methylation.add(record.name)
         if read_quality(record) is None:
             without_quality.add(record.name)
+        if not aligned and (left := ALIGNMENT_TAGS & record.tags.keys()):
+            aligned = f"read {record.name.decode(errors='replace')} has the tag {min(left).decode()}"
+    if aligned:
+        found.problems.append(f"holds reads taken from an alignment: {aligned}. Deliver the unaligned reads that the sequencer wrote")
     if groups and without_group.count:
         found.problems.append(f"has no read group in its header for {without_group}")
     if without_methylation.count:

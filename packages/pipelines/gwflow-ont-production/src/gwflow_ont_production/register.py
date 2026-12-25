@@ -15,10 +15,10 @@ from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
+from gwflow_ont_science_profile import provisional_parameters, science_parameters
 
 from .manifest import accepted_models, caller_model
 from .review import Reviews
-from .science import provisional_parameters, science_parameters
 from .validate import describe
 
 STAGES = "intake", "align", "deepvariant", "longcalld", "cnv", "review", "report"
