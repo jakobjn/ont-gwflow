@@ -25,9 +25,10 @@ RUNS = [Run("R1", "e4994c62-93f9-439a-bc8f-d20c95a137a5", "MinKNOW 25.09.16", "d
             "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2", ())]
 CALLS = """##fileformat=VCFv4.2
 #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
-chr1	100	.	A	G	50	PASS	.	GT:GQ	0/1:50
+chr1	100	.	A	G	50	PASS	CALLERS=deepvariant,longcalld;MERGE=agree;ERROR_MODES=pileup,phased_consensus	GT:GQ	0/1:50
 chr1	200	.	C	T,G	50	PASS	.	GT:GQ	0/2:50
 chr1	300	.	C	T	3	RefCall	.	GT:GQ	0/0:50
+chr1	310	.	C	T	3	check	IMPRECISE;ERROR_MODES=read_signatures;CALLERS=sniffles2,cutesv,svpg	GT:GQ	./1:50
 chrX	400	.	G	GT	50	PASS	.	GQ:GT	50:1/1
 chrX	500	.	G	<INV>	.	.	END=900	GT:GQ	./.:.
 chrX	600	.	G	<DEL>	.	.	END=900	GT:GQ	.:.
@@ -250,12 +251,15 @@ class ReportTests(unittest.TestCase):
         self.assertIn(["Acceptance record", "ACC-7, 2027-03-01"], Page(text).rows)
 
     def test_a_reported_variant_is_taken_from_its_callset(self):
-        page = self.page(candidates=[candidate(comment="Fits the referral"), candidate(200, "C", "G"), candidate(300, "C", "T", "leave_out"),
+        page = self.page(candidates=[candidate(comment="Fits the referral"), candidate(200, "C", "G"), candidate(300, "C", "T", "leave_out"), candidate(310, "C", "T"),
                                      candidate(400, "G", "GT", chromosome="chrX")])
         rows = [row for row in page.rows if row[-2:-1] == ["Small variants"]]
-        self.assertEqual(rows, [["chr1:100 A > G", "1 of 2 (GT 0/1)", "PASS", "Small variants", "Fits the referral"],
-                                ["chr1:200 C > G", "1 of 2 (GT 0/2)", "PASS", "Small variants", ""],
-                                ["chrX:400 G > GT", "2 of 2 (GT 1/1)", "PASS", "Small variants", ""]])
+        self.assertEqual(rows, [
+            ["chr1:100 A > G", "1 of 2 (GT 0/1)", "PASS", "deepvariant, longcalld", "pileup, phased consensus", "Small variants", "Fits the referral"],
+            ["chr1:200 C > G", "1 of 2 (GT 0/2)", "PASS", "Not stated", "Not stated", "Small variants", ""],
+            ["chr1:310 C > T", "1 of 2 (GT ./1)", "check", "sniffles2, cutesv, svpg", "read signatures", "Small variants", ""],
+            ["chrX:400 G > GT", "2 of 2 (GT 1/1)", "PASS", "Not stated", "Not stated", "Small variants", ""]])
+        self.assertIn("the filter check marks a variant with only one kind, and one whose callers contradict each other", page.sections["Reported variants"])
         self.assertIn("left out: 1.", page.sections["Reported variants"])
 
     def test_a_variant_that_the_sample_does_not_have_is_not_reported(self):

@@ -20,8 +20,8 @@ The workflow checks a record before it plans the report. The job checks again wh
 - The record is still the one that the workflow checked.
 - The record names the checksums of the current results, and the files that the job reads have these checksums. Its list of flags is the one that the pipeline wrote.
 - No verdict says stop.
-- Each variant to report is in its callset, and the sample carries it. The filter and the genotype in the report come from the callset, so
-  nobody types them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.
+- Each variant to report is in its callset, and the sample carries it. The genotype, the filter, the callers, and their kinds of evidence come from
+  the callset, so nobody types them. The last two are `CALLERS` and `ERROR_MODES` in INFO. The report says "Not stated" if a callset lacks them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.
 
 A message names the result or the number of the candidate, but never a person or a finding, because other users can often read job logs.
 
@@ -29,7 +29,7 @@ A message names the result or the number of the candidate, but never a person or
 
 | Section | Content |
 | --- | --- |
-| Reported variants | The variants that the reviewers decided to report |
+| Reported variants | The variants that the reviewers decided to report, each with its genotype, filter, callers, and kinds of evidence |
 | Quality of the sample | Every check of every verdict, first the flags and the checks that were not assessed, each with its reason |
 | What was not assessed, and the limits of this report | The `limitations` of every verdict, such as that nobody verified the identity of the sample. Checks that were not assessed, and those with provisional limits. The results that the report cannot show, by name, without saying whether they hold a variant. What the pipeline does not look for. |
 | How the results were made | The releases, the models of each run, the callsets, and the settings without validation |

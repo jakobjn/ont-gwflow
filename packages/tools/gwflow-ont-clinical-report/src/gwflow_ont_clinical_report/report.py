@@ -83,7 +83,7 @@ def check_results(record, unsigned, names):
 
 
 def look_up(candidate, number, callsets):
-    """The filter and the copies of a variant in its callset, so that the report does not rest on what someone typed."""
+    """The copies of a variant in its callset, its filter, its callers, and their kinds of evidence. So the report does not rest on what someone typed."""
     if candidate["callset"] not in callsets:
         sys.exit(f"Candidate {number} of the review record is from {candidate['callset']}, but the callsets are {', '.join(callsets)}.")
     start = [candidate["chromosome"], str(candidate["position"])]
@@ -91,17 +91,23 @@ def look_up(candidate, number, callsets):
     with gzip.open(Path("results", candidate["callset"]), "rt") as lines:
         for line in lines:
             if line.split("\t", 2)[:2] == start:
-                _, _, _, reference, alternatives, _, passed, _, names, values = line.rstrip("\n").split("\t")[:10]
+                _, _, _, reference, alternatives, _, passed, info, names, values = line.rstrip("\n").split("\t")[:10]
                 genotype = dict(zip(names.split(":"), values.split(":")))["GT"]
                 codes = {bases: str(code) for code, bases in enumerate(alternatives.split(","), start=1)}
                 called = re.split("[/|]", genotype)
                 if reference != candidate["reference"] or candidate["alternative"] not in codes:
                     continue
                 if copies := called.count(codes[candidate["alternative"]]):
-                    return passed, f"{copies} of {len(called)} (GT {genotype})"
+                    return f"{copies} of {len(called)} (GT {genotype})", passed, *support(info)
                 if set(called) == {"."}:
                     problem = f"has no genotype in {candidate['callset']}, so this report cannot show it. Its decision can only be leave_out."
     sys.exit(f"Candidate {number} of the review record {problem}")
+
+
+def support(info):
+    """The callers of a variant, and their kinds of evidence. Only a merged callset names them."""
+    fields = dict(field.partition("=")[::2] for field in info.split(";"))
+    return [spaced(fields.get(name, "Not stated")).replace(",", ", ") for name in ("CALLERS", "ERROR_MODES")]
 
 
 class Page:
@@ -170,9 +176,11 @@ def add_table(section, heads, rows, outcomes=None):
 def write_variants(page, record, reported, callsets):
     section = page.section("Reported variants")
     if reported:
-        add_table(section, ["Variant", "Copies", "Filter", "Callset", "Comment of the reviewers"], [
+        add_table(section, ["Variant", "Copies", "Filter", "Callers", "Kinds of evidence", "Callset", "Comment of the reviewers"], [
             [f"{candidate['chromosome']}:{candidate['position']} {allele(candidate['reference'])} > {allele(candidate['alternative'])}",
-             copies, passed, callsets[candidate["callset"]], candidate["comment"]] for candidate, (passed, copies) in reported])
+             *found, callsets[candidate["callset"]], candidate["comment"]] for candidate, found in reported])
+        add(section, "p", "Callers with the same kind of evidence can make the same mistake. So the number of kinds counts, and not the number of callers. "
+                          "In a merged callset, the filter check marks a variant with only one kind, and one whose callers contradict each other.")
     else:
         add(section, "p", "The reviewers reported no variant from the callsets that this report can show.")
     if left_out := len(record["candidates"]) - len(reported):
