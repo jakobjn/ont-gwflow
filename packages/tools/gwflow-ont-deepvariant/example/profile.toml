@@ -1,0 +1,10 @@
+[deepvariant]
+model = "ONT_R104"
+shards = 3
+
+[resources]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+gather_memory = "1g"
+gather_walltime = "00:10:00"
