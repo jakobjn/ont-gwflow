@@ -21,6 +21,7 @@ TINY = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/
 MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.0.0"
 MODIFIED = f"{MODEL}_5mC_5hmC@v2.0.1"
 RUN = synthetic.run_id(1)
+GRAPHS = "loo_minigraph_gfa", "loo_vg_graph", "loo_vg_distances", "loo_vg_minimizers", "loo_vg_zipcodes"  # The graphs without HG002, and the indexes of one
 GENOME_BASES = 100_000  # The tiny reference has 100 kb of chr20 without N, and chrM, which does not count.
 
 
@@ -55,9 +56,9 @@ def bundle(tmp_path):
     document = json.loads(TINY.read_text())
     for file in document["files"].values():
         file["path"] = os.path.relpath(TINY.parent / file["path"], tmp_path)
-    # As in the human release, only HG002 has a truth of the structural variants. The graph with HG002 in it is not here, so nothing can take it.
+    # As in the human release, only HG002 has a truth of the structural variants. The graphs with HG002 in them are not here, so nothing can take them.
     names = [f"benchmark_{truth}_{kind}" for truth in ("HG002_small", "HG003_small", "HG002_sv") for kind in ("vcf", "tbi", "bed")]
-    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", "loo_minigraph_gfa", "qdnaseq_bins"]:
+    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", *GRAPHS, "qdnaseq_bins"]:
         (tmp_path / name).write_text(name)
         document["files"][name] = listed(tmp_path / name, source=document["files"]["fasta"]["source"] | {"version": "a truth set"})
     path = tmp_path / "bundle.json"
@@ -99,7 +100,7 @@ def refused(run):
 
 SMALL = "deepvariant", "longcalld"
 SVS = "sniffles2", "cutesv", "svpg", "longcalld_sv", "cutesv_unlimited", "svpg_unlimited", "consensus"
-MERGED = "merge", "tiers_pass", "tiers_check"
+MERGED = "merge", "tiers_pass", "tiers_check", "resolve_pass", "resolve_check"
 DEPTH = "read_depth", "qdnaseq"  # The tiny reference has no chrX and chrY, so CNVpytor does not run.
 
 
@@ -116,7 +117,7 @@ def test_the_production_tasks_are_planned_without_the_gates(start):
     run = accepted(start(campaign(genome), {"HG002.bam": alignment("HG002"), "second.bam": second}))
     called = [f"{task}__HG002.A3" for task in ("align", "karyotype", "deepvariant", "longcalld", "sv", "cnv", "backbone", "counts", "cutesv_unlimited", "svpg_unlimited")]
     children = [f"{task}__HG002.A3/{child}" for task, names in {
-        "sv": ("sniffles2", "cutesv", "svpg", "consensus"), "cnv": ("qdnaseq", "merge"), "backbone": ("merge", "tiers")}.items() for child in names]
+        "sv": ("sniffles2", "cutesv", "svpg", "consensus"), "cnv": ("qdnaseq", "merge"), "backbone": ("merge", "tiers", "windows", "graph", "resolve", "verdict")}.items() for child in names]
     scored = {"prepare": (*SMALL, *MERGED), "happy": (*SMALL, *MERGED), "vcfdist": (*SMALL, *MERGED), "truvari": (*SVS, *MERGED), "overlap": (*SVS, *MERGED, *DEPTH),
               "error_overlap": ("small", "svs", "large")}
     assert run.plan() == dict.fromkeys([
@@ -172,7 +173,8 @@ def test_each_stage_is_scored_from_its_own_calls(start):
     run.write("workflow.py", f'{SPY}\n{(EXAMPLE / "workflow.py").read_text()}\nPath("seen.json").write_text(json.dumps(seen))\n')
     run.gwflow("status")
     seen, passed = json.loads((run.path / "seen.json").read_text()), [".", "PASS"]
-    merged = [["merge", "backbone", "merge_vcf", passed], ["tiers_pass", "backbone", "tiers_vcf", ["PASS"]], ["tiers_check", "backbone", "tiers_vcf", ["check"]]]
+    merged = [["merge", "backbone", "merge_vcf", passed], *([f"{step}_{tier}", "backbone", f"{step}_vcf", [value]]
+                                                            for step in ("tiers", "resolve") for tier, value in (("pass", "PASS"), ("check", "check")))]
     assert [row for row in seen["prepared_callset"] if row] == [
         ["deepvariant", "deepvariant", "vcf", passed], ["longcalld", "longcalld", "small_vcf", passed], *merged]
     assert seen["truvari_scores"] == [
@@ -212,12 +214,14 @@ def test_the_test_genome_can_be_measured(start):
     assert [task for task in plan if task.startswith("error_overlap__")] == ["error_overlap__HG003.A3.small"]
 
 
-def test_a_graph_that_holds_the_benchmark_genomes_is_not_used(start, bundle):
+@pytest.mark.parametrize("name", GRAPHS)
+def test_a_graph_that_holds_the_benchmark_genomes_is_not_used(start, bundle, name):
+    """The file of production must not take the place of a missing one."""
     document = json.loads(bundle.read_text())
-    document["files"]["minigraph_gfa"] = document["files"].pop("loo_minigraph_gfa")
+    document["files"][name.removeprefix("loo_")] = document["files"].pop(name)
     bundle.write_text(json.dumps(document))
     run = accepted(start(campaign(entry())))
-    assert "loo_minigraph_gfa" in run.gwflow("status", check=False).stderr
+    assert f"it has no {name}, only " in run.gwflow("status", check=False).stderr
 
 
 def test_the_test_genome_cannot_be_brought_into_the_fit_afterwards(start):
@@ -310,7 +314,7 @@ def write_bundle(directory, runtime_image):
     tiny = json.loads(TINY.read_text())
     source = {"source": tiny["files"]["fasta"]["source"]}
     paths = {"fasta": "genome.fa", "fai": "genome.fa.fai", "depth_regions": "windows.bed", "par_regions": "par.bed",
-             "tandem_repeats_bed": "part.bed", "loo_minigraph_gfa": "part.bed",  # Nothing that runs here reads these two.
+             **dict.fromkeys(["tandem_repeats_bed", *GRAPHS], "part.bed"),  # Nothing that runs here reads these.
              "benchmark_HG002_small_vcf": "truth.vcf.gz", "benchmark_HG002_small_tbi": "truth.vcf.gz.tbi", "benchmark_HG002_small_bed": "confident.bed",
              "benchmark_stratum_part": "part.bed"}
     files = {name: listed(directory / path, **source) for name, path in paths.items()} | {
