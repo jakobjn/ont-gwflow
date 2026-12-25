@@ -15,21 +15,18 @@ NOT_ASSESSED = "Supply what the check needs, or replace it with another check be
 
 def main():
     request = json.loads(sys.argv[1])
-    stated = json.loads(Path("stated.json").read_text())["identity"] if request["stated"] else {}
     measured = measurements(request["documents"], request["not_assessed"])
     rules = request["rules"]
-    checks = {}
-    # A check that depends on another one comes after it.
-    for metric in sorted(rules, key=lambda metric: bool(rules[metric]["stop_unless_passed"])):
-        if metric not in measured:
-            sys.exit(f"There is no metric {metric}, and no reason why it was not assessed")
-        checks[metric] = judge(metric, rules[metric], *measured[metric], stated, checks)
+    if missing := [metric for metric in rules if metric not in measured]:
+        sys.exit(f"There is no metric {missing[0]}, and no reason why it was not assessed")
+    checks = [judge(metric, rule, *measured[metric]) for metric, rule in rules.items()]
     verdict = {
         "schema_version": 1, "sample": request["sample"], "gate": request["gate"],
-        "outcome": overall(checks.values()),
-        "checks": [checks[metric] for metric in rules],
+        "outcome": overall(checks),
+        "checks": checks,
         "information": [{"metric": metric, "value": value, "reason": reason}
                         for metric, (value, reason) in measured.items() if metric not in rules],
+        "limitations": request["limitations"],
     }
     Path("verdict.json").write_text(json.dumps(verdict, indent=2, allow_nan=False) + "\n")
 
@@ -51,14 +48,9 @@ def measurements(documents, not_assessed):
     return measured
 
 
-def judge(metric, rule, value, reason, stated, earlier):
-    threshold = {name: rule[name] for name in (*LIMITS, "expected", "otherwise", "stop_unless_passed") if rule[name] is not None}
-    if rule["stated"]:
-        known = stated[rule["stated"]]
-        threshold["expected"] = [] if known == "unknown" else [known]
-        if known == "unknown":
-            reason = reason or "The referral does not state what to expect."
-    if value is None or threshold.get("expected") == []:
+def judge(metric, rule, value, reason):
+    threshold = {name: rule[name] for name in (*LIMITS, "expected", "otherwise") if rule[name] is not None}
+    if value is None:
         outcome = "not_assessed"
     elif "expected" in threshold:
         if type(value) is not str:
@@ -68,10 +60,6 @@ def judge(metric, rule, value, reason, stated, earlier):
         if type(value) not in (int, float) or not math.isfinite(value):
             sys.exit(f"The metric {metric} is not a finite number, as its rule needs")
         outcome = next((name for name in ("stop", "flag") if beyond(threshold, name, value)), "pass")
-    needed = rule["stop_unless_passed"]
-    if outcome == "flag" and needed and earlier[needed]["outcome"] != "pass":
-        outcome = "stop"
-        reason = f"This is a stop, and not a flag, because the check of {needed} did not pass."
     action = {"pass": None, "not_assessed": NOT_ASSESSED}.get(outcome, rule["action"])
     return {"metric": metric, "value": value, "threshold": threshold, "provisional": rule["provisional"],
             "outcome": outcome, "reason": reason, "action": action}

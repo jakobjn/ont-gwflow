@@ -7,8 +7,6 @@ min_karyotype_depth = 2
 max_copy_deviation = 0.25
 flag_contamination = 0.01
 stop_contamination = 0.02
-min_identity_concordance = 0.95
-min_identity_sites = 100
 provisional = ["min_mean_depth", "min_read_n50"]
 
 [resources.index]
@@ -24,10 +22,6 @@ walltime = "00:10:00"
 [resources.align.read_qc]
 cores = 1
 memory = "200m"
-walltime = "00:10:00"
-
-[resources.align.identity]
-memory = "500m"
 walltime = "00:10:00"
 
 [resources.align.contamination]

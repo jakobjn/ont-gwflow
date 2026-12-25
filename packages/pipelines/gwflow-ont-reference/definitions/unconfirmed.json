@@ -30,16 +30,9 @@
       "file": "methylation_controls",
       "unconfirmed": "The laboratory must make this panel from its own runs, with the accepted basecall models."
     },
-    "identity_sites": {
-      "file": "sites.hg38.vcf.gz",
-      "url": "https://github.com/brentp/somalier/files/3412456/sites.hg38.vcf.gz",
-      "version": "somalier v0.3.7",
-      "license": "MIT",
-      "unconfirmed": "The author links the file in the release notes of somalier v0.3.7, but states no checksum. Only the storage server of GitHub states one, md5:aba14164be7c2c2ed7458277374bb95c, in the header x-ms-blob-content-md5. A person must decide whether that is enough."
-    },
     "depth_regions": {
       "file": "depth_regions.bed",
-      "unconfirmed": "This BED file must be made for the pipeline: windows on chr1 to chr22, chrX, and chrY, without gaps and without sequence that chrX and chrY share. Without it, depth, karyotype, and sex are not assessed."
+      "unconfirmed": "This BED file must be made for the pipeline: windows on chr1 to chr22, chrX, and chrY, without gaps and without sequence that chrX and chrY share. Without it, depth and karyotype are not assessed."
     }
   }
 }

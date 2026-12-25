@@ -8,7 +8,7 @@ from pathlib import Path
 
 from gwflow import Task, task_template
 
-from .inputs import StatedValues
+from .inputs import check_inputs
 from .parameters import Rule
 from .resources import Resources
 
@@ -31,27 +31,17 @@ def _image(path):
 def _command(program, *arguments):
     """Run a program of this package, and then record the version of Python. The text of the program is part of the command.
 
-    A verdict can hold findings and what the referral states, so the first line keeps other users out of all new files.
+    A verdict can hold findings, so the first line keeps other users out of all new files.
     """
     text = files(__package__).joinpath(program).read_text()
     return f"umask o=\n{shlex.join([*PYTHON, '-Ic', text, *arguments])}\n{VERSIONS} > versions.json"
 
 
-def _check_rules(rules, stated, not_assessed):
+def _check_rules(rules):
     if not rules or not all(re.fullmatch("[a-z][a-z0-9_]*", metric) for metric in rules):
         raise ValueError("Provide rules by the name of their metric, in lowercase letters, digits, and underscores")
     if not all(isinstance(rule, Rule) for rule in rules.values()):
         raise TypeError("Expected a Rule for each metric")
-    for metric, rule in rules.items():
-        if rule.stated and (stated is None or rule.stated not in stated.values):
-            raise ValueError(f"The rule for {metric} needs the stated value {rule.stated}")
-        needed = rule.stop_unless_passed
-        if needed and (needed not in rules or rules[needed].stop_unless_passed):
-            raise ValueError(f"The rule for {metric} depends on {needed}, which must have a rule of its own that depends on none")
-    if unknown := not_assessed.keys() - rules.keys():
-        raise ValueError(f"There is no rule for {', '.join(sorted(unknown))}")
-    if not all(not_assessed.values()):
-        raise ValueError("State the reason for every check that is not assessed")
 
 
 @task_template
@@ -61,26 +51,27 @@ def quality_verdict(
     gate: str,
     metrics: Sequence[object],
     rules: Mapping[str, Rule],
-    stated: StatedValues | None = None,
     not_assessed: Mapping[str, str] | None = None,
+    limitations: Sequence[str] = (),
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
     """Retain the judgment of a sample's metrics. This Task succeeds whatever the outcome, and `quality_gate` acts on it.
 
     `metrics` are QC metrics documents. `not_assessed` gives the reasons for the checks that nothing measures in this run.
+    `limitations` are sentences about what the gate never checks. The verdict repeats them, and they change no outcome.
     """
-    if not isinstance(resources, Resources) or not isinstance(stated, StatedValues | None):
-        raise TypeError("Expected Resources and StatedValues")
+    if not isinstance(resources, Resources):
+        raise TypeError("Expected Resources")
     not_assessed = dict(not_assessed or {})
-    _check_rules(rules, stated, not_assessed)
-    if not metrics:
-        raise ValueError("Provide at least one metrics document")
+    _check_rules(rules)
+    check_inputs(metrics, not_assessed, rules)
+    if isinstance(limitations, str) or not all(limitations):
+        raise ValueError("limitations must be a list of sentences")
     task = Task(inputs=[*metrics])
-    referral = [task.logical_input("stated", identity=dict(stated.values), files=stated.files, metadata={})] if stated else []
     target = task.target(
         "verdict",
-        inputs=[*metrics, *referral],
+        inputs=task.inputs,
         stage_as={f"metrics_{number}.json": document for number, document in enumerate(metrics)},
         outputs=["verdict.json", "versions.json"],
         cores=1,
@@ -88,8 +79,8 @@ def quality_verdict(
         walltime=resources.walltime,
         image=_image(image),
     )
-    request = {"sample": sample, "gate": gate, "documents": len(metrics), "stated": bool(stated), "not_assessed": not_assessed,
-               "rules": {metric: asdict(rule) for metric, rule in rules.items()}}
+    request = {"sample": sample, "gate": gate, "documents": len(metrics), "not_assessed": not_assessed,
+               "rules": {metric: asdict(rule) for metric, rule in rules.items()}, "limitations": [*limitations]}
     target << _command("verdict.py", json.dumps(request))
     task.retain("verdict", source=target.output("verdict.json"), path="verdict.json")
     task.retain("versions", source=target.output("versions.json"), path="versions.json")

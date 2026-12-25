@@ -21,7 +21,7 @@ INDEX, GATED = "index__tiny", "align__S1.A3"
 GATE_JOB = "child_12_align__S1.A3_4_gate__gate"
 # The package that has the image of each child
 IMAGES = {
-    "align": "minimap2", "read_qc": "read-qc", "identity": "somalier", "contamination": "verifybamid2", "depth": "mosdepth",
+    "align": "minimap2", "read_qc": "read-qc", "contamination": "verifybamid2", "depth": "mosdepth",
     "karyotype": "karyotype", "verdict": "quality-gate", "gate": "quality-gate",
 }
 

@@ -23,8 +23,8 @@ BUNDLE = REFERENCE / "bundles/tiny_1/bundle.json"
 RUN = synthetic.run_id(1)
 GROUP = synthetic.read_group(RUN)
 READS = synthetic.make_reads(1, 6, GROUP)
-# The Tasks of the stage `align`. The bundle of these tests lacks the files of the last three.
-CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "identity", "contamination", "depth"
+# The Tasks of the stage `align`. The bundle of these tests lacks the files of the last two.
+CHILDREN = "align", "read_qc", "karyotype", "verdict", "gate", "contamination", "depth"
 WITHOUT_FILES = CHILDREN[:5]
 
 
@@ -33,7 +33,7 @@ def sample(files, key="S1", run=RUN, format="uBAM", **fields):
     return {
         "key": key,
         "sample_id": "LAB-1",
-        "referral": {"specimen_type": "blood", "sex": "female", "affected": True, "hpo_terms": ["HP:0001250"],
+        "referral": {"specimen_type": "blood", "hpo_terms": ["HP:0001250"],
                      "gene_panel": None, "consent": dict.fromkeys(["secondary_findings", "reanalysis", "data_reuse"], False)},
         "runs": [{"key": "R1", "run_id": run, "sequencer_software": "MinKNOW 25.09.16",
                   "basecall_model": synthetic.MODEL, "modified_base_model": synthetic.MODIFIED,
@@ -233,11 +233,6 @@ def changed(entry, **fields):
 ENTRY = sample({"reads.bam": GOOD})
 RUN_ENTRY = ENTRY["runs"][0]
 FILE_ENTRY = RUN_ENTRY["files"][0]
-GENOTYPE = b"##fileformat=VCFv4.2\n"
-
-
-def with_genotype(path="other/genotype.vcf", content=GENOTYPE, **fields):
-    return changed(ENTRY, genotype={"path": path, "sha256": hashlib.sha256(content).hexdigest()}, **fields)
 
 
 @pytest.mark.parametrize("manifest, reason", [
@@ -251,8 +246,8 @@ def with_genotype(path="other/genotype.vcf", content=GENOTYPE, **fields):
     ([changed(ENTRY, runs=[changed(RUN_ENTRY, key="R12345678")])], "samples[0].runs[0].key has 9 characters, more than the 8"),
     ([changed(ENTRY, closed="yes")], 'samples[0].closed must be of type boolean, not "yes"'),
     ([changed(ENTRY, note="x")], "samples[0] has the unknown field note"),
-    ([changed(ENTRY, genotype={"path": "a.vcf"})], "samples[0].genotype lacks sha256"),
-    ([with_genotype(), with_genotype(key="S2", sample_id="LAB-2")], "The genotype file other/genotype.vcf is used 2 times"),
+    ([changed(ENTRY, referral=changed(ENTRY["referral"], sex="female"))], "samples[0].referral has the unknown field sex"),
+    ([changed(ENTRY, referral=changed(ENTRY["referral"], affected=True))], "samples[0].referral has the unknown field affected"),
     ([changed(ENTRY, referral=changed(ENTRY["referral"], hpo_terms=["HP:1"]))], 'samples[0].referral.hpo_terms[0] has the invalid'),
     ([changed(ENTRY, runs=[changed(RUN_ENTRY, files=[changed(FILE_ENTRY, format="POD5")])])],
      "samples[0].runs[0].files[0].format must be one of uBAM, uCRAM"),
@@ -268,8 +263,8 @@ def with_genotype(path="other/genotype.vcf", content=GENOTYPE, **fields):
      "Family F1 needs a proband and at least one parent"),
     ("{", "delivery.json is not valid JSON"),
 ], ids=["no version", "other version", "not an object", "no samples", "long key", "key with a dot", "key with a line break", "long run key",
-        "closed", "unknown field", "genotype without checksum", "genotype twice", "HPO term", "format", "sample key twice", "sample ID twice", "run twice", "file twice",
-        "mixed models", "unknown family member", "family without parents", "not JSON"])
+        "closed", "unknown field", "sex", "affected status", "HPO term", "format", "sample key twice",
+        "sample ID twice", "run twice", "file twice", "mixed models", "unknown family member", "family without parents", "not JSON"])
 def test_a_wrong_manifest_is_refused_with_its_reason(deliver, manifest, reason):
     run = deliver({"reads.bam": GOOD})
     is_samples = isinstance(manifest, list) and manifest
@@ -299,26 +294,6 @@ def test_the_manifest_is_never_readable_by_every_user(deliver, umask, mode):
     run.command("bash", "-c", command)
     assert oct(manifest.stat().st_mode & 0o777) == oct(mode)
     assert not list(run.path.glob(".run.json*"))
-
-
-def test_an_independent_genotype_is_checked_and_gets_an_absolute_path(deliver):
-    run = deliver({"reads.bam": GOOD, "other/genotype.vcf": GENOTYPE}, with_genotype())
-    genotype = accepted(run)["samples"][0]["genotype"]
-    assert genotype == {"path": str(run.path / "other/genotype.vcf"), "sha256": hashlib.sha256(GENOTYPE).hexdigest()}
-
-
-def test_a_wrong_genotype_file_is_refused(deliver):
-    run = deliver({"reads.bam": GOOD, "other/genotype.vcf": b"changed"}, with_genotype())
-    assert refused(run) == [f"S1 other/genotype.vcf has the SHA-256 checksum {hashlib.sha256(b'changed').hexdigest()}, "
-                            f"but the manifest says {hashlib.sha256(GENOTYPE).hexdigest()}"]
-    (run.path / "other/genotype.vcf").unlink()
-    assert refused(run) == ["S1 other/genotype.vcf cannot be read: No such file or directory"]
-
-
-def test_a_closed_sample_does_not_need_its_genotype(deliver):
-    second = with_genotype(key="S2", runs=[changed(RUN_ENTRY, run_id=OTHER_RUN, files=[changed(FILE_ENTRY, path="gone.bam")])],
-                           sample_id="LAB-2", closed=True)
-    assert accepted(deliver({"reads.bam": GOOD}, ENTRY, second))["samples"][1]["genotype"]["path"].endswith("/other/genotype.vcf")
 
 
 def test_closed_samples_are_not_read(deliver):
@@ -366,7 +341,7 @@ def with_panels(run):
     shutil.copytree(REFERENCE, run.path / "reference")
     path = run.path / "reference/bundles/tiny_1/bundle.json"
     bundle = json.loads(path.read_text())
-    for name in ("identity_sites", "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions"):
+    for name in ("contamination_ud", "contamination_mu", "contamination_bed", "depth_regions"):
         run.write(path.with_name(name), "x")
         bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
                                  "source": bundle["files"]["fasta"]["source"]}
@@ -375,7 +350,7 @@ def with_panels(run):
 
 
 def test_a_check_is_planned_only_if_the_bundle_has_its_files(deliver):
-    run = deliver({"reads.bam": GOOD, "other/genotype.vcf": GENOTYPE}, with_genotype())
+    run = deliver({"reads.bam": GOOD})
     accepted(run)
     assert run.plan().keys() == {"intake__S1.R1", *aligned("S1")}
     with_panels(run)
@@ -441,7 +416,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.intake]", "[resources.reads]", "Provide resources for exactly intake, align"),
     ("[resources.align.gate]", "[resources.align.stop]", "There are resources for stop, but the children are align, read_qc"),
     ("intake = ", "reads = ", "There is no stage named reads"),
-    ("identity = ", "somalier = ", "There are images for somalier, but the children are align, read_qc"),
+    ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
 ], ids=["resources of an unknown stage", "resources of an unknown check", "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):

@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 3
+version = 4
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -15,11 +15,6 @@ preset = "lr:hq"
 
 # The gate after the alignment. The verdict marks every check that uses a provisional value.
 [alignment_gate.provisional]
-# The agreement with a genotype from an independent assay, as somalier's `concordance`. Its documentation says that good samples of
-# one person are above 0.95, and different people below 0.4: github.com/brentp/somalier, cancer-concordance-contamination.md.
-min_identity_concordance = 0.95
-# An assumption: with fewer compared sites, the agreement is not trusted.
-min_identity_sites = 100
 # The Medical Genome Initiative reports that laboratories fail a sample above 2%, and some of them blood samples above 1%:
 # doi:10.1038/s41525-020-00154-9, Table 3.
 flag_contamination = 0.01

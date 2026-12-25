@@ -3,7 +3,7 @@ import tomllib
 from pathlib import Path
 
 from gwflow import Workflow
-from gwflow_ont_quality_gate import Resources, Rule, StatedValues, quality_gate, quality_verdict
+from gwflow_ont_quality_gate import Resources, Rule, quality_gate, quality_verdict
 
 profile = tomllib.loads(Path(__file__).with_name("profile.toml").read_text())
 image = os.environ.get("WORKFLOW_SIF")
@@ -17,10 +17,10 @@ verdict = gwf.task(
         rules={
             "mean_depth": Rule(action="Sequence the sample again.", provisional=True, **profile["mean_depth"]),
             "contamination": Rule(action="Repeat the extraction.", **profile["contamination"]),
-            "sex": Rule(action="Compare the sample with its referral.", stated="sex", otherwise="flag"),
+            "karyotype": Rule(action="Confirm it with another method.", expected=("46,XX", "46,XY"), otherwise="flag"),
         },
-        stated=StatedValues({"sex": "female"}, {"manifest": "run.json"}),
         not_assessed={"contamination": "This example has no contamination panel."},
+        limitations=["This gate does not verify the identity of the sample."],
         resources=resources,
         image=image,
     ),

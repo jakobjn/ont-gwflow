@@ -1,4 +1,4 @@
 {"schema_version": 1, "metrics": [
-  {"metric": "sex", "value": "female", "reason": null},
-  {"metric": "karyotype", "value": "46,XX", "reason": null}
+  {"metric": "karyotype", "value": "46,XX", "reason": null},
+  {"metric": "x_copies", "value": 2.0, "reason": null}
 ]}

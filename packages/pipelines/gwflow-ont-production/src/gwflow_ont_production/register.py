@@ -4,7 +4,6 @@ from dataclasses import fields
 
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
-from gwflow_ont_quality_gate import StatedValues
 from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
 from gwflow_ont_read_qc import RunMetrics
@@ -18,12 +17,11 @@ STAGES = "intake", "align"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
-def register_production(workflow, manifest, *, manifest_file, bundle, resources, images=None):
+def register_production(workflow, manifest, *, bundle, resources, images=None):
     """Register the Tasks of every open sample.
 
-    `manifest_file` is the file that `manifest` was loaded from, and `bundle` is the reference bundle. `resources` holds the
-    cores, memory, and walltime of every stage, and `images` names local images by stage. For a stage that is a Composite
-    Task, both are keyed by child too.
+    `bundle` is the reference bundle. `resources` holds the cores, memory, and walltime of every stage, and `images` names
+    local images by stage. For a stage that is a Composite Task, both are keyed by child too.
     """
     if resources.keys() != set(STAGES):
         raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
@@ -57,8 +55,6 @@ def register_production(workflow, manifest, *, manifest_file, bundle, resources,
         workflow.task(
             gated_alignment(
                 reads=SampleReads(sample.key, reads), read_metrics=RunMetrics(read_metrics), index=index, references=references,
-                genotype=sample.genotype,
-                stated=StatedValues({"sex": sample.referral.sex}, {"manifest": manifest_file}),
                 alignment=alignment, parameters=limits, resources=resources["align"], images=images.get("align"),
             ),
             alias="align", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}",

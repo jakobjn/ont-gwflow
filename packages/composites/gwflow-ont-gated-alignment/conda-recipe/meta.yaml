@@ -27,7 +27,6 @@ requirements:
     - gwflow-ont-quality-gate ==0.1.0 py_0
     - gwflow-ont-read-qc ==0.1.0 py_0
     - gwflow-ont-samples ==0.1.0 py_0
-    - gwflow-ont-somalier ==0.1.0 py_0
     - gwflow-ont-verifybamid2 ==0.1.0 py_0
 
 test:

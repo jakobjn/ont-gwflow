@@ -4,7 +4,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 
 | Name | What it is |
 | --- | --- |
-| `RunManifest`, `Sample`, `Run`, `DeliveredFile`, `Records`, `Referral`, `Consent`, `Genotype`, `Family` | The run manifest. `RunManifest.from_json(document)` raises `ManifestError` with every problem. |
+| `RunManifest`, `Sample`, `Run`, `DeliveredFile`, `Records`, `Referral`, `Consent`, `Family` | The run manifest. `RunManifest.from_json(document)` raises `ManifestError` with every problem. |
 | `SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/run-manifest.schema.json) of the run manifest, version 1 |
 | `manifest_problems(document)` | The same problems as a list, for a document that may break the schema |
 | `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
@@ -26,11 +26,10 @@ writes it again with absolute paths and the `records` of each run. The workflow 
     "sample_id": "LAB-2026-0001",
     "closed": false,
     "referral": {
-      "specimen_type": "blood", "sex": "female", "affected": true,
+      "specimen_type": "blood",
       "hpo_terms": ["HP:0001250"], "gene_panel": "epilepsy 3.1",
       "consent": {"secondary_findings": false, "reanalysis": true, "data_reuse": false}
     },
-    "genotype": {"path": "genotypes/S1.vcf.gz", "sha256": "…"},
     "runs": [{
       "key": "R1",
       "run_id": "e4994c62-93f9-439a-bc8f-d20c95a137a5",
@@ -51,9 +50,7 @@ writes it again with absolute paths and the `records` of each run. The workflow 
 - `sample_id` is the sample ID that was entered on the sequencer. `run_id` is the `runid` of the read groups.
   MinKNOW writes both, together with the SHA-256 checksum of every BAM file, in its
   [output hash file](https://software-docs.nanoporetech.com/output-specifications/latest/protocol_formats/output_hash_file/).
-- `genotype` is optional: a genotype of the same person from an independent assay, such as a SNP array. It shows whether the sample was swapped. It is a VCF file, compressed or
-  not, with one sample and positions on the reference of the pipeline. See [what it must contain](../../tools/gwflow-ont-somalier/README.md#files-to-supply). The path must not contain
-  the sample ID, because other users can see it in some cases. **This field is a proposal.** The laboratory has to confirm that it can supply such a file.
+- `referral` asks for neither the sex nor the affected status of a person. The measured [karyotype](#karyotype) is the only source for the sex chromosomes.
 - `closed: true` keeps a sample in the manifest, but nothing is read or planned for it. You can set it in the manifest
   that `validate` wrote, without reading the other samples again.
 - `Run.identity` is the identity of the run's Logical input: run ID, both models, and the count, bases, and digest
@@ -107,14 +104,16 @@ of them. A metric without a value must have a reason.
     "metric": "mean_depth", "value": 12.4, "threshold": {"stop_below": 30}, "provisional": true,
     "outcome": "stop", "reason": null, "action": "Sequence the sample again."
   }],
-  "information": [{"metric": "yield_bases", "value": 38000000000, "reason": null}]
+  "information": [{"metric": "yield_bases", "value": 38000000000, "reason": null}],
+  "limitations": ["This version of the pipeline does not verify the identity of the sample. …"]
 }
 ```
 
 - The outcome of a check is `pass`, `flag`, `stop`, or `not_assessed`. A check that was not assessed has a reason, and makes the whole verdict a `flag` at best.
 - `threshold` holds only the limits that the check has. `provisional` is true if one of the values behind the check has not been validated.
 - `information` lists metrics that the gate does not judge.
-- A verdict can hold the sex that the referral states. Treat it as referral data.
+- `limitations` says what the gate never checks, whatever the sample. It does not change the outcome. Whoever shows a verdict must show it too.
+- A verdict can hold a finding, such as a karyotype. Other users must not be able to read it.
 
 ## Karyotype
 

@@ -16,8 +16,6 @@ class GateParameters:
     max_copy_deviation: float
     flag_contamination: float
     stop_contamination: float
-    min_identity_concordance: float
-    min_identity_sites: int
     provisional: Collection[str] = ()
 
     def __post_init__(self):
