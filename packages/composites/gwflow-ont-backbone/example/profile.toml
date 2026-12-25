@@ -1,0 +1,23 @@
+[parameters.merge]
+tandem_repeats_lead = "deepvariant"
+elsewhere_lead = "deepvariant"
+# The default of Aardvark
+min_variant_gap = 50
+max_compared_length = 10000
+max_distance = 500
+min_sequence_similarity = 0.8
+
+[parameters.tiers]
+deepvariant_error_mode = "pileup"
+min_depth_overlap = 0.5
+# Much shorter than for a real genome
+min_depth_visible_length = 1000
+
+[resources.merge]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.tiers]
+memory = "1g"
+walltime = "00:10:00"

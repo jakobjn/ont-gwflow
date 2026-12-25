@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-backbone"
+version = "0.1.0"
+description = "One callset of all variants of a sample, in which each variant names its callers and has a tier"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gwflow>=1.2.0,<2",
+    "gwflow-ont-aardvark==0.1.0",
+    "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-support-tiers==0.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
