@@ -300,7 +300,7 @@ class ReportTests(unittest.TestCase):
                      "hemizygous: It is on the only copy", "not validated: No class is validated, not even <small> ones.", "long: It is long."):
             self.assertIn(text, section)
         self.assertNotIn("mitochondrial", section)
-        self.assertIn("the filter check marks a variant with only one kind, and one whose callers contradict each other", page.sections["Reported variants"])
+        self.assertIn("The filter check marks a variant that is not sure", page.sections["Reported variants"])
         self.assertIn("left out: 1.", page.sections["Reported variants"])
 
     def test_a_variant_that_was_found_twice_and_one_on_three_copies(self):
