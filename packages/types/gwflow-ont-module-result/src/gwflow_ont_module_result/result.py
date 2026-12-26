@@ -1,0 +1,72 @@
+"""Write the result document of a module. The jobs carry this text in front of their own program, so it uses only the standard library."""
+
+import json
+from collections import Counter
+from pathlib import Path
+
+CAUSES = "switched_off", "gate_failed", "always"
+
+
+class ModuleResult:
+    """What a module says about its loci in one sample.
+
+    Judge each locus once, with `assessed` or `not_assessed`. `write` refuses a document in which a locus has no judgment, because it would look like
+    one without a finding.
+    """
+
+    def __init__(self, module, sample, loci, limitations=()):
+        self.module, self.sample, self.limitations = module, sample, [*limitations]
+        self.loci = [locus | {"state": None, "not_assessed": None, "findings": None} for locus in loci]
+        self.measurements = []
+
+    @staticmethod
+    def finding(kind, summary, regions=(), **details):
+        """`summary` is a sentence for the reader, `regions` has (chromosome, start, end), and `details` the values behind the summary."""
+        return {"kind": kind, "summary": summary, "regions": [dict(zip(("chromosome", "start", "end"), region)) for region in regions], "details": details}
+
+    def assessed(self, name, findings=()):
+        """The module could have seen a finding here. Without one, the reader is told that there is none."""
+        self._judge(name, state="finding" if findings else "no_finding", findings=[*findings])
+
+    def not_assessed(self, name, cause, reason):
+        """`cause` is one of CAUSES, and `reason` a sentence for the reader."""
+        self._judge(name, state="not_assessed", not_assessed={"cause": cause, "reason": reason})
+
+    def measure(self, metric, value, reason=None):
+        """A value that a reader should know. Without a value, give the reason."""
+        self.measurements.append({"metric": metric, "value": value, "reason": reason})
+
+    def write(self, path):
+        document = {"schema_version": 1, "module": self.module, "sample": self.sample, "loci": self.loci, "measurements": self.measurements,
+                    "limitations": self.limitations}
+        if problems := broken_rules(document):
+            raise ValueError("\n".join(problems))
+        Path(path).write_text(json.dumps(document, indent=2, allow_nan=False) + "\n")
+
+    def _judge(self, name, **judgment):
+        locus = next((locus for locus in self.loci if locus["name"] == name), None)
+        if locus is None:
+            raise ValueError(f"The module has no locus {name}")
+        if locus["state"]:
+            raise ValueError(f"The locus {name} was judged twice")
+        locus |= judgment
+
+
+def broken_rules(document):
+    """One line for each rule that a document breaks, for the rules that its JSON Schema cannot state."""
+    found = [f"The locus {name} is there {count} times" for name, count in Counter(locus["name"] for locus in document["loci"]).items() if count > 1]
+    for locus in document["loci"]:
+        name, state, why, findings = (locus[field] for field in ("name", "state", "not_assessed", "findings"))
+        if state is None:
+            found.append(f"The locus {name} has no judgment")
+        elif state == "not_assessed":
+            if findings is not None:
+                found.append(f"The locus {name} was not assessed, and has a list of findings")
+            if not why or why["cause"] not in CAUSES or not why["reason"]:
+                found.append(f"The locus {name} was not assessed, and has no reason, or not one of the causes {', '.join(CAUSES)}: {why}")
+        elif why is not None or findings is None or (state == "finding") != bool(findings):
+            found.append(f"The locus {name} has the state {state}, which contradicts its findings or its reason")
+        for region in locus["regions"] + [region for finding in findings or () for region in finding["regions"]]:
+            if region["start"] >= region["end"]:
+                found.append(f"The locus {name} has an empty region: {region['chromosome']}:{region['start']}-{region['end']}")
+    return found

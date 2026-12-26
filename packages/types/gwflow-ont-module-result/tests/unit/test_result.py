@@ -1,0 +1,84 @@
+"""A locus that was not judged must never look like a locus without a finding."""
+
+import json
+
+import pytest
+from gwflow_ont_module_result import Locus, ModuleResult, broken_rules
+
+LOCI = [Locus("GENE1", "Copies of GENE1", ["GENE1", "GENE1P"], [("chr1", 100, 200), ("chr1", 500, 600)]), Locus("GENE2", "GENE2")]
+
+
+def result(judge, loci=LOCI):
+    """What `judge` makes of the loci, as a reader gets it."""
+    made = ModuleResult("example", "S1", [locus.record() for locus in loci], ["It is only an example."])
+    judge(made)
+    return made
+
+
+def written(tmp_path, judge, **options):
+    result(judge, **options).write(tmp_path / "result.json")
+    return json.loads((tmp_path / "result.json").read_text())
+
+
+def test_each_locus_has_its_state(tmp_path):
+    def judge(made):
+        made.assessed("GENE2")
+        made.assessed("GENE1", [made.finding("copies", "There are 3 copies.", [("chr1", 100, 200)], copies=3)])
+        made.measure("read_n50", 12000)
+
+    document = written(tmp_path, judge)
+    first, second = document["loci"]  # In the order of the module, whatever was judged first
+    assert (first["name"], first["state"], first["not_assessed"], first["genes"]) == ("GENE1", "finding", None, ["GENE1", "GENE1P"])
+    assert first["findings"] == [{"kind": "copies", "summary": "There are 3 copies.", "details": {"copies": 3},
+                                  "regions": [{"chromosome": "chr1", "start": 100, "end": 200}]}]
+    assert (second["state"], second["not_assessed"], second["findings"]) == ("no_finding", None, [])
+    assert document["measurements"] == [{"metric": "read_n50", "value": 12000, "reason": None}]
+    assert (document["module"], document["sample"], document["limitations"]) == ("example", "S1", ["It is only an example."])
+
+
+@pytest.mark.parametrize("cause", ["switched_off", "gate_failed", "always"])
+def test_a_locus_that_was_not_assessed_has_a_cause_and_no_list_of_findings(tmp_path, cause):
+    def judge(made):
+        made.assessed("GENE1")
+        made.not_assessed("GENE2", cause, "The reads are too short.")
+
+    locus = written(tmp_path, judge)["loci"][1]
+    assert (locus["state"], locus["not_assessed"], locus["findings"]) == (
+        "not_assessed", {"cause": cause, "reason": "The reads are too short."}, None)
+
+
+def judge_all(made):
+    made.assessed("GENE1")
+    made.assessed("GENE2")
+
+
+@pytest.mark.parametrize("judge, reason", [
+    (lambda made: made.assessed("GENE1"), "GENE2"),  # The module forgot it, or crashed inside
+    (lambda made: (judge_all(made), made.not_assessed("GENE2", "gate_failed", "No reads.")), "GENE2"),
+    (lambda made: (judge_all(made), made.assessed("GENE3")), "GENE3"),
+    (lambda made: (made.assessed("GENE1"), made.not_assessed("GENE2", "gate_failed", "")), "reason"),
+    (lambda made: (made.assessed("GENE1"), made.not_assessed("GENE2", "unknown", "No reads.")), "unknown"),
+], ids=["without a judgment", "judged twice", "unknown", "without a reason", "with an unknown cause"])
+def test_no_document_is_written_if_a_locus_is(tmp_path, judge, reason):
+    with pytest.raises(ValueError, match=reason):
+        result(judge).write(tmp_path / "result.json")
+    assert not [*tmp_path.iterdir()]
+
+
+@pytest.mark.parametrize("change", [
+    {"state": "no_finding", "findings": None}, {"state": "no_finding", "not_assessed": {"cause": "always", "reason": "Never."}}, {"state": "finding"},
+    {"state": "not_assessed", "not_assessed": {"cause": "always", "reason": "Never."}}, {"name": "GENE1"},
+    {"regions": [{"chromosome": "chr1", "start": 5, "end": 5}]},
+])
+def test_a_document_that_contradicts_itself_is_found(tmp_path, change):
+    document = written(tmp_path, judge_all)
+    assert broken_rules(document) == []
+    document["loci"][1] |= change
+    problem, = broken_rules(document)
+    assert document["loci"][1]["name"] in problem
+
+
+@pytest.mark.parametrize("options", [("GENE 1", "A gene"), ("GENE1", ""), ("GENE1", "A gene", (), [("chr1", 5, 5)]), ("GENE1", "A gene", (), [("", 1, 5)])])
+def test_a_locus_without_a_name_or_a_place_is_refused(options):
+    with pytest.raises(ValueError):
+        Locus(*options)

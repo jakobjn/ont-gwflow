@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "error_mode": "read_depth",
+  "not_assessed": [
+    {
+      "caller": "spectre",
+      "reason": "Spectre is switched off."
+    }
+  ],
+  "regions": [
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chr1",
+      "start": 0,
+      "end": 2000000,
+      "expected_copies": 2,
+      "reason": null
+    },
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chr2",
+      "start": 0,
+      "end": 2000000,
+      "expected_copies": 2,
+      "reason": null
+    }
+  ],
+  "cnvs": []
+}
