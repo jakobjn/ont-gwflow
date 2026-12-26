@@ -218,8 +218,8 @@ max_sv_length = 10000
 # the types of cells, and nobody has measured what that does.
 use_methylation = true
 
-# The modules judge what the callers of the whole genome cannot. A module that is switched off has a result too, which says that it was not assessed. Limits that
-# depend on the depth are not validated yet, so no value here is one: a module measures its depth and only reports it.
+# The modules judge what the callers of the whole genome cannot. A module that is switched off has a result too, which says that it was not assessed. A module
+# measures its depth and reports it. No limit on the depth is validated yet, so the only ones here are the smallest numbers of reads that the tools themselves use.
 [modules]
 with_locityper = true
 with_parakit = true

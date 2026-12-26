@@ -142,7 +142,7 @@ Every module writes [a document of the same form](../../types/gwflow-ont-module-
 | Result | File in `S1/A3/modules/` | What it judges |
 | --- | --- | --- |
 | `modules/locityper_result` | `locityper/result.json` | [Which haplotypes of a pangenome fit genes such as those of HLA best](../../tools/gwflow-ont-locityper#the-genotypes-of-a-sample). This is no diagnosis, and the haplotypes can identify a person. |
-| `modules/parakit_result` | `parakit/result.json` | [Known variants of CYP21A2, and its fusions with the pseudogene](../../tools/gwflow-ont-parakit). It finds only a few of the known variants, so nothing found does not mean that the gene is normal. |
+| `modules/parakit_result` | `parakit/result.json` | [Some known variants of CYP21A2, and its fusions with the pseudogene](../../tools/gwflow-ont-parakit). It finds only a few of the known variants, so nothing found does not mean that the gene is normal. |
 | `modules/mitoscope_result` | `mitoscope/result.json` | [Small variants and large deletions of the mitochondrial genome](../../tools/gwflow-ont-mitoscope). No caller of the whole genome looks there. |
 | `modules/homozygosity_result` | `homozygosity/result.json` | [Long stretches in which both copies of a chromosome are the same](../../tools/gwflow-ont-homozygosity). **It can say something about the family**, so follow your rules for such findings. |
 | `modules/never_assessed_result` | `unassessed/never_assessed.json` | Nothing: SMN1 and SMN2, PMS2, GBA1, and the genes that share their regions |

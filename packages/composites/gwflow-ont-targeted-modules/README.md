@@ -5,7 +5,7 @@ Judges the genes and regions that the callers of the whole genome cannot, and sa
 | Child | Tool package | What it judges |
 | --- | --- | --- |
 | `locityper` | [locityper](../../tools/gwflow-ont-locityper) | Which haplotypes of a pangenome fit genes such as those of HLA best |
-| `parakit` | [parakit](../../tools/gwflow-ont-parakit) | Known variants of CYP21A2, and its fusions with the pseudogene |
+| `parakit` | [parakit](../../tools/gwflow-ont-parakit) | Some known variants of CYP21A2, and its fusions with the pseudogene |
 | `mitoscope` | [mitoscope](../../tools/gwflow-ont-mitoscope) | Small variants and large deletions of the mitochondrial genome |
 | `homozygosity` | [homozygosity](../../tools/gwflow-ont-homozygosity) | Long stretches in which both copies of a chromosome are the same |
 | `unassessed` | [unassessed](../../tools/gwflow-ont-unassessed) | Nothing. It writes the result of each module that does not run, and of `never_assessed`. |

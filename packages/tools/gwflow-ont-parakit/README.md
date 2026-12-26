@@ -1,6 +1,6 @@
 # gwflow-ont-parakit
 
-Finds known variants of CYP21A2, and its fusions with the pseudogene CYP21A1P, with [Parakit](https://github.com/jmonlong/parakit) 0.2.0. Such changes cause congenital adrenal hyperplasia.
+Finds some known variants of CYP21A2, and its fusions with the pseudogene CYP21A1P, with [Parakit](https://github.com/jmonlong/parakit) 0.2.0. Such changes cause congenital adrenal hyperplasia.
 
 The gene and the pseudogene lie in two copies of the same 33,000 bases, the RCCX modules. A person can have more or fewer modules, and an aligner cannot tell them apart well. Parakit aligns the reads to a graph of
 public genomes in which both modules are one, and then looks at the places where they differ.

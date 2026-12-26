@@ -29,6 +29,6 @@ class ParakitReference:
 def parakit_loci() -> list[Locus]:
     """The loci of this module."""
     return [
-        Locus("known_variants", "Known variants of CYP21A2 (congenital adrenal hyperplasia)", ["CYP21A2"], [CYP21A2]),
-        Locus("fusions", "Fusions of CYP21A2 with its pseudogene CYP21A1P (congenital adrenal hyperplasia)", ["CYP21A2"], [CYP21A2, CYP21A1P]),
+        Locus("known_variants", "Some known variants of CYP21A2, mostly those that also occur in its pseudogene (congenital adrenal hyperplasia)", ["CYP21A2"], [CYP21A2]),
+        Locus("fusions", "Fusions of CYP21A2 with its pseudogene CYP21A1P, but not every deletion of the whole gene (congenital adrenal hyperplasia)", ["CYP21A2"], [CYP21A2, CYP21A1P]),
     ]

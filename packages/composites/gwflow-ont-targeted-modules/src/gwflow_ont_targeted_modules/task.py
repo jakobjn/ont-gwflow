@@ -26,7 +26,7 @@ class Module:
 # The modules that can run
 MODULES = {
     "locityper": Module("Genes with very different haplotypes, such as those of HLA", ("locityper_loci", "locityper_kmers", "locityper_db")),
-    "parakit": Module("Known variants of CYP21A2, and its fusions with the pseudogene (congenital adrenal hyperplasia)",
+    "parakit": Module("Some known variants of CYP21A2, and its fusions with the pseudogene (congenital adrenal hyperplasia)",
                       ("parakit_graph", "parakit_nodes", "parakit_config", "parakit_clinvar")),
     "mitoscope": Module("Small variants and large deletions of the mitochondrial genome", ("mitoscope_fasta", "mitoscope_kmers_pre", "mitoscope_kmers_suf")),
     "homozygosity": Module("Long stretches in which both copies of a chromosome are the same"),
