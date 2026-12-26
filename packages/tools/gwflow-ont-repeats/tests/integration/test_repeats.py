@@ -15,7 +15,7 @@ PARAMETERS = {"min_reads": 3, "min_mapping_quality": 10, "min_base_quality": 0}
 def karyotype(sexes="XY", copies={}, name=None):
     return {"schema_version": 1, "karyotype": name or f"46,{sexes}", "sex_chromosomes": sexes, "reason": None if "not_confident" not in (name, sexes) else "It is not clear.",
             "autosome_depth": 20, "chromosomes": [
-                {"chromosome": contig, "depth": 20, "bins": 20, "copies": number, "low_copies": number - 0.2, "high_copies": number + 0.2} for contig, number in copies.items()]}
+                {"chromosome": contig, "depth": 20, "bins": 20, "copies": number, "low_copies": number - 0.2, "high_copies": number + 0.2, "whole_copies": round(number)} for contig, number in copies.items()]}
 
 
 @pytest.fixture

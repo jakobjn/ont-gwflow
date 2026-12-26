@@ -126,7 +126,7 @@ their jobs to choose the ploidy.
 ```json
 {
   "schema_version": 1, "karyotype": "47,XY,+21", "sex_chromosomes": "XY", "reason": null, "autosome_depth": 31.2,
-  "chromosomes": [{"chromosome": "chr1", "depth": 31.3, "bins": 195, "copies": 2.01, "low_copies": 1.95, "high_copies": 2.08}, …]
+  "chromosomes": [{"chromosome": "chr1", "depth": 31.3, "bins": 195, "copies": 2.01, "low_copies": 1.95, "high_copies": 2.08, "whole_copies": 2}, …]
 }
 ```
 
@@ -137,6 +137,7 @@ their jobs to choose the ploidy.
   Then no heterozygous variant is lost.
 - `copies` is the number of copies before rounding, relative to `autosome_depth`, which stands for two copies. It is the median of `bins` stretches of the chromosome, and
   `low_copies` and `high_copies` are two of their quantiles. In a mosaic, all three are shifted alike. If a part of the chromosome has another number of copies, they lie apart.
+- **`whole_copies` is the number of copies if it is clear, and otherwise null.** One unclear chromosome makes the whole `karyotype` `not_confident`, but the others keep their number.
 
 ## Depth calls
 

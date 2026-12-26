@@ -11,7 +11,8 @@
       "bins": 30,
       "copies": 2,
       "low_copies": 1.8,
-      "high_copies": 2.2
+      "high_copies": 2.2,
+      "whole_copies": 2
     },
     {
       "chromosome": "chr2",
@@ -19,7 +20,8 @@
       "bins": 30,
       "copies": 2,
       "low_copies": 1.8,
-      "high_copies": 2.2
+      "high_copies": 2.2,
+      "whole_copies": 2
     },
     {
       "chromosome": "chr3",
@@ -27,7 +29,8 @@
       "bins": 30,
       "copies": 2,
       "low_copies": 1.8,
-      "high_copies": 2.2
+      "high_copies": 2.2,
+      "whole_copies": 2
     }
   ]
 }

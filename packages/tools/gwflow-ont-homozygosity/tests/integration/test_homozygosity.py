@@ -31,7 +31,7 @@ def callset(same, only=(), missing=(), extra=(), sample="S1"):
 def karyotype(name="46,XX", sexes="XX", copies={}):
     return {"schema_version": 1, "karyotype": name, "sex_chromosomes": sexes, "reason": None if "not_confident" not in (name, sexes) else "It is not clear.",
             "autosome_depth": 30, "chromosomes": [
-                {"chromosome": contig, "depth": 30, "bins": 30, "copies": copies.get(contig, 2), "low_copies": 1.8, "high_copies": 2.2} for contig in CONTIGS if contig not in ("chrM", "chrY")]}
+                {"chromosome": contig, "depth": 30, "bins": 30, "copies": copies.get(contig, 2), "low_copies": 1.8, "high_copies": 2.2, "whole_copies": None} for contig in CONTIGS if contig not in ("chrM", "chrY")]}
 
 
 def cnvs(*judged, deletions=()):

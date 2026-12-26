@@ -22,7 +22,7 @@ MAP = "minimap2 -ax lr:hq -t 2 genome.fa {name}.fq 2> /dev/null | samtools sort 
 
 def karyotype(name="46,XX", **copies):
     return {"schema_version": 1, "karyotype": name, "sex_chromosomes": "XX", "reason": "It is not clear." if name == "not_confident" else None, "autosome_depth": 16, "chromosomes": [
-        {"chromosome": contig, "depth": 16, "bins": 30, "copies": copies.get(contig, 2), "low_copies": 1.8, "high_copies": 2.2} for contig in GENOME if contig != "chrEBV"]}
+        {"chromosome": contig, "depth": 16, "bins": 30, "copies": copies.get(contig, 2), "low_copies": 1.8, "high_copies": 2.2, "whole_copies": None} for contig in GENOME if contig != "chrEBV"]}
 
 
 @pytest.fixture

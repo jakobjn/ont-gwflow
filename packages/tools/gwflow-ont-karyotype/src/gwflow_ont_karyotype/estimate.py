@@ -35,7 +35,7 @@ def main():
     write("karyotype.json", {
         "schema_version": 1, "karyotype": karyotype, "sex_chromosomes": sex_chromosomes, "reason": reason, "autosome_depth": two_copies,
         "chromosomes": [{"chromosome": chromosome, "depth": depths[chromosome], "bins": len(bins[chromosome]),
-                         **copies.get(chromosome, Copies())._asdict()} for chromosome in CHROMOSOMES if chromosome in depths],
+                         **copies.get(chromosome, Copies())._asdict(), "whole_copies": whole.get(chromosome)} for chromosome in CHROMOSOMES if chromosome in depths],
     })
 
     metrics = {"karyotype": (None, reason) if karyotype == UNKNOWN else (karyotype, None)}

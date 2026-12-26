@@ -143,17 +143,20 @@ class KaryotypeTests(unittest.TestCase):
                 self.assertEqual((found["karyotype"], found["sex_chromosomes"]), ("not_confident", "not_confident"))
                 self.assertTrue(found["reason"].startswith(reason), found["reason"])
                 self.assertEqual(metrics, {"karyotype": (None, found["reason"])})
-                self.assertTrue(all(row["copies"] is None for row in found["chromosomes"]))
+                self.assertTrue(all(row["copies"] is row["whole_copies"] is None for row in found["chromosomes"]))
 
     def test_the_copies_of_each_chromosome_are_listed(self):
         """The verdict repeats the metrics, so that a reviewer can tell a mosaic from a change of one part."""
         found, metrics = estimate(MALE | {"chrY": [(8, 12.6), (12, 15.6)]})
         self.assertEqual(len(found["chromosomes"]), 24)
         self.assertEqual(found["chromosomes"][-2:], [
-            {"chromosome": "chrX", "depth": 15.0, "bins": 20, "copies": 1.0, "low_copies": 1.0, "high_copies": 1.0},
-            {"chromosome": "chrY", "depth": 15.6, "bins": 20, "copies": 1.04, "low_copies": 0.84, "high_copies": 1.04}])
+            {"chromosome": "chrX", "depth": 15.0, "bins": 20, "copies": 1.0, "low_copies": 1.0, "high_copies": 1.0, "whole_copies": 1},
+            {"chromosome": "chrY", "depth": 15.6, "bins": 20, "copies": 1.04, "low_copies": 0.84, "high_copies": 1.04, "whole_copies": 1}])
         self.assertEqual(metrics.keys(), {"karyotype", *(f"{chromosome.lower()}_copies" for chromosome in MALE)})
         self.assertEqual(metrics["chry_copies"], ("median 1.04, 25% quantile 0.84, 75% quantile 1.04", None))
+        # A chromosome keeps its number if another one is unclear.
+        found, _ = estimate(MALE | {"chr21": 45.0, "chr8": 36.0})
+        self.assertEqual({row["chromosome"]: row["whole_copies"] for row in found["chromosomes"] if row["whole_copies"] != 2}, {"chr21": 3, "chr8": None, "chrX": 1, "chrY": 1})
         _, metrics = estimate(MALE, quantile=0.125)
         self.assertEqual(metrics["chr1_copies"], ("median 2, 12.5% quantile 2, 87.5% quantile 2", None))
 

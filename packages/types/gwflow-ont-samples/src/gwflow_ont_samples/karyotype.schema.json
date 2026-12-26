@@ -34,14 +34,15 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["chromosome", "depth", "bins", "copies", "low_copies", "high_copies"],
+        "required": ["chromosome", "depth", "bins", "copies", "low_copies", "high_copies", "whole_copies"],
         "properties": {
           "chromosome": {"type": "string", "pattern": "^chr([1-9]|1[0-9]|2[0-2]|X|Y)$"},
           "depth": {"description": "The median depth of its bins.", "type": "number", "minimum": 0},
           "bins": {"description": "The number of stretches in which the depth was measured.", "type": "integer", "minimum": 1},
           "copies": {"description": "The median of the bins. Null if the depth is too low.", "type": ["number", "null"], "minimum": 0},
           "low_copies": {"description": "A low quantile of the bins, which the science profile chooses.", "type": ["number", "null"], "minimum": 0},
-          "high_copies": {"description": "The high quantile that belongs to it.", "type": ["number", "null"], "minimum": 0}
+          "high_copies": {"description": "The high quantile that belongs to it.", "type": ["number", "null"], "minimum": 0},
+          "whole_copies": {"description": "The number of copies, if it is clear. Null if it is not, or if nothing was measured. Then assume nothing.", "type": ["integer", "null"], "minimum": 0}
         }
       }
     }
