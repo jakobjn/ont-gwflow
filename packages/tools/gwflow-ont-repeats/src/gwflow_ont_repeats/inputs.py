@@ -34,4 +34,4 @@ def repeat_loci(catalogue: RepeatCatalogue, names: Sequence[str]) -> list[Locus]
     if unknown := [name for name in names if name not in entries]:
         raise ValueError(f"{catalogue.version} has no locus {', '.join(unknown)}")
     return [Locus(name, f"Length of the repeat in {entry['gene']} ({name} in {catalogue.version})", [entry["gene"]],
-                  [(entry["chrom"], entry["start_hg38"], entry["stop_hg38"])]) for name in names for entry in [entries[name]]]
+                  [(entry["chrom"], entry["start_hg38"], entry["stop_hg38"])], decides=["small", "structural"]) for name in names for entry in [entries[name]]]

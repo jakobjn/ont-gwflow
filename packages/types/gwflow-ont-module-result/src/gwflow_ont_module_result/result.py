@@ -20,9 +20,18 @@ class ModuleResult:
         self.measurements = []
 
     @staticmethod
-    def finding(kind, summary, regions=(), **details):
-        """`summary` is a sentence for the reader, `regions` has (chromosome, start, end), and `details` the values behind the summary."""
-        return {"kind": kind, "summary": summary, "regions": [dict(zip(("chromosome", "start", "end"), region)) for region in regions], "details": details}
+    def finding(kind, summary, regions=(), variants=(), **details):
+        """`summary` is a sentence for the reader, `regions` has (chromosome, start, end), `variants` what `variant` makes, and `details` the values behind the summary."""
+        return {"kind": kind, "summary": summary, "regions": [dict(zip(("chromosome", "start", "end"), region)) for region in regions], "variants": [*variants], "details": details}
+
+    @staticmethod
+    def variant(chromosome, position, reference, alternative, type=None, end=None, share=None, records=()):
+        """A variant as a VCF file has it, so that the integration can compare it with the callset, and add it if it is missing there.
+
+        `type` is that of a structural variant, such as DEL or BND, and `share` is the share of the molecules with the variant, for chrM. `records` has the IDs of the records of the
+        callset that the module already knows to be the same event.
+        """
+        return {"chromosome": chromosome, "position": position, "reference": reference, "alternative": alternative, "type": type, "end": end, "share": share, "records": [*records]}
 
     def assessed(self, name, findings=()):
         """The module could have seen a finding here. Without one, the reader is told that there is none."""
@@ -37,7 +46,7 @@ class ModuleResult:
         self.measurements.append({"metric": metric, "value": value, "reason": reason})
 
     def write(self, path):
-        document = {"schema_version": 1, "module": self.module, "sample": self.sample, "loci": self.loci, "measurements": self.measurements,
+        document = {"schema_version": 2, "module": self.module, "sample": self.sample, "loci": self.loci, "measurements": self.measurements,
                     "limitations": self.limitations}
         if problems := broken_rules(document):
             raise ValueError("\n".join(problems))
@@ -69,4 +78,8 @@ def broken_rules(document):
         for region in locus["regions"] + [region for finding in findings or () for region in finding["regions"]]:
             if region["start"] >= region["end"]:
                 found.append(f"The locus {name} has an empty region: {region['chromosome']}:{region['start']}-{region['end']}")
+        for variant in (variant for finding in findings or () for variant in finding["variants"]):
+            # Position 0 of a breakend stands for the end of a chromosome.
+            if variant["position"] < (variant["type"] != "BND") or variant["alternative"].startswith("<") and (variant["end"] or 0) < variant["position"]:
+                found.append(f"The locus {name} has a variant without a place, or with an end before its start: {variant['chromosome']}:{variant['position']}-{variant['end']}")
     return found

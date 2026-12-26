@@ -76,6 +76,11 @@ def test_changes_and_deletions_are_found_and_copies_in_the_nucleus_are_not(judge
     deletion, = locus(found["changed"], "large_deletions")["findings"]
     assert deletion["kind"] == "mitochondrial_deletion" and deletion["regions"] == [{"chromosome": "chrM", "start": 8469, "end": 13446}]
     assert deletion["details"]["length"] == 4977 and 0.1 < deletion["details"]["share"] < 0.35
+    # What the integration adds to the callset
+    variant, = heteroplasmic["variants"]
+    assert [variant[name] for name in ("chromosome", "position", "reference", "alternative", "type", "share")] == ["chrM", 3243, "A", "G", None, heteroplasmic["details"]["share"]]
+    variant, = deletion["variants"]
+    assert [variant[name] for name in ("position", "reference", "alternative", "type", "end", "share")] == [8469, "N", "<DEL>", "DEL", 13446, deletion["details"]["share"]]
     values = measured(found["changed"])
     assert values["reads_like_nuclear_copies"] == 60 and values["reads_used"] == 514 and values["variants_below_the_reported_share"] >= 1, values
     assert [locus["state"] for locus in found["same"]["loci"]] == ["no_finding", "no_finding", "not_assessed"], found["same"]

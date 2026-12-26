@@ -5,7 +5,7 @@ import json
 import pytest
 from gwflow_ont_module_result import Locus, ModuleResult, broken_rules
 
-LOCI = [Locus("GENE1", "Copies of GENE1", ["GENE1", "GENE1P"], [("chr1", 100, 200), ("chr1", 500, 600)]), Locus("GENE2", "GENE2")]
+LOCI = [Locus("GENE1", "Copies of GENE1", ["GENE1", "GENE1P"], [("chr1", 100, 200), ("chr1", 500, 600)], decides=["structural"]), Locus("GENE2", "GENE2", decides=[])]
 
 
 def result(judge, loci=LOCI):
@@ -23,14 +23,18 @@ def written(tmp_path, judge, **options):
 def test_each_locus_has_its_state(tmp_path):
     def judge(made):
         made.assessed("GENE2")
-        made.assessed("GENE1", [made.finding("copies", "There are 3 copies.", [("chr1", 100, 200)], copies=3)])
+        variants = [made.variant("chr1", 100, "N", "<DUP>", type="DUP", end=200), made.variant("chr1", 150, "A", "G", share=0.4, records=["v7"])]
+        made.assessed("GENE1", [made.finding("copies", "There are 3 copies.", [("chr1", 100, 200)], variants, copies=3)])
         made.measure("read_n50", 12000)
 
     document = written(tmp_path, judge)
     first, second = document["loci"]  # In the order of the module, whatever was judged first
     assert (first["name"], first["state"], first["not_assessed"], first["genes"]) == ("GENE1", "finding", None, ["GENE1", "GENE1P"])
     assert first["findings"] == [{"kind": "copies", "summary": "There are 3 copies.", "details": {"copies": 3},
-                                  "regions": [{"chromosome": "chr1", "start": 100, "end": 200}]}]
+                                  "regions": [{"chromosome": "chr1", "start": 100, "end": 200}], "variants": [
+                                      {"chromosome": "chr1", "position": 100, "reference": "N", "alternative": "<DUP>", "type": "DUP", "end": 200, "share": None, "records": []},
+                                      {"chromosome": "chr1", "position": 150, "reference": "A", "alternative": "G", "type": None, "end": None, "share": 0.4, "records": ["v7"]}]}]
+    assert (first["decides"], second["decides"]) == (["structural"], [])
     assert (second["state"], second["not_assessed"], second["findings"]) == ("no_finding", None, [])
     assert document["measurements"] == [{"metric": "read_n50", "value": 12000, "reason": None}]
     assert (document["module"], document["sample"], document["limitations"]) == ("example", "S1", ["It is only an example."])
@@ -81,4 +85,21 @@ def test_a_document_that_contradicts_itself_is_found(tmp_path, change):
 @pytest.mark.parametrize("options", [("GENE 1", "A gene"), ("GENE1", ""), ("GENE1", "A gene", (), [("chr1", 5, 5)]), ("GENE1", "A gene", (), [("", 1, 5)])])
 def test_a_locus_without_a_name_or_a_place_is_refused(options):
     with pytest.raises(ValueError):
-        Locus(*options)
+        Locus(*options, decides=[])
+
+
+def test_a_locus_says_what_it_decides():
+    """A module that only adds information must say so. Otherwise, nobody notices that a new module forgot it."""
+    with pytest.raises(TypeError, match="decides"):
+        Locus("GENE1", "A gene")
+    for wrong in (["snv"], "small"):
+        with pytest.raises(ValueError, match="decides"):
+            Locus("GENE1", "A gene", decides=wrong)
+
+
+@pytest.mark.parametrize("variant", [{"position": 100, "alternative": "<DEL>", "type": "DEL"}, {"position": 100, "alternative": "<DEL>", "type": "DEL", "end": 99}, {"position": 0, "alternative": "G"}])
+def test_a_variant_without_a_place_is_found(tmp_path, variant):
+    document = written(tmp_path, judge_all)
+    document["loci"][1] |= {"state": "finding", "findings": [ModuleResult.finding("deletion", "Something is missing.", variants=[ModuleResult.variant("chr1", reference="N", **variant)])]}
+    problem, = broken_rules(document)
+    assert "GENE2" in problem and "variant" in problem

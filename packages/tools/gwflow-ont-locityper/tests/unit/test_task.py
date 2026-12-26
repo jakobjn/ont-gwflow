@@ -15,7 +15,7 @@ def database(**options):
 
 def genotypes(**options):
     return locus_genotypes(**{"sample": AlignedSample("S1.A3", "a.bam", "a.bam.bai"), "karyotype": "k.json", "panel": Panel("g.fa", "g.fa.fai", "c.jf", "d.tar"),
-                              "loci": [Locus("HLA-A", "HLA-A", regions=[("chr6", 100, 200)])], "parameters": GenotypeParameters("chr17:72062001-76562000"),
+                              "loci": [Locus("HLA-A", "HLA-A", regions=[("chr6", 100, 200)], decides=())], "parameters": GenotypeParameters("chr17:72062001-76562000"),
                               "image": "/local/example.sif"} | options)
 
 
@@ -55,7 +55,7 @@ class LocityperTests(unittest.TestCase):
     def test_only_what_matters_changes_the_command_of_the_genotyping(self):
         spec = genotypes().targets["genotype"].spec
         self.assertNotEqual(spec, genotypes(parameters=GenotypeParameters("chr1:1-2")).targets["genotype"].spec)
-        self.assertNotEqual(spec, genotypes(loci=[Locus("HLA-B", "HLA-B", regions=[("chr6", 300, 400)])]).targets["genotype"].spec)
+        self.assertNotEqual(spec, genotypes(loci=[Locus("HLA-B", "HLA-B", regions=[("chr6", 300, 400)], decides=())]).targets["genotype"].spec)
         self.assertEqual(spec, genotypes(resources=Resources(8, "50g", "10:00:00")).targets["genotype"].spec)
 
     def test_the_loci_of_a_panel_come_from_its_bed_file(self):

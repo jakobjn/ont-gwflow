@@ -7,9 +7,9 @@ one such document, whether it ran or not.** Whoever combines or reports the resu
 
 | Name | What it is |
 | --- | --- |
-| `MODULE_RESULT_SCHEMA` | The [JSON Schema](src/gwflow_ont_module_result/module-result.schema.json) of the document, version 1. Check one with `schema_problems` of [gwflow-ont-samples](../gwflow-ont-samples), and with `broken_rules`. |
+| `MODULE_RESULT_SCHEMA` | The [JSON Schema](src/gwflow_ont_module_result/module-result.schema.json) of the document, version 2. Check one with `schema_problems` of [gwflow-ont-samples](../gwflow-ont-samples), and with `broken_rules`. |
 | `broken_rules(document)` | One line for each contradiction that the schema cannot state |
-| `Locus(name, title, genes, regions)` | One thing that a module judges |
+| `Locus(name, title, genes, regions, decides=)` | One thing that a module judges |
 | `ModuleResult` | Writes the document, and refuses to if a locus has no judgment |
 | `RESULT_PROGRAM` | The text of `ModuleResult`, for the command of a Task |
 
@@ -17,11 +17,11 @@ one such document, whether it ran or not.** Whoever combines or reports the resu
 
 ```json
 {
-  "schema_version": 1, "module": "homozygosity", "sample": "S1",
+  "schema_version": 2, "module": "homozygosity", "sample": "S1",
   "loci": [
-    {"name": "chr1", "title": "Long stretches of chr1 in which both copies are the same", "genes": [], "regions": [{"chromosome": "chr1", "start": 0, "end": 248956422}],
+    {"name": "chr1", "title": "Long stretches of chr1 in which both copies are the same", "genes": [], "regions": [{"chromosome": "chr1", "start": 0, "end": 248956422}], "decides": [],
      "state": "no_finding", "not_assessed": null, "findings": []},
-    {"name": "chrX", "title": "…", "genes": [], "regions": ["…"],
+    {"name": "chrX", "title": "…", "genes": [], "regions": ["…"], "decides": [],
      "state": "not_assessed", "not_assessed": {"cause": "gate_failed", "reason": "The sample has one copy of chrX, so there are no two copies to compare."}, "findings": null}
   ],
   "measurements": [{"metric": "stretches_that_are_mostly_deletions", "value": 0, "reason": null}],
@@ -31,8 +31,13 @@ one such document, whether it ran or not.** Whoever combines or reports the resu
 
 - **A locus is one question.** A module that can answer one question about a gene and not another has a locus for each, such as the known variants of a gene and its number of copies.
 - **`loci` has every locus of the module, in every sample.** So a locus that is missing is an error, and never means that there is nothing.
-- `regions` says where the module decides, and `genes` names every gene that this concerns, also one that only shares the region.
+- `regions` says which places the question is about, and `genes` names every gene that this concerns, also one that only shares the region.
+- **`decides` says whether the module has the last word there**, and about which classes of variants: `small`, `structural`, or `copy_number`. The [integration](../../tools/gwflow-ont-integration) then gives every variant of
+  the other callers in these regions the tier `check`, **also if the module gave no answer**. For the callers are known to be wrong there, and that is why the module exists. The list is empty if a module only adds
+  information, and above all if its regions are whole chromosomes.
 - A finding is something to tell. It is not always abnormal: the alleles of an HLA gene are a finding too. `summary` is a sentence for the reader, and `details` has the values behind it.
+- `variants` of a finding holds the variants that it is about, as a VCF file has them. The integration compares them with the callset, and adds those that are missing there. Leave the list empty if the finding is no variant, or if the
+  module does not know the alleles.
 - `measurements` are values that a reader should know. No limit on the depth is validated yet, so the depth belongs here. Only two things about the depth can decide that a locus is not assessed: the smallest number of reads that a tool itself uses, and a place or a haplotype without any read.
 - **`limitations` belongs to the findings.** Whoever shows one must show the other.
 
@@ -58,7 +63,8 @@ Put `RESULT_PROGRAM` in front of your own program in the command of the Task, an
 
 ```python
 result = ModuleResult("example", sample, loci, ["What this module can never see."])
-result.assessed("GENE1", [ModuleResult.finding("copies", "The sample has 3 copies of GENE1.", [("chr1", 100, 200)], copies=3)])
+more = ModuleResult.variant("chr1", 100, "N", "<DUP>", type="DUP", end=200)
+result.assessed("GENE1", [ModuleResult.finding("copies", "The sample has 3 copies of GENE1.", [("chr1", 100, 200)], [more], copies=3)])
 result.not_assessed("GENE2", "gate_failed", "No read covers GENE2.")
 result.measure("read_n50", 12000)
 result.write("result.json")

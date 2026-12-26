@@ -37,7 +37,7 @@ def panel_loci(bed: str | Path) -> list[Locus]:
     for line in Path(bed).read_text().splitlines():
         if line and not line.startswith("#"):
             chromosome, start, end, name = line.split("\t")[:4]
-            loci.append(Locus(name, f"{name}: the haplotypes of the pangenome that fit best", regions=[(chromosome, int(start), int(end))]))
+            loci.append(Locus(name, f"{name}: the haplotypes of the pangenome that fit best", regions=[(chromosome, int(start), int(end))], decides=()))
     if not loci:
         raise ValueError(f"{bed} has no loci")
     return loci

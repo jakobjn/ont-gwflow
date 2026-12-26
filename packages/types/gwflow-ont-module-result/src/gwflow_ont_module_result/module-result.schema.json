@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:module-result:1",
+  "$id": "urn:ont-gwflow:module-result:2",
   "title": "Module result",
   "description": "What one module says about its loci in one sample. It has every locus of the module, also those that were not assessed. Positions start at 0 and exclude the end, as in BED.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "module", "sample", "loci", "measurements", "limitations"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "module": {"$ref": "#/$defs/name"},
     "sample": {"description": "The Instance key of the sample.", "type": "string", "minLength": 1},
     "loci": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/locus"}},
@@ -36,12 +36,18 @@
     "locus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "title", "genes", "regions", "state", "not_assessed", "findings"],
+      "required": ["name", "title", "genes", "regions", "decides", "state", "not_assessed", "findings"],
       "properties": {
         "name": {"description": "It is unique in the document, and the same in every sample.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
         "title": {"description": "What was asked, as a reader sees it.", "type": "string", "minLength": 1},
         "genes": {"description": "Every gene that the judgment is about, also those that only share the region.", "type": "array", "items": {"type": "string", "minLength": 1}},
         "regions": {"description": "The places in the reference. Empty only if nobody chose them yet.", "type": "array", "items": {"$ref": "#/$defs/region"}},
+        "decides": {
+          "description": "The classes of variants about which the module has the last word in these regions. The callers of the whole genome are not believed there, also if the module was not assessed. Empty if the module only adds information.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["small", "structural", "copy_number"]}
+        },
         "state": {
           "description": "finding if there is something to tell, which is not always abnormal. no_finding only if the module looked and could have seen it.",
           "enum": ["finding", "no_finding", "not_assessed"]
@@ -69,12 +75,36 @@
     "finding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "summary", "regions", "details"],
+      "required": ["kind", "summary", "regions", "variants", "details"],
       "properties": {
         "kind": {"$ref": "#/$defs/name"},
         "summary": {"description": "A sentence for the reader. It says what was measured, and not what it means for the patient.", "type": "string", "minLength": 1},
         "regions": {"description": "The places of the finding. Empty if it is about the whole locus.", "type": "array", "items": {"$ref": "#/$defs/region"}},
+        "variants": {
+          "description": "The variants that the finding is about, as a VCF file has them. Empty if it is none, such as the length of a repeat, or if the module does not know its alleles.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/variant"}
+        },
         "details": {"description": "The values behind the summary by name. The README of the module explains them.", "type": "object"}
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chromosome", "position", "reference", "alternative", "type", "end", "share", "records"],
+      "properties": {
+        "chromosome": {"type": "string", "minLength": 1},
+        "position": {"description": "POS of a VCF file, which counts from 1.", "type": "integer", "minimum": 0},
+        "reference": {"type": "string", "pattern": "^[ACGTNacgtn]+$"},
+        "alternative": {"description": "A sequence, a symbol such as <DEL>, or a breakend.", "type": "string", "pattern": "^[^\\s,;]+$"},
+        "type": {"description": "SVTYPE of a structural variant. Null for a small one.", "type": ["string", "null"], "pattern": "^[A-Z]+$"},
+        "end": {"description": "The last base of a deletion, a duplication, or an inversion.", "type": ["integer", "null"], "minimum": 1},
+        "share": {"description": "The share of the molecules with the variant, for chrM, from 0 to 1.", "type": ["number", "null"], "minimum": 0},
+        "records": {
+          "description": "The records of the callset that the module already knows to be the same event, by their ID. Empty if it knows none.",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        }
       }
     },
     "region": {

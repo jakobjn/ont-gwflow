@@ -50,4 +50,4 @@ def _locus(row, version):
     return Locus(
         re.sub("[^A-Za-z0-9.-]+", "_", f"{(genes or names)[0]}_{chromosome}_{start + 1}"),
         f"Methylation of {', '.join(names)} at {chromosome}:{start + 1:,}-{end:,}. According to {version}, usually only the copy from the {parent} is methylated.",
-        genes, [(chromosome, start, end)])
+        genes, [(chromosome, start, end)], decides=())

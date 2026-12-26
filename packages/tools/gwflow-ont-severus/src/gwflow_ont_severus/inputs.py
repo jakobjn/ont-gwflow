@@ -15,4 +15,5 @@ def rearrangement_loci(contigs: Mapping[str, int]) -> list[Locus]:
     regions = [(name, 0, contigs[name]) for name in MAIN if name in contigs]
     if not regions:
         raise ValueError("The reference has none of the chromosomes chr1 to chr22, chrX, and chrY")
-    return [Locus(name, title, regions=regions) for name, title in KINDS.items()]
+    # They are whole chromosomes, so the module only adds what it finds to the calls there.
+    return [Locus(name, title, regions=regions, decides=()) for name, title in KINDS.items()]

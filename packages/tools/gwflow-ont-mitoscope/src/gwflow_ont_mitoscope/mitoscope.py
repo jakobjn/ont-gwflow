@@ -172,12 +172,15 @@ def read_callset(request):
 def describe_variant(position, ref, alt, share, reads):
     name = f"m.{position}{ref}>{alt}" if len(ref) == len(alt) == 1 else f"{ref} to {alt} at position {position}"
     text = f"{name} is in about {share:.0%} of the mitochondrial molecules ({reads} reads)."
-    return ModuleResult.finding("mitochondrial_variant", text, [(CONTIG, position - 1, position - 1 + len(ref))], position=position, ref=ref, alt=alt, share=round(share, 3), reads=reads)
+    return ModuleResult.finding("mitochondrial_variant", text, [(CONTIG, position - 1, position - 1 + len(ref))],
+                                [ModuleResult.variant(CONTIG, position, ref, alt, share=round(share, 3))], position=position, ref=ref, alt=alt, share=round(share, 3), reads=reads)
 
 
 def describe_deletion(start, end, share, reads):
     text = f"The bases {start + 1} to {end} ({end - start} bases) are missing in about {share:.0%} of the mitochondrial molecules ({reads} reads)."
-    return ModuleResult.finding("mitochondrial_deletion", text, [(CONTIG, start, end)], length=end - start, share=round(share, 3), reads=reads)
+    # The position of a symbolic allele is the base before it.
+    variant = ModuleResult.variant(CONTIG, start, "N", "<DEL>", type="DEL", end=end, share=round(share, 3))
+    return ModuleResult.finding("mitochondrial_deletion", text, [(CONTIG, start, end)], [variant], length=end - start, share=round(share, 3), reads=reads)
 
 
 def write_versions():

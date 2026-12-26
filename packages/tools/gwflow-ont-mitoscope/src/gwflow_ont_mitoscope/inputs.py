@@ -34,8 +34,8 @@ def mitoscope_loci() -> list[Locus]:
     """The loci of this module."""
     judged = [("chrM", END, LENGTH - END)]
     return [
-        Locus("small_variants", "Small variants of the mitochondrial genome", GENES, judged),
-        Locus("large_deletions", "Large deletions of the mitochondrial genome", GENES, judged),
+        Locus("small_variants", "Small variants of the mitochondrial genome", GENES, judged, decides=["small"]),
+        Locus("large_deletions", "Large deletions of the mitochondrial genome", GENES, judged, decides=["structural"]),
         Locus("origin", "Position 1 of the circular mitochondrial genome: the bases next to it, and deletions that go over it",
-              regions=[("chrM", 0, END), ("chrM", LENGTH - END, LENGTH)]),
+              regions=[("chrM", 0, END), ("chrM", LENGTH - END, LENGTH)], decides=["small", "structural"]),
     ]

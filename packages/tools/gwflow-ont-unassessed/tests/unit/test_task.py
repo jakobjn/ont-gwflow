@@ -3,7 +3,7 @@ import unittest
 from gwflow_ont_module_result import Locus
 from gwflow_ont_unassessed import Resources, UnassessedModule, unassessed_modules
 
-LOCUS = Locus("GENE1", "The copies of GENE1", ["GENE1"])
+LOCUS = Locus("GENE1", "The copies of GENE1", ["GENE1"], decides=())
 
 
 def build(sample="S1", modules={"copies": UnassessedModule([LOCUS], "always", "Never.")}, resources=Resources(), image="/local/example.sif", after=None):

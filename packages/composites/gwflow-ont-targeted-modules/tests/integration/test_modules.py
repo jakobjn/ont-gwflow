@@ -116,11 +116,17 @@ def test_a_module_that_does_not_run_names_the_loci_that_nobody_judged(run_direct
     run = run_directory(EXAMPLE, files={"workflow.py": WITH_LISTS, "profile.toml": profile} | KMERS | LISTS)
     run.run()
     run.wait()
-    found = {name: json.loads((run.results / f"S1/A3/modules/unassessed/{name}.json").read_text())["loci"] for name in ("repeats", "severus", "modkit")}
+    everything = {name: json.loads((run.results / f"S1/A3/modules/unassessed/{name}.json").read_text())["loci"] for name in [*CHILDREN[:-1], "never_assessed"]}
+    found = {name: everything[name] for name in ("repeats", "severus", "modkit")}
     assert {name: [locus["name"] for locus in loci] for name, loci in found.items()} == {
         "repeats": ["HD_HTT"], "severus": ["inversions", "translocations", "complex"], "modkit": ["SNURF_chr1_8001"]}
     assert "STRchive v0.0.0" in found["repeats"][0]["title"]
     assert "allows its use for research only" in found["modkit"][0]["not_assessed"]["reason"]
+    # Where a module has the last word about a class of variants, also if it did not run. A module whose regions are whole chromosomes must not take over every variant there.
+    assert {(module, locus["name"]): locus["decides"] for module, loci in everything.items() for locus in loci if locus["decides"]} == {
+        ("mitoscope", "small_variants"): ["small"], ("mitoscope", "large_deletions"): ["structural"], ("mitoscope", "origin"): ["small", "structural"],
+        ("parakit", "known_variants"): ["small"], ("parakit", "fusions"): ["structural", "copy_number"], ("repeats", "HD_HTT"): ["small", "structural"],
+        **{("never_assessed", name): ["small", "structural", "copy_number"] for name in ("SMN1_SMN2", "PMS2", "GBA1")}}
 
 
 def test_locityper_gets_the_files_of_the_sample_and_of_the_panel(run_directory, runtime_image, tmp_path):

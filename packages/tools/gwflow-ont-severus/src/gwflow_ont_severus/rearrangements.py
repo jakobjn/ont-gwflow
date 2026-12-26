@@ -26,7 +26,7 @@ def main():
     request = json.loads(sys.argv[1])
     chromosomes = {region["chromosome"] for region in request["loci"][0]["regions"]}
     result = ModuleResult("severus", request["sample"], request["loci"], LIMITATIONS)
-    callset = [*read_callset(request["sample"], chromosomes)]
+    callset = read_callset(request["sample"], chromosomes)
     reason = no_reads(chromosomes) or run_severus(request, result)
     if reason:
         # The file must not look like a callset in which nothing was found.
@@ -70,10 +70,13 @@ def run(command, **options):
 
 
 class Junction:
-    """Two places that are next to each other in the sample, but not in the reference. `turned` is whether one of the two sides is turned around."""
+    """Two places that are next to each other in the sample, but not in the reference. `turned` is whether one of the two sides is turned around, `place` the one of the record,
+    and `mate` its ALT if it is a breakend.
+    """
 
-    def __init__(self, places, kind, turned, info, tier):
-        self.places, self.kind, self.turned, self.info, self.tier = sorted(places), kind, turned, info, tier
+    def __init__(self, name, place, other, kind, mate, turned, info, tier):
+        self.place, self.places, self.kind, self.mate, self.turned, self.info, self.tier = place, sorted([place, other]), kind, mate, turned, info, tier
+        self.names = [name]
         self.reads_with = self.reads_without = None
         self.in_callset = []
 
@@ -99,6 +102,13 @@ class Junction:
         return {"places": [{"chromosome": contig, "position": position} for contig, position in self.places], "type": self.kind, "turned_around": self.turned,
                 "reads_with": self.reads_with, "reads_without": self.reads_without, "in_callset": [described(other) for other in self.in_callset]}
 
+    def variant(self, records):
+        """What the integration needs to find it in the callset by these IDs, or to add it if there is none."""
+        if self.mate:
+            return ModuleResult.variant(*self.place, "N", self.mate, type=self.kind, records=records)
+        (contig, start), (_, end) = self.places
+        return ModuleResult.variant(contig, max(start, 1), "N", f"<{self.kind}>", type=self.kind, end=max(start, end, 1), records=records)
+
 
 def described(junction):
     """A record of the merged callset."""
@@ -121,7 +131,7 @@ def read_vcf(lines, chromosomes):
         else:
             continue
         if {contig, other[0]} <= chromosomes:
-            yield name, Junction([(contig, position), other], kind, turned, info, tier), dict(zip(keys.split(":"), values.split(":")))
+            yield Junction(name, (contig, position), other, kind, mate and alt, turned, info, tier), dict(zip(keys.split(":"), values.split(":")))
 
 
 def read_callset(sample, chromosomes):
@@ -130,19 +140,20 @@ def read_callset(sample, chromosomes):
         header = next(line for line in lines if line.startswith("#CHROM"))
         if header.rstrip("\n").split("\t")[9:] != [sample]:
             raise ValueError("The callset is of another sample")
-        seen = set()
-        for _, junction, _ in read_vcf(lines, chromosomes):
-            key = junction.kind, junction.turned, *junction.places
-            if key not in seen:
-                yield junction
-            seen.add(key)
+        seen = {}
+        for junction, _ in read_vcf(lines, chromosomes):
+            first = seen.setdefault((junction.kind, junction.turned, *junction.places), junction)
+            if first is not junction:
+                first.names += junction.names
+        return [*seen.values()]
 
 
 def judge(result, callset, chromosomes, max_distance):
     """One finding for each event of Severus, and for each inversion or translocation that only the merged callset has."""
     complex_clusters = {line.split("\t")[0] for line in Path("clusters.tsv").read_text().splitlines() if line.split("\t")[1:2] == ["complex"]}
     events, rejected, simple = {}, [], 0
-    for name, junction, values in read_vcf(Path("severus.vcf").read_text().splitlines(), chromosomes):
+    for junction, values in read_vcf(Path("severus.vcf").read_text().splitlines(), chromosomes):
+        name, = junction.names
         if junction.kind == "BND" and name.endswith("_2"):
             continue  # The other side of the same junction
         if junction.tier != "PASS":
@@ -190,17 +201,18 @@ def event_finding(kind, junctions):
         text.append(f"The merged callset has {'it too' if whole else 'only a part of it'}: {in_words(known)}.")
     else:
         text.append("The merged callset has nothing like it.")
-    return finding(kind, text, junctions, ["severus", *callers(known)])
+    variants = [junction.variant([name for other in junction.in_callset for name in other.names]) for junction in junctions]
+    return finding(kind, text, junctions, variants, ["severus", *callers(known)])
 
 
 def callset_finding(kind, junction, reasons):
     text = [f"Only the merged callset has this: {junction} ({in_words([junction])}).", "Severus does not report it."]
     if reasons:
         text.append(f"It saw something there, and marked it as {' and '.join(sorted(reasons))}.")
-    return finding(kind, text, [junction], callers([junction]))
+    return finding(kind, text, [junction], [junction.variant(junction.names)], callers([junction]))
 
 
-def finding(kind, text, junctions, seen_by):
+def finding(kind, text, junctions, variants, seen_by):
     regions = []
     for junction in junctions:
         (first, start), (second, end) = junction.places
@@ -209,7 +221,7 @@ def finding(kind, text, junctions, seen_by):
             regions += [(contig, max(position - 1, 0), max(position, 1)) for contig, position in junction.places]
         else:  # An inversion, a deletion, or a duplication is what is between its places.
             regions.append((first, start, max(end, start + 1)))
-    return ModuleResult.finding(kind, " ".join(text), regions, tier="check", seen_by=seen_by, junctions=[junction.record() for junction in junctions])
+    return ModuleResult.finding(kind, " ".join(text), regions, variants, tier="check", seen_by=seen_by, junctions=[junction.record() for junction in junctions])
 
 
 def callers(junctions):

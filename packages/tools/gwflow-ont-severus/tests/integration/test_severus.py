@@ -61,7 +61,12 @@ def test_each_rearrangement_is_told_together_with_what_the_merged_callset_says(j
     assert [record["callers"] for record in junction["in_callset"]] == [["sniffles2", "cutesv"]]
     assert "The merged callset has it too" in inversion["summary"] and "sniffles2" in inversion["summary"]
 
+    # The callset calls it sv3, so the integration does not add it again.
+    variant, = inversion["variants"]
+    assert (variant["type"], variant["chromosome"], variant["records"]) == ("INV", "chr4", ["sv3"]) and abs(variant["position"] - 30000) < 10 and abs(variant["end"] - 60000) < 10
+
     # A caller of the whole genome has an inversion that Severus does not see.
+    assert [variant["records"] for variant in only_there["variants"]] == [["sv7"]]
     assert only_there["details"]["seen_by"] == ["cutesv"] and "Severus does not report it" in only_there["summary"]
 
     # The callset has one record for the two junctions, which are at the same place.
@@ -69,12 +74,15 @@ def test_each_rearrangement_is_told_together_with_what_the_merged_callset_says(j
     assert {region["chromosome"] for region in translocation["regions"]} == {"chr1", "chr2"} and len(translocation["details"]["junctions"]) == 2
     assert "The merged callset has it too: BND at chr1:40,000, check, from sniffles2." in translocation["summary"]
     assert {region["chromosome"] for region in other["regions"]} == {"chr2", "chrX"} and other["details"]["seen_by"] == ["svpg"]
+    assert [variant["records"] for variant in translocation["variants"]] == [["sv4"], ["sv4"]] and [variant["records"] for variant in other["variants"]] == [["sv6"]]
+    assert all(variant["type"] == "BND" and "chr2:" in variant["alternative"] and variant["end"] is None for variant in translocation["variants"])
     # VCF writes the position 0 for a breakend at the very end of a chromosome.
     assert at_the_end["regions"] == [{"chromosome": "chr1", "start": 0, "end": 1}, {"chromosome": "chr4", "start": 79999, "end": 80000}]
 
     event, = loci["complex"]["findings"]
     assert event["kind"] == "complex_rearrangement" and len(event["details"]["junctions"]) == 4
     assert "The merged callset has only a part of it: DEL at chr3:110,000, check, from cnvpytor." in event["summary"]
+    assert sorted((variant["records"], variant["type"]) for variant in event["variants"])[-1][0] == ["sv5"] and [variant["records"] for variant in event["variants"]].count([]) == 3
     # The ten deletions belong to the merged callset, and are no rearrangements.
     assert measured["left_to_the_callset"] == 10 and 15 < measured["median_depth"] < 25
 
