@@ -2,7 +2,8 @@
 
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
 a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. It then merges all callsets into one, in which each variant has its
-callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. Two people review the results, and a second run writes the report.
+callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. The [integration](../../tools/gwflow-ont-integration) puts everything into one last callset, and lists every place that nobody could judge.
+Two people review the results, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
@@ -61,9 +62,10 @@ right size. The intake Task compares the reads with the digest again.
 | `calls/sv` | `S1.A3` | `S1/A3/sv/` | The [structural variants](../../composites/gwflow-ont-sv-evidence) of Sniffles2, cuteSV, and SVPG, each in a folder, and one callset with those of longcallD in `consensus`. It names the callers of each variant, and has genotypes of kanpig. |
 | `calls/cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run |
 | `backbone` | `S1.A3` | `S1/A3/backbone/` | [One callset](../../composites/gwflow-ont-backbone) with the variants of all callers. Each variant has its callers, their kinds of evidence, and `PASS` or `check`. The calls that did not pass in `tiers` got a second look on a pangenome graph. The `verdict` flags a sample with more of them than are examined. `merge/calls.tsv.gz` says what became of every record of every caller. |
-| `phase` | `S1.A3` | `S1/A3/phase/` | The merged callset with the [phase](../../tools/gwflow-ont-longphase) of LongPhase. **`phased.vcf.gz` is the callset to review.** It has every record of `backbone`, and `UNPHASED` says why a variant has no phase. `genes.tsv` says how completely each gene is phased. |
+| `phase` | `S1.A3` | `S1/A3/phase/` | The merged callset with the [phase](../../tools/gwflow-ont-longphase) of LongPhase. It has every record of `backbone`, and `UNPHASED` says why a variant has no phase. `genes.tsv` says how completely each gene is phased. |
 | `haplotag` | `S1.A3` | `S1/A3/haplotag/` | A second copy of the alignment, in which the reads have the [haplotypes](../../tools/gwflow-ont-longphase/README.md#the-haplotagged-alignment) of these phase blocks. Later Tasks and the reviewers read this one. It needs as much disk as the first copy. |
 | `modules` | `S1.A3` | `S1/A3/modules/` | [What the callers cannot judge](#modules), such as the mitochondrial genome. It has a Task and a folder for each module. `unassessed` holds the results of what no module judged. |
+| `integration` | `S1.A3` | `S1/A3/integration/` | **[The callset to review](../../types/gwflow-ont-integrated-callset): `integrated.vcf.gz`.** It has every record of `phase`, every mosaic variant, and what only a module found, each with its last tier, the number of copies, every reason against it, and whether another method has to confirm it. `findings.json` has what the modules found, `unanswered.bed.gz` every place that nobody could judge, and `genes.tsv` says for each gene whether it was looked at. Every later step reads these files, and no earlier callset. |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
@@ -88,7 +90,7 @@ To close a sample, set `"closed": true` in `run.json`. The other samples do not 
 A record that cannot be used stops no other sample. Every gwflow command then writes a line such as this one to its error output:
 
 ```text
-No report for S1: reviews/S1.json: these results changed after the review: phase/vcf
+No report for S1: reviews/S1.json: these results changed after the review: integration/vcf
 ```
 
 | Reason | What to do |
@@ -100,37 +102,34 @@ No report for S1: reviews/S1.json: these results changed after the review: phase
 | The pipeline has not finished the results | Wait, or look for a failed job. |
 | A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
 
-- **A candidate is a record of the merged callset**, with the position and the alleles that it has there. The callset of a single caller cannot be used, because its `PASS` only means that this
-  caller believes its own call.
-
-  | `callset` | File |
-  | --- | --- |
-  | `phase/vcf` | `S1/A3/phase/phased.vcf.gz` |
-  | `backbone/resolve_mosaic_vcf` | `S1/A3/backbone/resolve/mosaic.vcf.gz`. No mosaic variant passes. |
-
-- **`check` means that a person has to look at the reads.** The variant has only one kind of evidence, or the callers contradict each other. The reviewers can report it, and the report then says
-  `check`. The fields `ERROR_MODES`, `MERGE`, `DEPTH`, `GRAPH`, and `GENOTYPES` say why. The READMEs of the [merge](../../tools/gwflow-ont-aardvark/README.md#what-the-comparison-says) and of the
-  [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) explain them. `S1/A3/backbone/resolve/unresolved.bed.gz` lists all regions with such variants. **No local assembly has looked
+- **A candidate is a record of the integrated callset**, `integration/vcf`, with the position and the alleles that it has there. The file is `S1/A3/integration/integrated.vcf.gz`. An earlier callset cannot be used, because its `PASS`
+  does not know what the other callers, the modules, and the karyotype say.
+- **`check` means that a person has to look at the reads.** [`WHY_CHECK`](../../types/gwflow-ont-integrated-callset/README.md#whether-it-can-be-believed) has every reason, such as only one kind of evidence, callers that contradict each other, a module that did not find the variant, or a genotype that does not fit the
+  number of copies. The reviewers can report such a variant, and the report gives the reasons. `CALLERS`, `ERROR_MODES`, `MERGE`, `DEPTH`, `GRAPH`, and `GENOTYPES` say more. The READMEs of the [merge](../../tools/gwflow-ont-aardvark/README.md#what-the-comparison-says) and of the
+  [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) explain them. `S1/A3/backbone/resolve/unresolved.bed.gz` lists all regions with variants that did not pass before the integration. **No local assembly has looked
   at any of them,** as its last column says.
+- **Read `ZYGOSITY` instead of the genotype.** The genotype has as many alleles as the karyotype has copies, such as `1` on the only chrX of a man. A variant that seems to be on both copies can be in a deletion of one of them.
+- **`CONFIRM` names the rules by which another method has to confirm a variant.** The report gives the reason of each. The laboratory decides about them in the [science profile](#science-profile). So far, every variant and every finding has the mark.
+- **Before you say that nothing was found in a gene, look it up in `S1/A3/integration/genes.tsv`.** It says for small, structural, and copy-number variants whether all, some, or none of the gene has an answer, and why.
 - **Two variants are on the same copy only if their phase block is the same,** which is `PS` in the callset. With another block, `0|1` in both means nothing, and the report shows the block with the
   genotype. This matters for two variants in one recessive gene. In `S1/A3/phase/genes.tsv`, `complete` means that all variants of the gene that are on one of two copies are in one block. A block can be wrong, so look at the reads and at
   `PHASE_VOTES` before you rely on it. See [how to read a phase](../../tools/gwflow-ont-longphase/README.md#read-this-before-you-use-a-phase).
 - **`GENOTYPE_BEFORE` marks a genotype that comes from the pangenome graph.** The field has the genotype of the callers.
-- **The report can show a variant only if it has a genotype with at least one copy.** The merged callset has all variants, also those that cannot be reported.
+- **The report can show a variant only if it has a genotype with at least one copy.** The integrated callset has all variants, also those that cannot be reported.
 
-  | Record in the merged callset | Can it be reported? |
+  | Record in the integrated callset | Can it be reported? |
   | --- | --- |
-  | Small variant | Yes |
+  | Small variant, also a mosaic one | Yes |
   | Deletion or insertion that kanpig, longcallD, or DeepVariant gave a genotype such as `0/1` | Yes |
   | Deletion or insertion with `./.` or `0/0`, which only Sniffles2, cuteSV, or SVPG found | No |
   | Inversion, translocation, or duplication. A duplication that a caller wrote as an insertion counts as one. | No. Nothing gives them a genotype, and an allele such as `<INV>` does not say where the variant ends. |
-  | Large copy-number variant | No. The report cannot show them yet. |
+  | Large copy-number variant, with `CLASS=copy_number` | No. The report cannot show them yet. |
+  | A variant that only a module found, with `WHY_CHECK=module_only` | No |
 
-  The callers did look for all of these. So the report says that it cannot show them, and names the results `sv/consensus_raw_calls` and `cnv/cnvs`. Those are the files
-  `S1/A3/sv/consensus/raw_calls.tsv` and `S1/A3/cnv/merge/cnvs.json`. **The reviewers have to read them**, because the report does not say whether there is an inversion.
-  The same applies to the results of the [modules](#modules).
-- **A variant in SMN1, SMN2, PMS2, GBA1, or a gene that shares their region cannot be trusted**, also with `PASS`. `S1/A3/modules/unassessed/never_assessed.json` has the regions and all genes. Nothing marks such a variant
-  in the callset, but every report names the genes.
+  So the report says that it cannot show them, and names the results `sv/consensus_raw_calls` and `cnv/cnvs`. Those are the files
+  `S1/A3/sv/consensus/raw_calls.tsv` and `S1/A3/cnv/merge/cnvs.json`. **The reviewers have to read these variants in the integrated callset**, because the report does not say whether there is an inversion.
+  The same applies to the results of the [modules](#modules), which are together in `S1/A3/integration/findings.json`.
+- **A variant in SMN1, SMN2, PMS2, GBA1, or a gene that shares their region cannot be trusted.** It is always `check`, with the reason `never_assessed`, and every report names the genes.
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
 - **Every report says "Not validated for clinical use"** until the release [counts as accepted](#when-a-release-counts-as-accepted). No setting takes the mark off.
@@ -152,7 +151,7 @@ Every module writes [a document of the same form](../../types/gwflow-ont-module-
 
 - A module whose own gate fails writes `not_assessed` with the cause `gate_failed`, and stops nothing.
 - A module that the science profile switches off, or whose files the bundle lacks, does not run. Its result is then in `unassessed/`, with the cause `switched_off`, and the report gives the reason.
-- A module that crashes stops the review of the sample.
+- A module that crashes stops the integration, and so the review of the sample.
 - The gates do not read these results, and no flag comes from them.
 
 ## When a sample stops
@@ -262,7 +261,7 @@ The parameters that decide results, such as the read-quality cut-off, are in [gw
 They change only with a release, and a run directory cannot override them.
 
 - The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
-  the stages `sv`, `cnv`, `backbone`, `phase`, and `modules` are provisional.
+  the stages `sv`, `cnv`, `backbone`, `phase`, `modules`, and `integration` are provisional.
 - **That DeepVariant and longcallD make different mistakes is an assumption.** It decides which small variants pass. `deepvariant_error_mode` in the table `backbone` takes it back.
 - **That the genotype on the pangenome graph is independent of the callers is an assumption too.** It lets calls of one caller pass, and settles conflicts. `graph_error_mode` takes it back.
 - `min_reads` in the table `backbone` is the depth that the second look needs at a call. It settles little in a sample with a depth of 10 or less.
@@ -273,6 +272,8 @@ They change only with a release, and a run directory cannot override them.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If
   you switch it on, Spectre uses the small variants of DeepVariant.
 
+- **`confirm` in the table `integration` has the rules by which another method has to confirm a result.** The first one applies to everything, because nothing is validated yet. The comments there say what to change once a class of variants is validated.
+- A place is callable for `integration` from the same quality on as for the second gate: `min_callable_genotype_quality` in the table `calls_gate`.
 - `with_locityper`, `with_parakit`, `with_mitoscope`, `with_homozygosity`, `with_repeats`, `with_severus`, and `with_modkit` in the table `modules` switch a module on or off.
 - **`with_modkit` is off, because the license of modkit allows its use for research only.** The plan is complete without it, and the report says that nobody assessed the methylation.
 - **`loci` in the table of `repeats` is empty until the laboratory has chosen the repeats.** Until then, no repeat is looked at, and the report says so. Three entries of STRchive v2.31.0 give everybody a finding, see

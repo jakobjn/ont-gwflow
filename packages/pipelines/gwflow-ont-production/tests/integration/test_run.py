@@ -29,7 +29,7 @@ CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-
 BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
                    "verdict": "quality-gate"}
 MODULE_IMAGES = {child: child for child in ("locityper", "parakit", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed")}
-STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "phase": "longphase", "haplotag": "longphase", "review": "clinical-report", "report": "clinical-report"}
+STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "phase": "longphase", "haplotag": "longphase", "integration": "integration", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
 # The first sample has only 10x, because the pipeline sets no minimum.
@@ -135,16 +135,17 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     phased = records(run.results / "S2/A3/phase/phased.vcf.gz")
     assert {fields(record)["UNPHASED"] for record in phased if record[0] == "chr21" and record[6] == "PASS" and genotype(record)["GT"] == "0/1"} == {"copies"}
     # A variant that DeepVariant and longcallD both found, on one copy
-    confirmed = next(record for record in phased if fields(record)["ERROR_MODES"] == "pileup,phased_consensus" and "|" in genotype(record)["GT"])
+    confirmed = next(record for record in records(run.results / "S2/A3/integration/integrated.vcf.gz")
+                     if fields(record).get("ERROR_MODES") == "pileup,phased_consensus" and "|" in genotype(record)["GT"] and record[6] == "PASS")
     chromosome, position, _, reference, alternative = confirmed[:5]
     call = genotype(confirmed)
     report = report_after_two_signatures(run, "S2", closed="S3", candidate={
-        "callset": "phase/vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
+        "callset": "integration/vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
         "decision": "report", "comment": ""})
-    assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>1 of 2 (GT {call['GT']}, phase block {call['PS']})</td><td>PASS</td>"
+    assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>heterozygous (GT {call['GT']}, phase block {call['PS']})</td><td>PASS</td>"
             "<td>deepvariant, longcalld</td>"
-            "<td>pileup, phased consensus</td>") in report
-    for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
+            "<td>pileup, phased consensus</td><td>not validated</td>") in report
+    for text in ("not validated: The laboratory has not validated this pipeline for any kind of result yet.", "Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
                  "Checks after the variant calling", "The check of ti tv ratio was not assessed.", "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
                  "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
                  "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs.",
@@ -171,7 +172,7 @@ def assert_the_third_sample_stops(run):
 
 def assert_the_sample_is_called(run, key, outcome):
     """Every caller of a usable sample has a result, and the merged callset holds all of them. The stopped sample has none, and does not get in the way."""
-    run.wait(f"modules__{key}.A3", timeout=900)
+    run.wait(f"integration__{key}.A3", timeout=900)
     results = run.results / f"{key}/A3"
     verdict = read_verdict(run, key)
     assert verdict["outcome"] == outcome
@@ -207,7 +208,8 @@ def assert_the_sample_is_called(run, key, outcome):
 
     assert_the_merged_callset_is_phased(results)
     assert_every_module_has_a_result(results, key)
-    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag", "modules"):
+    assert_the_last_callset_has_everything(results, key)
+    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag", "modules", "integration"):
         assert not (run.results / "S3/A3" / stage).exists(), stage
     return verdict
 
@@ -269,6 +271,33 @@ def assert_every_module_has_a_result(results, key):
     assert {document["sample"] for document in documents} == {key}
 
 
+def assert_the_last_callset_has_everything(results, key):
+    """The integrated callset has every variant with the number of copies of its chromosome, and the table of the genes has every gene. The integration can only lower a tier."""
+    found = records(results / "integration/integrated.vcf.gz")
+    before = {record[2]: record for path in ("phase/phased.vcf.gz", "backbone/resolve/mosaic.vcf.gz") for record in records(results / path)}
+    only_in_modules = {record[2] for record in found if fields(record).get("WHY_CHECK") == "module_only"}
+    assert {record[2] for record in found} == before.keys() | only_in_modules and len(found) == len(before) + len(only_in_modules)
+    copies = {"chrX": "1", "chrY": "1"} | ({"chr21": "3"} if key == "S2" else {})
+    for record in found:
+        info, call = fields(record), genotype(record)
+        assert record[2] in only_in_modules or record[6] == before[record[2]][6] or record[6] == "check", record
+        assert (record[6] == "PASS") == ("WHY_CHECK" not in info) and "not_validated" in info["CONFIRM"].split(","), record
+        if record[0] in copies and int(record[1]) > 1000:  # Behind the part that chrX and chrY share
+            assert info["EXPECTED_COPIES"] == copies[record[0]] and call.get("PS", ".") == ".", record
+            assert record[6] != "PASS" or len(call["GT"].split("/")) == int(copies[record[0]]), record
+        else:
+            assert info["EXPECTED_COPIES"] == "2", record
+    if key == "S2":
+        assert {genotype(record)["GT"] for record in found if record[0] == "chr21" and record[6] == "PASS"} >= {"0/1/."}
+    findings = json.loads((results / "integration/findings.json").read_text())
+    assert {module["module"] for module in findings["modules"]} == {*MODULES, "never_assessed"} and [entry["caller"] for entry in findings["callers_not_run"]] == ["qdnaseq", "spectre"]
+    with (results / "integration/genes.tsv").open() as lines:
+        looked_at = {gene["gene_name"]: gene for gene in csv.DictReader(lines, delimiter="\t")}
+    assert looked_at.keys() == {name for name, _ in GENOME.lengths} and all(gene["copies"] == copies.get(name, "2") for name, gene in looked_at.items()), looked_at
+    # The only caller of copy-number variants with its files judges chrX and chrY alone, because the invented chromosomes are short.
+    assert looked_at["chr1"]["copy_number"] == "no" and looked_at["chr1"]["copy_number_reasons"] == "not_judged", looked_at["chr1"]
+
+
 def assert_every_call_is_in_the_merged_callset(results):
     """The merge has a line for each allele of each caller, and each variant that it kept has a tier."""
     names, *rows = [line.split("\t") for line in gzip.decompress((results / "backbone/merge/calls.tsv.gz").read_bytes()).decode().splitlines()]
@@ -295,7 +324,8 @@ def assert_only_settings_in_use_are_listed(report, planned):
     rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
     assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
             ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10"),
-            ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000"), ("modules/homozygosity", "min snvs", "1,000")} <= rows
+            ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000"), ("modules/homozygosity", "min snvs", "1,000"),
+            ("integration", "max distance", "500"), ("integration", "min calls against", "3")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
     listed = {row[0] for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {

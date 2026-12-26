@@ -9,6 +9,9 @@ from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
 from gwflow_ont_gated_calls import CallerParameters, CallReferences, gated_calls
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
+from gwflow_ont_integration import Evidence, IntegrationParameters, integration
+from gwflow_ont_integration import Reference as IntegrationReference
+from gwflow_ont_integration import Resources as IntegrationResources
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longcalld import Reference as LongcalldReference
 from gwflow_ont_longphase import Annotation, HaplotagResources, PhaseParameters, PhaseResources, longphase_haplotag, longphase_phase
@@ -27,7 +30,7 @@ from .review import Reviews
 from .validate import describe
 
 CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
-STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "modules", "review", "report"
+STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "modules", "integration", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -86,6 +89,9 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
 
     phase_reference, annotation = PhaseReference(fasta, fai), Annotation(bundle.path("genes_gff3"), par_regions)
     phase_parameters = PhaseParameters(**science_parameters("phase"))
+    # A place has an answer from the same quality on that the gate counts as callable.
+    integration_parameters = IntegrationParameters(science_parameters("calls_gate")["min_callable_genotype_quality"], **science_parameters("integration"))
+    integration_resources = IntegrationResources(**resources["integration"])
     phase_resources, haplotag_resources = PhaseResources(**resources["phase"]), HaplotagResources(**resources["haplotag"])
 
     for sample in manifest.open_samples:
@@ -132,26 +138,42 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             ),
             alias="phase", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/phase",
         ).outputs
+        phased_callset = Callset(f"{sample.key}.{ARM}", phased["vcf"], phased["tbi"])
         haplotagged = workflow.task(
             longphase_haplotag(
-                callset=Callset(f"{sample.key}.{ARM}", phased["vcf"], phased["tbi"]), alignment=aligned_sample, reference=phase_reference,
+                callset=phased_callset, alignment=aligned_sample, reference=phase_reference,
                 resources=haplotag_resources, image=images.get("haplotag"),
             ),
             alias="haplotag", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/haplotag",
         ).outputs
-        # Every module has a result here, also one that does not run. A module that crashes stops the review.
+        # Every module has a result here, also one that does not run. A module that crashes stops the integration, and with it the review.
         modules = workflow.task(
             targeted_modules(
                 alignment=AlignedSample(f"{sample.key}.{ARM}", haplotagged["bam"], haplotagged["bai"]), untagged_alignment=aligned_sample,
-                callset=Callset(f"{sample.key}.{ARM}", phased["vcf"], phased["tbi"]), karyotype=aligned["karyotype"], cnvs=called["cnv_cnvs"],
+                callset=phased_callset, karyotype=aligned["karyotype"], cnvs=called["cnv_cnvs"],
                 contigs=call_references.deepvariant.contigs, references=module_references, parameters=module_parameters,
                 resources=resources["modules"], images=images.get("modules"),
             ),
             alias="modules", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/modules",
         ).outputs
+        # The last word about the sample. Every later Task takes its variants from here, and no earlier callset.
+        integrated = workflow.task(
+            integration(
+                evidence=Evidence(
+                    phased=phased_callset,
+                    mosaic=Callset(f"{sample.key}.{ARM}", merged["resolve_mosaic_vcf"], merged["resolve_mosaic_tbi"]),
+                    gvcf=called["deepvariant_gvcf"], cnvs=called["cnv_cnvs"], karyotype=aligned["karyotype"],
+                    phase_blocks=phased["blocks"], phase_genes=phased["genes"],
+                    modules={name.removesuffix("_result"): output for name, output in modules.items() if name.endswith("_result")},
+                ),
+                reference=IntegrationReference(bundle.path("genes_gff3"), par_regions), parameters=integration_parameters,
+                resources=integration_resources, image=images.get("integration"),
+            ),
+            alias="integration", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/integration",
+        ).outputs
         # The reviewers see all results in here, so those of a new Task belong here too.
         results = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
-        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged), ("modules", modules):
+        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged), ("modules", modules), ("integration", integrated):
             results |= {f"{stage}/{name}": output for name, output in outputs.items()}
         reviews.register(workflow, sample, ARM, results)
 

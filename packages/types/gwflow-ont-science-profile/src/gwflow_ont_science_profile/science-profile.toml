@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 16
+version = 17
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -301,6 +301,33 @@ min_studies = 3
 min_mapping_quality = 10
 # The default of modkit 0.6.4: --filter-percentile.
 unsure_calls = 0.1
+
+# The integration of all evidence. The quality from which a place is callable is `min_callable_genotype_quality` of the gate below.
+[integration.provisional]
+# How far a caller can place an end of a structural variant from the real one. The same distance as in the consensus of the structural variants: the default of
+# `truvari collapse` 5.5.0, --refdist.
+max_distance = 500
+# A deletion of one copy becomes `check` if this many small variants inside are heterozygous, and more than this share of all inside. On the only chrX of 10 men in the 20 callsets
+# below, up to 18% of the SNVs were heterozygous, and all of these are wrong. On the two copies of chr1 to chr22, it was at least 58%. The limit is a little below the middle.
+max_share_against = 0.35
+# An assumption. If 18% of the calls inside a true deletion are wrong, the only three there are all wrong in less than 1 of 100 deletions. For two, it would be 3 of 100.
+min_calls_against = 3
+
+# Which calls and findings another method has to confirm. The laboratory decides it, and the report shows the reason of each rule that applies.
+# The README of gwflow-ont-integration explains the conditions. A rule without one applies to every variant and to every finding of a module.
+#
+# This is the safest choice, because the laboratory has validated nothing yet. It also means that the mark does not tell one call from another. Once a class is validated, replace
+# the rule `not_validated` by two others, or the validated class keeps its mark, and leave the rule `check` as it is:
+# - One with `classes` that names every class that is still open, such as ["structural", "copy_number"].
+# - One with `modules` that names every module, because a rule with `classes` does not apply to findings.
+[[integration.provisional.confirm]]
+name = "not_validated"
+reason = "The laboratory has not validated this pipeline for any kind of result yet."
+
+[[integration.provisional.confirm]]
+name = "check"
+reason = "There is only one kind of evidence for this variant, or something contradicts it."
+tiers = ["check"]
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

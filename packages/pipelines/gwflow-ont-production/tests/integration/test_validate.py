@@ -15,6 +15,7 @@ import pytest
 import synthetic_reads as synthetic
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
+from gwflow_ont_integration import IntegrationParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longphase import PhaseParameters
 from gwflow_ont_production.register import STAGES
@@ -99,7 +100,7 @@ def write_site(run, bundle):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
-    single = "intake", "deepvariant", "longcalld", "phase", "haplotag", "review", "report"
+    single = "intake", "deepvariant", "longcalld", "phase", "haplotag", "integration", "review", "report"
     tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:],
               "images.backbone": BACKBONE_CHILDREN, "images.modules": MODULE_CHILDREN}
     run.write("site.toml", f"{named}\n" + "".join(
@@ -399,9 +400,9 @@ def aligned(key, children=WITHOUT_FILES):
 
 
 def called(key, cnv_children=("merge",), module_children=MODULES_WITHOUT_FILES):
-    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, the modules, and the review."""
+    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, the modules, the integration, and the review."""
     name, backbone, modules = f"calls__{key}.A3", f"backbone__{key}.A3", f"modules__{key}.A3"
-    return [f"review__{key}.A3", f"phase__{key}.A3", f"haplotag__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
+    return [f"review__{key}.A3", f"integration__{key}.A3", f"phase__{key}.A3", f"haplotag__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
             *(f"{name}/cnv/{child}" for child in cnv_children), modules, *(f"{modules}/{child}" for child in module_children)]
 
 
@@ -456,7 +457,7 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
         before |= inside
     whole = {name for name in dependencies if "/" not in name} - {"intake__S1.R1", "review__S1.A3"}
     assert dependencies["review__S1.A3"] == whole == {
-        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3", "modules__S1.A3"}, "The reviewers must know of every result"
+        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3", "modules__S1.A3", "integration__S1.A3"}, "The reviewers must know of every result"
     # The karyotype says how many copies of chrX and chrY to expect.
     assert dependencies["backbone__S1.A3/merge"] == {"calls__S1.A3", "align__S1.A3"}
     backbone = "backbone__S1.A3"
@@ -469,6 +470,8 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     # The variants are phased once, after all callers and the second look. The reads get the haplotypes of that phase, and not of another one.
     assert dependencies["phase__S1.A3"] == {"align__S1.A3", backbone}
     assert dependencies["haplotag__S1.A3"] == {"align__S1.A3", "phase__S1.A3"}
+    # The last callset has everything that was found, and needs all of it.
+    assert dependencies["integration__S1.A3"] == {"align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "modules__S1.A3"}
 
 
 def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
@@ -481,7 +484,7 @@ def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
     children = {f"{modules}/{child}" for child in PLANNED_MODULES}
     assert children <= dependencies[modules]
     later = {name for name in dependencies if children <= upstream(dependencies, name)} - {modules}
-    assert later == {"review__S1.A3"}
+    assert later == {"integration__S1.A3", "review__S1.A3"}
     assert dependencies[f"{modules}/locityper"] == {"align__S1.A3", "haplotag__S1.A3"}
     assert dependencies[f"{modules}/mitoscope"] == dependencies[f"{modules}/parakit"] == {"haplotag__S1.A3"}
     assert dependencies[f"{modules}/homozygosity"] == {"align__S1.A3", "calls__S1.A3", "phase__S1.A3"}
@@ -507,16 +510,16 @@ def test_the_report_names_the_results_of_every_caller():
 
     test_review.py checks what the report says about the modules.
 
-    The variants of DeepVariant and longcallD are shown as part of the stages `backbone` and `phase`. test_run.py checks that these have all of them.
+    The variants of DeepVariant and longcallD, and those of the stages `backbone` and `phase`, are in the integrated callset. test_run.py checks that it has all of them.
     """
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
-    merged = {"deepvariant", "longcalld"}
+    merged = {"deepvariant", "longcalld", "backbone", "phase"}
     assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "review", "report"}
 
 
 def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
-    """The filter of a single caller says PASS for a variant that nobody confirmed."""
-    assert CALLSETS.keys() == {"phase/vcf", "backbone/resolve_mosaic_vcf"}
+    """The filter of a single caller says PASS for a variant that nobody confirmed, and that of an earlier step for one that a module or the karyotype contradicts."""
+    assert CALLSETS.keys() == {"integration/vcf"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):
@@ -576,6 +579,20 @@ def test_the_values_of_a_module_are_provisional_and_have_a_source(module):
     """Whether a module runs is a decision and no value, so nothing validates it."""
     assert science_parameters("modules").keys() - set(provisional_parameters("modules")) == {f"with_{name}" for name in MODULES}
     assert_every_value_has_a_comment(f"modules.provisional.{module}")
+
+
+def test_the_values_of_the_integration_are_provisional_and_have_a_source():
+    """The quality of a callable place is the one of the gate, so that both files say the same about a place."""
+    values = science_parameters("integration")
+    assert values.keys() == set(provisional_parameters("integration")) == {field.name for field in dataclasses.fields(IntegrationParameters)} - {"min_genotype_quality"}
+    assert_every_value_has_a_comment("integration.provisional")
+    IntegrationParameters(20, **values)
+
+
+def test_everything_needs_confirmation_until_the_laboratory_has_validated_it():
+    """The first rule has no condition. So nobody can take a call without a mark for one that is sure."""
+    first, *_ = science_parameters("integration")["confirm"]
+    assert first.keys() == {"name", "reason"} and first["name"] == "not_validated"
 
 
 def assert_every_value_has_a_comment(name):

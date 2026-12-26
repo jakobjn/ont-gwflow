@@ -20,10 +20,11 @@ from release_manifests import release_manifest
 BUNDLE = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json"
 VERSION = tomllib.loads(files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text())["version"]
 CALLS = """##fileformat=VCFv4.2
+##CONFIRM=<ID=not_validated,Description="Nothing is validated yet.">
 #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
-chr20\t100123\t.\tA\tG\t50\tcheck\tCALLERS=longcalld;MERGE=one_caller;ERROR_MODES=phased_consensus\tGT\t0/1
+chr20\t100123\t.\tA\tG\t50\tcheck\tCALLERS=longcalld;MERGE=one_caller;ERROR_MODES=phased_consensus;ZYGOSITY=heterozygous;WHY_CHECK=one_error_mode;CONFIRM=not_validated\tGT\t0/1
 """
-VARIANT = {"callset": "phase/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G", "decision": "report",
+VARIANT = {"callset": "integration/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G", "decision": "report",
            "comment": ""}
 
 
@@ -115,7 +116,8 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     assert {name for name in after if after[name] != before.get(name)} == {name for name in after if name.startswith("report__S1.A3")}
     report = (run.results / "S1/A3/report/report.html").read_text()
     for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G",
-                 "<td>check</td><td>longcalld</td><td>phased consensus</td>",
+                 "<td>heterozygous (GT 0/1)</td><td>check: one error mode</td><td>longcalld</td><td>phased consensus</td><td>not validated</td>",
+                 "one error mode: There is only one independent kind of evidence.", "not validated: Nothing is validated yet.",
                  "Read the result cnv/cnvs.", ">Flag<",
                  "Not assessed: Small variants and large deletions of the mitochondrial genome. The reference bundle has no mitoscope_fasta.",
                  "Long stretches in which both copies of a chromosome are the same: this report cannot show them.", "Read the result modules/homozygosity_result.",
@@ -147,7 +149,7 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     run.wait("review__S1.A3")
     actions, (message,) = planned(run)
     assert actions == set()
-    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: backbone/resolve_mosaic_vcf, cnv/cnvs, modules/")
+    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: cnv/cnvs, integration/vcf, modules/")
     assert not (run.results / "S1/A3/report/report.html").exists()
 
 
@@ -166,13 +168,13 @@ REFUSED = {
     "a removed run": (lambda record: record | {"runs": record["runs"] | {"R2": "a" * 64}},
                       "these sequencing runs were added, removed, or changed after the review: R2"),
     "a callset that the report cannot show": (lambda record: record | {"candidates": [VARIANT | {"callset": "cnv/cnvs"}]},
-                                              "candidate 1 is from the callset cnv/cnvs, but the callsets are phase/vcf, "),
+                                              "candidate 1 is from the callset cnv/cnvs, but the callsets are integration/vcf"),
     "another release": (lambda record: record | {"release": record["release"] | {"science_profile": 0}},
                         f"it was signed for the science profile 0, and the current one is {VERSION}"),
     "the callset of a single caller": (lambda record: record | {"candidates": [VARIANT | {"callset": "longcalld/sv_vcf"}]},
-                                      "candidate 1 is from the callset longcalld/sv_vcf, but the callsets are phase/vcf, "),
-    "a changed result": (lambda record: record | {"results": record["results"] | {"phase/vcf": "c" * 64}},
-                         "these results changed after the review: phase/vcf"),
+                                      "candidate 1 is from the callset longcalld/sv_vcf, but the callsets are integration/vcf"),
+    "a changed result": (lambda record: record | {"results": record["results"] | {"integration/vcf": "c" * 64}},
+                         "these results changed after the review: integration/vcf"),
     "a new result": (lambda record: record | {"results": {name: value for name, value in record["results"].items() if name != "align/verdict"}},
                      "these results changed after the review: align/verdict"),
     "a removed flag": (lambda record: record | {"quality": record["quality"][:1]}, "its part `quality` is not what the pipeline wrote"),

@@ -13,15 +13,13 @@ from gwflow_ont_targeted_modules import MODULES, never_assessed_loci
 
 from .release import current_release, expected_release, read_acceptance
 
-# The callsets from which the reviewers can report a variant, and how the report describes them. A callset of one caller does not belong here, because
-# its filter says PASS for a variant that no other caller has. A new caller goes into the stage `backbone`, or into the list below. The first callset has
-# every record of `backbone/resolve_vcf`, the last step of that stage, with the phase. A mosaic variant has none, so that callset comes from the step itself.
+# The callsets from which the reviewers can report a variant, and how the report describes them. The integrated callset has everything that was found, with its last tier. The filter
+# of an earlier callset says PASS for a variant that no other caller has, or that a module or the karyotype contradicts. A new caller goes into the integration, or into the list below.
 CALLSETS = {
-    "phase/vcf": "Small and structural variants of all callers, merged into one callset and phased",
-    "backbone/resolve_mosaic_vcf": "Mosaic variants from longcallD, which only some of the cells have",
+    "integration/vcf": "Every variant that a caller or a module found, with the number of copies, and with every reason against it",
 }
 # The results that the reviewers see but that the report cannot show, and the kind of variant in each. The report says so, and names the result.
-# The variants of every stage are in the merged callset, or the stage has a name in this list.
+# The variants of every stage are in the integrated callset, or the stage has a name in this list.
 NOT_SHOWN = {
     # Their callers did look for them. But the report needs a genotype, and alleles such as <INV> do not say where a variant ends.
     "sv/consensus_raw_calls": "Structural variants without a genotype that shows at least one copy (every inversion and translocation, most "
