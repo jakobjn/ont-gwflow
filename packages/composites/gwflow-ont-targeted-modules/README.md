@@ -7,6 +7,9 @@ Judges the genes and regions that the callers of the whole genome cannot, and sa
 | `locityper` | [locityper](../../tools/gwflow-ont-locityper) | Which haplotypes of a pangenome fit genes such as those of HLA best |
 | `mitoscope` | [mitoscope](../../tools/gwflow-ont-mitoscope) | Small variants and large deletions of the mitochondrial genome |
 | `homozygosity` | [homozygosity](../../tools/gwflow-ont-homozygosity) | Long stretches in which both copies of a chromosome are the same |
+| `repeats` | [repeats](../../tools/gwflow-ont-repeats) | The length of the repeats that the laboratory has chosen, with LongTR and STRdust |
+| `severus` | [severus](../../tools/gwflow-ont-severus) | Inversions, translocations, and complex rearrangements |
+| `modkit` | [modkit](../../tools/gwflow-ont-modkit) | The methylation of imprinted regions in each haplotype. **The license of modkit allows research only.** |
 | `unassessed` | [unassessed](../../tools/gwflow-ont-unassessed) | Nothing. It writes the result of each module that does not run, and of `never_assessed`. |
 
 **Every module has a result in every sample, and all have [the same form](../../types/gwflow-ont-module-result).** The output `<module>_result` is always there. Read the modules from the outputs whose name ends with `_result`, and
@@ -24,14 +27,17 @@ The result `never_assessed_result` has them, with the cause `always`: SMN1 and S
 
 ## Inputs
 
-`targeted_modules(alignment=, callset=, karyotype=, cnvs=, contigs=, references=, parameters=, resources=, images=)`
+`targeted_modules(alignment=, untagged_alignment=, callset=, karyotype=, cnvs=, contigs=, references=, parameters=, resources=, images=)`
 
-- `alignment` is the alignment whose reads have a haplotype, and `callset` the phased callset. Both have the same Instance key.
+- `alignment` is the alignment whose reads have a haplotype, `untagged_alignment` the one before that, and `callset` the phased callset. All have the same Instance key. Only Severus takes `untagged_alignment`, because it reads the
+  haplotype of a read without its phase set.
 - `karyotype` is the document of [gwflow-ont-karyotype](../../tools/gwflow-ont-karyotype), and `cnvs` that of [gwflow-ont-cnv-merge](../../tools/gwflow-ont-cnv-merge).
 - `contigs` holds the length of each contig of the reference.
 - `ModuleReferences(...)` has the names of a reference bundle. A module whose file is missing does not run, and its result says which file.
   `locityper_loci` is read while the workflow is planned. Without it, the locus `panel` stands for all loci that a laboratory could choose.
+  `strchive_loci` and `imprinted_regions` are read then too, and `versions` must have the version of each by its name, because the results name it.
 - `ModuleParameters.from_profile(table)` reads a switch such as `with_mitoscope` and a table for each module, as in the [example](example/profile.toml). Nothing has a default.
+- **The laboratory chooses the repeats**, as the names in `loci` of the table `repeats`. If this list is empty, no repeat is looked at, and the result says that nobody has chosen.
 - `resources` and `images` are mappings by child, with plain options as in a site profile. The resources of a module that does not run may stay.
 
 ## Add a module
@@ -42,7 +48,7 @@ The result `never_assessed_result` has them, with the cause `always`: SMN1 and S
 
 ## Tests
 
-The [example](example/workflow.py) runs the real tools on invented data, but not Locityper, because it has no panel. One of the tests builds a small panel for it. Development builds need the images of the tool packages in an `[images]` table in [profile.toml](example/profile.toml), and the k-mers that the README of
+The [example](example/workflow.py) runs the real tools on invented data, but not Locityper, LongTR, STRdust, Severus, and modkit, because it has no files for them. The tests run each of them on data of its own. Development builds need the images of the tool packages in an `[images]` table in [profile.toml](example/profile.toml), and the k-mers that the README of
 [mitoscope](../../tools/gwflow-ont-mitoscope#install-for-a-workflow) explains.
 
 Run `./dev check gwflow-ont-targeted-modules` from the repository root. It installs this package and builds the images of the tool packages,

@@ -1,5 +1,7 @@
 from gwflow_ont_locityper import panel_loci
+from gwflow_ont_modkit import methylation_loci
 from gwflow_ont_module_result import Locus
+from gwflow_ont_repeats import repeat_loci
 
 NEVER_ASSESSED = (
     "This region of the genome is there more than once, and the copies are nearly the same. No way to tell them apart is validated in this pipeline. So neither a variant that a "
@@ -9,6 +11,9 @@ NEVER_ASSESSED = (
 
 # Until the laboratory has chosen its loci
 NO_PANEL = Locus("panel", "Genes with very different haplotypes, such as those of HLA, KIR, MUC, and FCGR")
+NO_REPEATS = Locus("repeats", "Repeats that cause a disease if they are too long")
+# If the bundle has no list of them
+NO_REGIONS = Locus("imprinted_regions", "Methylation of the regions where usually only the copy from one parent is methylated")
 
 
 def never_assessed_loci() -> list[Locus]:
@@ -31,6 +36,15 @@ def locityper_loci(bed) -> list[Locus]:
             if any(overlap(own, other) for own in locus.regions for other in never.regions):
                 raise ValueError(f"The panel of Locityper has the locus {locus.name}, but {never.title} is never assessed. Remove the locus from the panel")
     return loci
+
+
+def chosen_repeats(references, names) -> list[Locus]:
+    """The repeats that the laboratory chose. Without a choice or a catalogue, one locus stands for all of them."""
+    return repeat_loci(references.repeat_catalogue, names) if references.strchive_loci and names else [NO_REPEATS]
+
+
+def imprinted_loci(references, min_studies) -> list[Locus]:
+    return methylation_loci(references.imprinted, min_studies) if references.imprinted_regions else [NO_REGIONS]
 
 
 def overlap(first, second):

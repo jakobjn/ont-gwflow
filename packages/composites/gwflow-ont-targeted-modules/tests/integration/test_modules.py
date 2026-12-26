@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pytest
 import synthetic_graph as graph
+import synthetic_methylation as methylation
 import synthetic_panel as panel
+import synthetic_rearrangements as rearrangements
+import synthetic_repeats as expansions
 from gwflow_ont_module_result import MODULE_RESULT_SCHEMA, broken_rules
 from gwflow_ont_samples import schema_problems
 from in_image import in_image
@@ -13,28 +16,42 @@ from in_image import in_image
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 PROFILE = (EXAMPLE / "profile.toml").read_text()
 WORKFLOW = (EXAMPLE / "workflow.py").read_text()
-CHILDREN = "locityper", "mitoscope", "homozygosity", "unassessed"
+CHILDREN = "locityper", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed"
+WITH_FILES_IN_THE_EXAMPLE = {"mitoscope", "homozygosity", "unassessed"}
 MODULES = "modules__S1.A3"
 KMERS = {"MT.kmc_pre": b"unused", "MT.kmc_suf": b"unused"}
-# Planning reads the loci of the panel, and nothing else of it.
+# Planning reads the loci of the panel, the repeats, and the regions, and nothing else of these files.
 PANEL = {"loci.bed": "chr1\t6250\t11250\tHLA-A\n", "counts.jf": b"unused", "database.tar": b"unused"}
+LISTS = {"catalogue.json": [{"id": "HD_HTT", "gene": "HTT", "chrom": "chr1", "start_hg38": 5000, "stop_hg38": 5057}], "repeats.bed": "chr1\t70000\t70100\n",
+         "regions.tsv": "Chromosome\tStart\tEnd\tMethylated_allele\tName\tReference\nchr1\t8000\t12000\tMaternal\tSNURF\tAda,Ben,Cy\n"}
 WITH_PANEL = WORKFLOW.replace('"genome.fa.fai", ', '"genome.fa.fai", locityper_loci="loci.bed", locityper_kmers="counts.jf", locityper_db="database.tar", ')
+FILES_OF_LISTS = """"genome.fa.fai", strchive_loci="catalogue.json", tandem_repeats_bed="repeats.bed", imprinted_regions="regions.tsv",
+                                    versions={"strchive_loci": "STRchive v0.0.0", "imprinted_regions": "PatMat v0.0.0"}, """
+WITH_LISTS = WORKFLOW.replace('"genome.fa.fai", ', FILES_OF_LISTS)
+WITH_EVERYTHING = WITH_PANEL.replace('"genome.fa.fai", ', FILES_OF_LISTS)
 
 
-PANEL_RESOURCES = """[resources.locityper]
-cores = 1
-memory = "1g"
-walltime = "00:10:00"
-
-"""
+def resources(*modules):
+    return "".join(f'[resources.{module}]\ncores = 1\nmemory = "1g"\nwalltime = "00:10:00"\n\n' for module in modules)
 
 
-def without(*modules):
-    text = PROFILE
+PANEL_RESOURCES = resources("locityper")
+
+
+def without(*modules, text=PROFILE):
     for module in modules:
         assert f"with_{module} = true" in text
         text = text.replace(f"with_{module} = true", f"with_{module} = false")
     return text
+
+
+def with_repeats(*names, text=PROFILE):
+    assert "loci = []" in text
+    return text.replace("loci = []", f"loci = {json.dumps(names)}")
+
+
+# As in a laboratory that has chosen a repeat, and that uses modkit for research
+EVERYTHING = with_repeats("HD_HTT").replace("with_modkit = false", "with_modkit = true")
 
 
 def images(paths):
@@ -42,29 +59,31 @@ def images(paths):
 
 
 @pytest.mark.parametrize("profile, workflow, children", [
-    (PROFILE, WITH_PANEL, {*CHILDREN}),
-    (PROFILE, WORKFLOW, {"mitoscope", "homozygosity", "unassessed"}),
+    (EVERYTHING, WITH_EVERYTHING, {*CHILDREN}),
+    (PROFILE, WITH_EVERYTHING, {*CHILDREN} - {"repeats", "modkit"}),
+    (without("repeats", "severus", text=EVERYTHING), WITH_EVERYTHING, {*CHILDREN} - {"repeats", "severus"}),
+    (PROFILE, WORKFLOW, WITH_FILES_IN_THE_EXAMPLE),
     (without("locityper"), WITH_PANEL, {"mitoscope", "homozygosity", "unassessed"}),
     (without("mitoscope"), WITH_PANEL, {"locityper", "homozygosity", "unassessed"}),
     (without("homozygosity"), WITH_PANEL, {"locityper", "mitoscope", "unassessed"}),
     (PROFILE, WITH_PANEL.replace(', mitoscope_kmers_suf="MT.kmc_suf"', ""), {"locityper", "homozygosity", "unassessed"}),
-], ids=["everything", "without a panel", "without Locityper", "without MitoScope", "without homozygosity", "without the k-mers of MitoScope"])
+], ids=["everything", "no chosen repeats, and no modkit", "without repeats and Severus", "without files", "without Locityper", "without MitoScope", "without homozygosity", "without the k-mers of MitoScope"])
 def test_everything_after_the_modules_waits_for_each_of_them(run_directory, profile, workflow, children):
     """The composite is complete only with all its children. So a module that crashes stops what takes a result from it."""
-    assert WITH_PANEL != WORKFLOW
-    run = run_directory(EXAMPLE, files={"workflow.py": workflow} | KMERS | PANEL)
-    run.write("profile.toml", PANEL_RESOURCES + profile + images(dict.fromkeys(CHILDREN, run.placeholder_image())))
+    assert len({WORKFLOW, WITH_PANEL, WITH_LISTS, WITH_EVERYTHING}) == 4
+    run = run_directory(EXAMPLE, files={"workflow.py": workflow} | KMERS | PANEL | LISTS)
+    run.write("profile.toml", resources("locityper", "repeats", "severus", "modkit") + profile + images(dict.fromkeys(CHILDREN, run.placeholder_image())))
     assert run.plan() == dict.fromkeys({MODULES} | {f"{MODULES}/{child}" for child in children}, "run")
     assert run.dependencies()[MODULES] == {f"{MODULES}/{child}" for child in children}
 
 
 def test_a_module_that_does_not_run_says_so_for_each_locus(run_directory, runtime_image):
-    profile = without("homozygosity") + images({child: runtime_image(f"gwflow-ont-{child}") for child in CHILDREN if child != "locityper"})
+    profile = without("homozygosity") + images({child: runtime_image(f"gwflow-ont-{child}") for child in WITH_FILES_IN_THE_EXAMPLE})
     run = run_directory(EXAMPLE, files={"workflow.py": WORKFLOW.replace(', mitoscope_kmers_suf="MT.kmc_suf"', ""), "profile.toml": profile} | KMERS)
     run.run()
     run.wait()
     found = {path.stem: json.loads(path.read_text()) for path in (run.results / "S1/A3/modules/unassessed").glob("*.json") if path.stem != "versions"}
-    assert found.keys() == {"locityper", "mitoscope", "homozygosity", "never_assessed"}
+    assert found.keys() == {*CHILDREN, "never_assessed"} - {"unassessed"}
     for name, document in found.items():
         assert schema_problems(document, MODULE_RESULT_SCHEMA) + broken_rules(document) == [] and (document["module"], document["sample"]) == (name, "S1")
         assert document["loci"] and all(locus["state"] == "not_assessed" for locus in document["loci"])
@@ -72,9 +91,23 @@ def test_a_module_that_does_not_run_says_so_for_each_locus(run_directory, runtim
     assert reasons["locityper"] == {("switched_off", "The reference bundle has no locityper_loci.")}
     assert reasons["mitoscope"] == {("switched_off", "The reference bundle has no mitoscope_kmers_suf.")}
     assert reasons["homozygosity"] == {("switched_off", "The science profile of this pipeline switches this module off.")}
+    assert reasons["severus"] == {("switched_off", "The reference bundle has no tandem_repeats_bed.")}
     (cause, reason), = reasons["never_assessed"]
     assert cause == "always" and "nearly the same" in reason
     assert [locus["name"] for locus in found["never_assessed"]["loci"]] == ["SMN1_SMN2", "PMS2", "GBA1"]
+
+
+def test_a_module_that_does_not_run_names_the_loci_that_nobody_judged(run_directory, runtime_image):
+    """As far as they are known: the repeats that a laboratory has chosen, and the regions of the list."""
+    profile = without("mitoscope", "homozygosity", "repeats", "severus", text=with_repeats("HD_HTT")) + images({"unassessed": runtime_image("gwflow-ont-unassessed")})
+    run = run_directory(EXAMPLE, files={"workflow.py": WITH_LISTS, "profile.toml": profile} | KMERS | LISTS)
+    run.run()
+    run.wait()
+    found = {name: json.loads((run.results / f"S1/A3/modules/unassessed/{name}.json").read_text())["loci"] for name in ("repeats", "severus", "modkit")}
+    assert {name: [locus["name"] for locus in loci] for name, loci in found.items()} == {
+        "repeats": ["HD_HTT"], "severus": ["inversions", "translocations", "complex"], "modkit": ["SNURF_chr1_8001"]}
+    assert "STRchive v0.0.0" in found["repeats"][0]["title"]
+    assert "allows its use for research only" in found["modkit"][0]["not_assessed"]["reason"]
 
 
 def test_locityper_gets_the_files_of_the_sample_and_of_the_panel(run_directory, runtime_image, tmp_path):
@@ -102,3 +135,49 @@ gwf.task(
     run.wait()
     locus, = json.loads((run.results / "S1/A3/modules/locityper/result.json").read_text())["loci"]
     assert locus["name"] == "HLA-A" and [finding["details"]["haplotypes"] for finding in locus["findings"]] == [["A.1", "B.2"]], locus
+
+
+@pytest.fixture
+def judge(run_directory, runtime_image):
+    """Run one module on files of its own, beside the module that writes the results of the others. Return its loci by name."""
+    def judge(module, files, profile, contigs, untagged="alignment"):
+        alone = without(*({"mitoscope", "homozygosity", "repeats", "severus"} - {module}), text=profile)
+        workflow = WITH_LISTS.replace('{"chr1": 2_000_000, "chr2": 2_000_000, "chrM": 16_569}', repr(contigs))
+        workflow = workflow.replace('untagged_alignment=AlignedSample("S1.A3", "alignment.bam", "alignment.bam.bai")',
+                                    f'untagged_alignment=AlignedSample("S1.A3", "{untagged}.bam", "{untagged}.bam.bai")')
+        assert repr(contigs) in workflow and f'"{untagged}.bam"' in workflow
+        run = run_directory(EXAMPLE, cores=2, files=KMERS | LISTS | files | {"workflow.py": workflow, "profile.toml": resources(module) + alone + images(
+            {module: runtime_image(f"gwflow-ont-{module}"), "unassessed": runtime_image("gwflow-ont-unassessed")})})
+        run.run()
+        run.wait()
+        document = json.loads((run.results / f"S1/A3/modules/{module}/result.json").read_text())
+        assert schema_problems(document, MODULE_RESULT_SCHEMA) + broken_rules(document) == [] and document["module"] == module
+        return {locus["name"]: locus for locus in document["loci"]}
+    return judge
+
+
+def test_the_repeats_get_the_choice_of_the_laboratory_and_the_version_of_the_catalogue(judge, runtime_image, tmp_path):
+    person = {"ONE_GENE1": expansions.Repeat("chr4", ("CAG" * 17, "CAG" * 42)), "TWO_GENE2": expansions.Repeat("chr9", ("CAG" * 17, "CAG" * 22))}
+    files = expansions.write_files(runtime_image("gwflow-ont-minimap2"), tmp_path, person)
+    loci = judge("repeats", files, with_repeats("ONE_GENE1"), {"chr4": 20_000, "chr9": 20_000})
+    assert loci.keys() == {"ONE_GENE1"} and "STRchive v0.0.0" in loci["ONE_GENE1"]["title"]
+    assert [finding["kind"] for finding in loci["ONE_GENE1"]["findings"]] == ["repeat_length"]
+
+
+def test_severus_gets_the_reads_without_haplotypes_and_the_phased_callset(judge, runtime_image, tmp_path):
+    files = rearrangements.write_files(runtime_image("gwflow-ont-minimap2"), tmp_path, rearrangements.person(rearrangements.TRANSLOCATION))
+    # A module that reads the other alignment fails.
+    untagged = {name.replace("alignment", "untagged"): path for name, path in files.items() if name.startswith("alignment")}
+    tagged = {"alignment.bam": b"damaged", "alignment.bam.bai": b"damaged"}
+    contigs = {name: len(sequence) for name, sequence in rearrangements.GENOME.items()}
+    loci = judge("severus", files | untagged | tagged, PROFILE, contigs, untagged="untagged")
+    assert loci["translocations"]["state"] == "finding", loci
+    finding, = loci["translocations"]["findings"]
+    assert finding["details"]["tier"] == "check" and "The merged callset" in finding["summary"]
+
+
+def test_modkit_gets_the_haplotypes_and_the_list_of_regions(judge, runtime_image, tmp_path):
+    files = methylation.write_files(runtime_image("gwflow-ont-longphase"), tmp_path, ("chr11", "chr20"))
+    loci = judge("modkit", files, PROFILE.replace("with_modkit = false", "with_modkit = true"), {name: 20_000 for name in ("chr11", "chr20")})
+    states = {locus["genes"][0]: locus["state"] for locus in loci.values()}
+    assert states == {"GENE11": "finding", "GENE20": "not_assessed"} and "PatMat v0.0.0" in loci["GENE11_chr11_8001"]["title"]

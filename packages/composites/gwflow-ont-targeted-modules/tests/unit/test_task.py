@@ -1,10 +1,11 @@
+import json
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
 
 from gwflow_ont_samples import AlignedSample, Callset
-from gwflow_ont_targeted_modules import MODULES, ModuleParameters, ModuleReferences, never_assessed_loci, targeted_modules
+from gwflow_ont_targeted_modules import MODULES, ModuleParameters, ModuleReferences, never_assessed_loci, not_assessed, targeted_modules
 
 TABLE = tomllib.loads((Path(__file__).resolve().parents[2] / "example/profile.toml").read_text())["modules"]
 REFERENCES = {"fasta": "/bundle/genome.fa", "fai": "/bundle/genome.fa.fai", "mitoscope_fasta": "/bundle/MT.fasta", "mitoscope_kmers_pre": "/bundle/MT.pre",
@@ -12,11 +13,15 @@ REFERENCES = {"fasta": "/bundle/genome.fa", "fai": "/bundle/genome.fa.fai", "mit
 PANEL = {"locityper_kmers": "/bundle/counts.jf", "locityper_db": "/bundle/panel.tar"}
 ONE = {"memory": "8g", "walltime": "01:00:00"}
 CHILDREN = *MODULES, "unassessed"
+CATALOGUE = [{"id": "HD_HTT", "gene": "HTT", "chrom": "chr4", "start_hg38": 3074876, "stop_hg38": 3074933}]
+IMPRINTED = "Chromosome\tStart\tEnd\tMethylated_allele\tName\tReference\nchr15\t24954857\t24956829\tMaternal\tSNURF\tAda,Ben,Cy\n"
+CHOSEN = {"repeats": TABLE["repeats"] | {"loci": ["HD_HTT"]}}  # What a laboratory adds to look at a repeat
 RESOURCES = dict.fromkeys(CHILDREN, ONE) | {"locityper": ONE | {"cores": 8}}
 
 
 def build(changes={}, references=REFERENCES, resources=RESOURCES, images=dict.fromkeys(CHILDREN, "/local/a.sif"), **options):
-    options = {"alignment": AlignedSample("S1.A3", "/tagged/a.bam", "/tagged/a.bam.bai"), "callset": Callset("S1.A3", "/phase/calls.vcf.gz", "/phase/calls.vcf.gz.tbi"),
+    options = {"alignment": AlignedSample("S1.A3", "/tagged/a.bam", "/tagged/a.bam.bai"),
+               "untagged_alignment": AlignedSample("S1.A3", "/align/a.bam", "/align/a.bam.bai"), "callset": Callset("S1.A3", "/phase/calls.vcf.gz", "/phase/calls.vcf.gz.tbi"),
                "karyotype": "/align/karyotype.json", "cnvs": "/cnv/cnvs.json", "contigs": {"chr1": 1000, "chrM": 16569}} | options
     return targeted_modules(references=ModuleReferences(**references), parameters=ModuleParameters.from_profile(TABLE | changes), resources=resources, images=images, **options)
 
@@ -27,12 +32,19 @@ class ModuleTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.bed = Path(directory.name, "loci.bed")
         self.bed.write_text("chr6\t29941259\t29949572\tHLA-A\n")
+        catalogue, regions = Path(directory.name, "catalogue.json"), Path(directory.name, "regions.tsv")
+        catalogue.write_text(json.dumps(CATALOGUE))
+        regions.write_text(IMPRINTED)
+        self.everything = REFERENCES | PANEL | {"locityper_loci": self.bed, "tandem_repeats_bed": "/bundle/repeats.bed", "strchive_loci": catalogue, "imprinted_regions": regions,
+                                                "versions": {"strchive_loci": "STRchive v1.0.0", "imprinted_regions": "PatMat v1.0.0"}}
 
     def test_validate_before_submission(self):
         for build_invalid in (
             lambda: build(karyotype=None), lambda: ModuleReferences("genome.fa", None), lambda: build(resources={"unassessed": ONE}),
             lambda: build(resources=RESOURCES | {"call": ONE}), lambda: build(images={"baldur": "/local/a.sif"}),
-            lambda: build(callset=Callset("S2.A3", "a.vcf.gz", "a.vcf.gz.tbi")),
+            lambda: build(callset=Callset("S2.A3", "a.vcf.gz", "a.vcf.gz.tbi")), lambda: build(untagged_alignment=AlignedSample("S1.A1", "a.bam", "a.bam.bai")),
+            # A result must name the version of its catalogue, and the catalogue must have the chosen repeat.
+            lambda: build(CHOSEN, self.everything | {"versions": {}}), lambda: build({"repeats": TABLE["repeats"] | {"loci": ["DM1_DMPK"]}}, self.everything),
         ):
             with self.subTest(), self.assertRaises(ValueError):
                 build_invalid()
@@ -43,12 +55,23 @@ class ModuleTests(unittest.TestCase):
     def test_every_module_has_a_result_in_every_plan(self):
         """A module must never disappear, because nobody would miss it."""
         wanted = {f"{module}_result" for module in (*MODULES, "never_assessed")}
-        everything = REFERENCES | PANEL | {"locityper_loci": self.bed}
-        for changes in ({}, {f"with_{module}": False for module in MODULES}, *({f"with_{module}": False} for module in MODULES)):
+        everything = self.everything
+        for changes in ({}, CHOSEN, {"with_modkit": True}, {f"with_{module}": False for module in MODULES}, *({f"with_{module}": False} for module in MODULES)):
             for references in (everything, everything | {"locityper_db": None}, REFERENCES, {name: REFERENCES[name] for name in ("fasta", "fai")}):
                 with self.subTest(changes=changes, references=[*references]):
                     retained = build(changes, references).retained
                     self.assertEqual({name for name in retained if name.endswith("_result")}, wanted)
+
+    def test_a_module_that_does_not_run_has_its_reason(self):
+        def reasons(changes={}, **files):
+            return not_assessed(ModuleReferences(**self.everything | files), ModuleParameters.from_profile(TABLE | changes))
+
+        off = "The science profile of this pipeline switches this module off."
+        self.assertEqual(reasons(), {"repeats": "The laboratory has not chosen which repeats to look at.", "modkit": f"{off} The license of modkit allows its use for research only."})
+        self.assertEqual(reasons(CHOSEN | {"with_modkit": True}), {})
+        self.assertEqual(reasons(CHOSEN | {"with_repeats": False})["repeats"], off)
+        self.assertEqual(reasons(CHOSEN, strchive_loci=None)["repeats"], "The reference bundle has no strchive_loci.")
+        self.assertEqual(reasons(tandem_repeats_bed=None)["severus"], "The reference bundle has no tandem_repeats_bed.")
 
     def test_nothing_needs_the_resources_of_a_module_that_does_not_run(self):
         off = {f"with_{module}": False for module in MODULES}

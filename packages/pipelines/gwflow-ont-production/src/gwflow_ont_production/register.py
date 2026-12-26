@@ -1,6 +1,6 @@
 """Connect the Tasks of the production pipeline."""
 
-from dataclasses import fields
+from dataclasses import fields, replace
 
 from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, PangenomeIndex, backbone
 from gwflow_ont_backbone import Reference as MergeReference
@@ -45,7 +45,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     if unknown := images.keys() - set(STAGES):
         raise ValueError(f"There is no stage named {', '.join(sorted(unknown))}")
     # A module whose files the bundle lacks does not run. Its result and the report say so.
-    module_references = _references(ModuleReferences, bundle)
+    module_references = replace(_references(ModuleReferences, bundle), versions={name: file.source["version"] for name, file in bundle.files.items() if file.source})
     module_parameters = ModuleParameters.from_profile(science_parameters("modules"))
     # Before anything reads more of the bundle, because this refuses another one than the release expects.
     reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images,
@@ -142,7 +142,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
         # Every module has a result here, also one that does not run. A module that crashes stops the review.
         modules = workflow.task(
             targeted_modules(
-                alignment=AlignedSample(f"{sample.key}.{ARM}", haplotagged["bam"], haplotagged["bai"]),
+                alignment=AlignedSample(f"{sample.key}.{ARM}", haplotagged["bam"], haplotagged["bai"]), untagged_alignment=aligned_sample,
                 callset=Callset(f"{sample.key}.{ARM}", phased["vcf"], phased["tbi"]), karyotype=aligned["karyotype"], cnvs=called["cnv_cnvs"],
                 contigs=call_references.deepvariant.contigs, references=module_references, parameters=module_parameters,
                 resources=resources["modules"], images=images.get("modules"),

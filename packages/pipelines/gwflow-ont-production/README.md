@@ -144,6 +144,9 @@ Every module writes [a document of the same form](../../types/gwflow-ont-module-
 | `modules/locityper_result` | `locityper/result.json` | [Which haplotypes of a pangenome fit genes such as those of HLA best](../../tools/gwflow-ont-locityper#the-genotypes-of-a-sample). This is no diagnosis, and the haplotypes can identify a person. |
 | `modules/mitoscope_result` | `mitoscope/result.json` | [Small variants and large deletions of the mitochondrial genome](../../tools/gwflow-ont-mitoscope). No caller of the whole genome looks there. |
 | `modules/homozygosity_result` | `homozygosity/result.json` | [Long stretches in which both copies of a chromosome are the same](../../tools/gwflow-ont-homozygosity). **It can say something about the family**, so follow your rules for such findings. |
+| `modules/repeats_result` | `repeats/result.json` | [The length of the repeats that the laboratory has chosen](../../tools/gwflow-ont-repeats), compared with the ranges of STRchive. The result names the release of STRchive. |
+| `modules/severus_result` | `severus/result.json` | [Inversions, translocations, and complex rearrangements](../../tools/gwflow-ont-severus). Each finding is `check`, and says whether the phased callset has it too. |
+| `modules/modkit_result` | `modkit/result.json` | [The methylation of imprinted regions in each haplotype](../../tools/gwflow-ont-modkit), for research only. It says how much is methylated, and never that this is abnormal. |
 | `modules/never_assessed_result` | `unassessed/never_assessed.json` | Nothing: SMN1 and SMN2, PMS2, GBA1, and the genes that share their regions |
 
 - A module whose own gate fails writes `not_assessed` with the cause `gate_failed`, and stops nothing.
@@ -269,7 +272,10 @@ They change only with a release, and a run directory cannot override them.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If
   you switch it on, Spectre uses the small variants of DeepVariant.
 
-- `with_locityper`, `with_mitoscope`, and `with_homozygosity` in the table `modules` switch a module on or off.
+- `with_locityper`, `with_mitoscope`, `with_homozygosity`, `with_repeats`, `with_severus`, and `with_modkit` in the table `modules` switch a module on or off.
+- **`with_modkit` is off, because the license of modkit allows its use for research only.** The plan is complete without it, and the report says that nobody assessed the methylation.
+- **`loci` in the table of `repeats` is empty until the laboratory has chosen the repeats.** Until then, no repeat is looked at, and the report says so. Three entries of STRchive v2.31.0 give everybody a finding, see
+  [gwflow-ont-repeats](../../tools/gwflow-ont-repeats).
 
 ## Test a checkout
 

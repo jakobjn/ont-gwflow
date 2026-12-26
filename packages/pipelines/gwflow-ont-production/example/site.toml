@@ -188,6 +188,23 @@ walltime = "02:00:00"
 memory = "1g"
 walltime = "00:30:00"
 
+[resources.modules.repeats]
+cores = 2
+memory = "8g"
+walltime = "02:00:00"
+
+# Severus holds all alignments in memory.
+[resources.modules.severus]
+cores = 8
+memory = "64g"
+walltime = "08:00:00"
+
+# This does not run unless the science profile switches it on, for research.
+[resources.modules.modkit]
+cores = 2
+memory = "8g"
+walltime = "02:00:00"
+
 # This writes the result of each module that does not run.
 [resources.modules.unassessed]
 memory = "1g"
@@ -246,4 +263,7 @@ walltime = "01:00:00"
 # locityper = "/shared/images/gwflow-ont-locityper.sif"
 # mitoscope = "/shared/images/gwflow-ont-mitoscope.sif"
 # homozygosity = "/shared/images/gwflow-ont-homozygosity.sif"
+# repeats = "/shared/images/gwflow-ont-repeats.sif"
+# severus = "/shared/images/gwflow-ont-severus.sif"
+# modkit = "/shared/images/gwflow-ont-modkit.sif"
 # unassessed = "/shared/images/gwflow-ont-unassessed.sif"

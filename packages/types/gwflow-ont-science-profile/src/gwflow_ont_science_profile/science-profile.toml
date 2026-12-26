@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 15
+version = 16
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -224,6 +224,10 @@ use_methylation = true
 with_locityper = true
 with_mitoscope = true
 with_homozygosity = true
+with_repeats = true
+with_severus = true
+# The license of modkit allows its use "solely for Research Purposes": the Oxford Nanopore Technologies PLC. Public License Version 1.0. Without it, the plan is complete.
+with_modkit = false
 
 [modules.provisional.locityper]
 # What Locityper 1.8.2 itself takes for GRCh38, from src/command/preproc.rs. It learns the depth and the errors of the reads there.
@@ -262,6 +266,33 @@ allele_frequency = 0.4
 genotype_error = 30
 # The chromosomes with a disease that depends on the parent from whom a gene comes: doi:10.3389/fgene.2023.1232059. A stretch there gets a note.
 imprinted_chromosomes = ["chr6", "chr7", "chr11", "chr14", "chr15", "chr20"]
+
+[modules.provisional.repeats]
+# The laboratory must choose, because each of these repeats answers a question about a disease that somebody must have asked, such as HD_HTT. The names are those in the
+# field `id` of STRchive-loci.json. No module looks at a repeat that is not in this list.
+loci = []
+# Defaults of STRdust 1.7.1: --support and --mapq. LongTR 1.2 gets the same values.
+min_reads = 3
+min_mapping_quality = 10
+# LongTR 1.2 leaves out reads with a mean quality below 30 (--min-mean-qual), which most nanopore reads have. The intake has removed the bad reads already.
+min_base_quality = 0
+
+[modules.provisional.severus]
+# Defaults of Severus 1.7: --vaf-thr, --min-mapq, --min-sv-size, and --bp-cluster-size.
+min_share = 0.05
+min_mapping_quality = 10
+min_sv_length = 50
+max_junction_distance = 50
+# The same distance as in the consensus of the structural variants: the default of `truvari collapse` 5.5.0, --refdist.
+max_distance = 500
+
+[modules.provisional.modkit]
+# An assumption: the list puts five studies together, and more than half of them found the region. This leaves 62 of 192 regions.
+min_studies = 3
+# An assumption: the same value as for the repeats.
+min_mapping_quality = 10
+# The default of modkit 0.6.4: --filter-percentile.
+unsure_calls = 0.1
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

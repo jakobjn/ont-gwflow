@@ -40,18 +40,18 @@
 "qdnaseq_bins" = "B3"
 "tandem_repeats_bed" = "B3"
 "severus_pon" = "B3"
-"strchive_*" = "B3"
 "parakit_*" = "B3"
 "locityper_*" = "B3"
 "pathstr_controls" = "B3"
 "methylation_controls" = "B3"
-"imprinted_*" = "B6"
 "benchmark_*" = "B3"
 # The genes whose phased variants are counted.
 "genes_gff3" = "B4"
-# The gate for contamination, the module for the mitochondrial genome, and the databases that annotate a finished callset.
+# The gate for contamination, the modules for the mitochondrial genome, the repeats, and the methylation, and the databases that annotate a finished callset.
 "contamination_*" = "B6"
 "mitoscope_*" = "B6"
+"strchive_*" = "B6"
+"imprinted_*" = "B6"
 "colorsdb_*" = "B6"
 "gnomad_sv_*" = "B6"
 "ont1000g_sv_vcf" = "B6"

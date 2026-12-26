@@ -46,8 +46,12 @@ BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  
 BACKBONE_TABLES = BACKBONE_CHILDREN[:4]  # Those with a table in the science profile. `resolve` has the values of `tiers`.
 MODULE_CHILDREN = *MODULES, "unassessed"  # The Tasks of the stage `modules`. The last one writes the result of each module that does not run.
 MODULE_FILES = [name for module in MODULES.values() for name in module.files]  # The bundle in fixtures/reference has none of them.
-READ_WHEN_PLANNING = {"locityper_loci": b"chr6\t29941259\t29949572\tHLA-A\n"}
-MODULES_WITHOUT_FILES = [*(name for name, module in MODULES.items() if not module.files), "unassessed"]
+READ_WHEN_PLANNING = {"locityper_loci": b"chr6\t29941259\t29949572\tHLA-A\n",
+                      "strchive_loci": json.dumps([{"id": "HD_HTT", "gene": "HTT", "chrom": "chr4", "start_hg38": 3074876, "stop_hg38": 3074933}]).encode(),
+                      "imprinted_regions": b"Chromosome\tStart\tEnd\tMethylated_allele\tName\tReference\nchr15\t24954857\t24956829\tMaternal\tSNURF\tAda,Ben,Cy\n"}
+MODULES_WITHOUT_FILES = [*(name for name, module in MODULES.items() if {*module.files} <= {*NEEDED_FILES}), "unassessed"]  # The callers need the file of Severus too.
+# The science profile has no repeat, because the laboratory must choose, and has modkit off, because its license allows research only.
+PLANNED_MODULES = [child for child in MODULE_CHILDREN if child not in ("repeats", "modkit")]
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -413,7 +417,13 @@ def test_a_check_a_caller_or_a_module_is_planned_only_if_the_bundle_has_its_file
     assert run.plan().keys() == {"intake__S1.R1", *aligned("S1"), *called("S1")}
     with_panels(run)
     # Spectre is off in the science profile, because its license is not cleared for clinical use.
-    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"], MODULE_CHILDREN)}
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"], PLANNED_MODULES)}
+
+
+def with_science_parameters(run, stage, changes):
+    run.write("workflow.py", "from gwflow_ont_production import register\n\nreleased = register.science_parameters\n"
+              f"register.science_parameters = lambda stage: released(stage) | ({changes!r} if stage == {stage!r} else {{}})\n"
+              + (EXAMPLE / "workflow.py").read_text())
 
 
 def test_spectre_would_use_the_small_variants_of_deepvariant(deliver):
@@ -421,9 +431,7 @@ def test_spectre_would_use_the_small_variants_of_deepvariant(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     with_panels(run)
-    run.write("workflow.py", "from gwflow_ont_production import register\n\nreleased = register.science_parameters\n"
-              "register.science_parameters = lambda stage: released(stage) | ({'with_spectre': True} if stage == 'cnv' else {})\n"
-              + (EXAMPLE / "workflow.py").read_text())
+    with_science_parameters(run, "cnv", {"with_spectre": True})
     dependencies = run.dependencies()
     assert dependencies["calls__S1.A3/cnv/spectre"] == {"calls__S1.A3/cnv/coverage", "calls__S1.A3/deepvariant"}
     assert set(called("S1", CNV_CHILDREN)) <= dependencies.keys()
@@ -470,14 +478,28 @@ def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
     with_panels(run)
     dependencies = run.dependencies()
     modules = "modules__S1.A3"
-    children = {f"{modules}/{child}" for child in MODULE_CHILDREN}
+    children = {f"{modules}/{child}" for child in PLANNED_MODULES}
     assert children <= dependencies[modules]
     later = {name for name in dependencies if children <= upstream(dependencies, name)} - {modules}
     assert later == {"review__S1.A3"}
     assert dependencies[f"{modules}/locityper"] == {"align__S1.A3", "haplotag__S1.A3"}
     assert dependencies[f"{modules}/mitoscope"] == {"haplotag__S1.A3"}
     assert dependencies[f"{modules}/homozygosity"] == {"align__S1.A3", "calls__S1.A3", "phase__S1.A3"}
+    assert dependencies[f"{modules}/severus"] == {"align__S1.A3", "phase__S1.A3"}, "Severus reads the haplotypes without their phase set, so it gets the reads without them"
     assert dependencies[f"{modules}/unassessed"] == {"phase__S1.A3"}, "A stopped sample would get results that say what was not assessed"
+
+
+def test_a_laboratory_can_choose_repeats_and_use_modkit_for_research(deliver):
+    """Both need a new release of the science profile, so the workflow file of this run changes it."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    with_panels(run)
+    released = science_parameters("modules")
+    with_science_parameters(run, "modules", {"with_modkit": True, "repeats": released["repeats"] | {"loci": ["HD_HTT"]}})
+    dependencies = run.dependencies()
+    assert set(called("S1", ["qdnaseq", "cnvpytor", "merge"], MODULE_CHILDREN)) <= dependencies.keys()
+    for module in ("repeats", "modkit"):
+        assert dependencies[f"modules__S1.A3/{module}"] == {"align__S1.A3", "haplotag__S1.A3"}
 
 
 def test_the_report_names_the_results_of_every_caller():

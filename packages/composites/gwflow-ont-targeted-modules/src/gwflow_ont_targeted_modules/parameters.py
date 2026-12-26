@@ -3,6 +3,9 @@ from dataclasses import dataclass, fields
 from gwflow_ont_homozygosity import HomozygosityParameters
 from gwflow_ont_locityper import GenotypeParameters
 from gwflow_ont_mitoscope import MitoscopeParameters
+from gwflow_ont_modkit import ModkitParameters
+from gwflow_ont_repeats import RepeatParameters
+from gwflow_ont_severus import SeverusParameters
 
 
 @dataclass(frozen=True)
@@ -12,9 +15,15 @@ class ModuleParameters:
     with_locityper: bool
     with_mitoscope: bool
     with_homozygosity: bool
+    with_repeats: bool
+    with_severus: bool
+    with_modkit: bool
     locityper: GenotypeParameters
     mitoscope: MitoscopeParameters
     homozygosity: HomozygosityParameters
+    repeats: RepeatParameters
+    severus: SeverusParameters
+    modkit: ModkitParameters
 
     def __post_init__(self):
         for field in fields(self):
