@@ -76,7 +76,9 @@
           "outcome",
           "informative",
           "not_shared",
-          "typical_share",
+          "parts",
+          "parts_without_shared_copy",
+          "share",
           "fits_up_to",
           "does_not_fit_from",
           "equal_share",
@@ -108,8 +110,18 @@
             "type": "integer",
             "minimum": 0
           },
-          "typical_share": {
-            "description": "The median of not_shared / informative over chr1 to chr22. One chromosome from a single parent does not change it.",
+          "parts": {
+            "description": "chr1 to chr22 are divided into parts of the same length. This is the number of parts with enough such variants. The two chromosomes with the highest share do not count, so that two copies from one parent change nothing.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "parts_without_shared_copy": {
+            "description": "The parts in which so many of these variants differ that the two people cannot have a copy in common there.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "share": {
+            "description": "parts_without_shared_copy / parts, or null if there are too few parts. It is near 0 for a parent, about a quarter of a stranger's for a brother or a sister, and half of it for an uncle or an aunt.",
             "type": [
               "number",
               "null"
@@ -117,12 +129,12 @@
             "minimum": 0
           },
           "fits_up_to": {
-            "description": "The highest typical_share that fits.",
+            "description": "The highest share that fits.",
             "type": "number",
             "minimum": 0
           },
           "does_not_fit_from": {
-            "description": "The lowest typical_share that does not fit. Between the two, nobody can tell.",
+            "description": "The lowest share that does not fit. Between the two, nobody can tell.",
             "type": "number",
             "minimum": 0
           },

@@ -43,6 +43,9 @@ RECORDS = [
     ("chr2", 10_000, "depth_DUP_chr2_10000_40000", "N", "<DUP>", "check", "copy_number", "unknown",
      {"ORIGIN": "not_known", "MOTHER": "not_known", "FATHER": "absent", "PARENT_NOTES": "mother/not_judged", "SEGMENT": "segment_1"}),
     ("chrX", 20_000, "v10", "A", "C", "PASS", "small", "hemizygous", {"ORIGIN": "mother", "MOTHER": "some_copies", "FATHER": "no_copy", "COPY": "mother", "COPY_BY": "karyotype"}),
+    # A new variant on the only chrX of a boy. His father gave no copy, so the reads of his mother decide alone.
+    ("chrX", 21_000, "v11", "G", "T", "PASS", "small", "hemizygous",
+     {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "no_copy", "CHILD_READS": "15,0,0", "MOTHER_READS": "0,33,0", "COPY": "mother", "COPY_BY": "karyotype"}),
     ("chrM", 3243, "mitoscope_1", "A", "G", "check", "small", "mitochondrial", {"ORIGIN": "mother", "MOTHER": "has", "FATHER": "no_copy", "PARENT_NOTES": "mother/check", "MOTHER_SHARE": "0.07"}),
 ]
 JOINT = [
@@ -104,7 +107,7 @@ def kind_of(variant_class, reference, alternative):
 
 
 def order(row):
-    return ["PASS", "check", "mosaic"].index(row["tier"]), row["repeat"] == "yes", row["origin"] != "new", max(doubt(row, parent) for parent in ("mother", "father"))
+    return ["PASS", "check", "mosaic"].index(row["tier"]), row["repeat"] == "yes", row["origin"] != "new", max(doubt(row, parent) for parent in ("mother", "father") if row[parent] != "no_copy")
 
 
 def doubt(row, parent):

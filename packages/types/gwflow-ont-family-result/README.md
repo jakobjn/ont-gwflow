@@ -100,7 +100,7 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 - `mother_chance_missed`, `father_chance_missed`: the chance that this parent has the variant on one of two copies, and that all reads like the reference are from the other copy. Reads that show neither do not count. It is a dot if a read shows the variant, because then nothing was missed.
 
 **A child has about 80 new small variants outside of repeats, and this file can have thousands.** The others are errors of the reads or of the callers. They are not removed, because nobody can tell them apart. Instead, the file has groups in this order, and `new_variants.groups` of `family.json`
-has the number in each: first `PASS` before `check` and `mosaic`, outside of repeats before inside, and `new` before `maybe_parent`. Inside of a group, those come first that a parent can hardly have. Each parent has a value for this, `chance_missed` or the share of the reads that show the variant, and the larger one decides. **This is only an order. No limit removes a variant.** **Read the groups at the top one by one, and look at the others only if they are in a gene that fits the referral.** `new_variants.expected` has the numbers from publications.
+has the number in each: first `PASS` before `check` and `mosaic`, outside of repeats before inside, and `new` before `maybe_parent`. Inside of a group, those come first that a parent can hardly have. Each parent has a value for this, `chance_missed` or the share of the reads that show the variant, and the larger one decides. A parent with `no_copy` has none, so a father says nothing about the chrX of his son. **This is only an order. No limit removes a variant.** **Read the groups at the top one by one, and look at the others only if they are in a gene that fits the referral.** `new_variants.expected` has the numbers from publications.
 
 "Inside" is a tandem repeat, or a long run of one base. A real new variant can be there too, and in repeats this is frequent.
 
@@ -198,7 +198,7 @@ A Mendelian error is a genotype of the sample that its parents cannot have given
 
 | Place | Content | Reader |
 | --- | --- | --- |
-| `check.json` | The number of single-base variants at which a parent and the sample share no allele, and the number of all that could show it, for each parent and each chromosome | Only the laboratory. The share says whether the samples belong together. |
+| `check.json` | The number of single-base variants at which a parent and the sample have no allele in common, and the number of all that could show it, for each parent and each chromosome | Only the laboratory. The share says whether the samples belong together. |
 | `new`, `maybe_parent`, and `half_explained` in `origins.vcf.gz`, with their numbers in `origins` of `family.json` | Each single variant that the genotypes of the parents do not explain, with the reads | The reviewers |
 | `segments` of `family.json` | Large parts of a chromosome in which nearly all of the errors point to the same parent | The reviewers, as a finding |
 
@@ -206,11 +206,13 @@ A Mendelian error is a genotype of the sample that its parents cannot have given
 
 The pipeline does not check the identity of a sample, so `check.json` is the only place where a swapped sample or another biological parent becomes visible. **It is a flag for the laboratory and no verdict.** The cause can be a swap of tubes, a mixed sample, an adoption, a donor, or an error of the pipeline.
 
+A parent and a child have one copy of every chromosome in common. So `check.json` divides the genome into parts, and counts those in which the two people cannot have a copy in common. A stranger has many of them, an uncle or an aunt about half as many, a brother or a sister about a quarter as many, and a parent nearly none.
+
 | `outcome` | Meaning |
 | --- | --- |
 | `fits` | Each parent shares an allele with the child nearly everywhere. |
 | `does_not_fit` | At least one pair does not, or two samples seem to be of one person, or the sex chromosomes do not fit the roles. **The result of the sample is then `withheld`**, for both parents, so that it does not show which one. |
-| `not_checked` | There were too few variants, or the share of errors is between that of a parent and that of a close relative. The comparison is shown, with a sentence in `limitations`. |
+| `not_checked` | There were too few variants, or the share of such parts is between that of a parent and that of a close relative. The comparison is shown, and `limitations` says that nobody could check whether the samples belong together. **This sentence is always the same**, so that it does not show which of the two reasons it was. |
 
 - **Never put this file or its content into a report, a review bundle, or a message.** It is not a field of `FamilyResult`, so that nobody does it by accident.
 - One chromosome from a single parent does not count here. It is a [segment](#large-parts-without-a-copy-of-one-parent), and so a finding about the child.
