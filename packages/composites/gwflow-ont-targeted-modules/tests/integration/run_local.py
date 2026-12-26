@@ -51,8 +51,9 @@ def exercise(work):
 
     first, states = run()
     assert first.keys() == {MODULES} | {f"{MODULES}/{child}" for child in IMAGES}
-    # The example has no panel for Locityper.
-    never = {"never_assessed": dict.fromkeys(["SMN1_SMN2", "PMS2", "GBA1"], "not_assessed"), "locityper": {"panel": "not_assessed"}}
+    # The example has no files for Locityper and Parakit.
+    never = {"never_assessed": dict.fromkeys(["SMN1_SMN2", "PMS2", "GBA1"], "not_assessed"), "locityper": {"panel": "not_assessed"},
+             "parakit": dict.fromkeys(["known_variants", "fusions"], "not_assessed")}
     homozygosity = {"homozygosity": {"chr1": "finding", "chr2": "no_finding"}}
     assert states == never | homozygosity | {"mitoscope": {"small_variants": "finding", "large_deletions": "no_finding", "origin": "not_assessed"}}, states
     results = retained(work)

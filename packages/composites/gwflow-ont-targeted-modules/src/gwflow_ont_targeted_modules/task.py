@@ -5,6 +5,7 @@ from gwflow import CompositeTask, task_template
 from gwflow_ont_homozygosity import homozygosity, homozygosity_loci
 from gwflow_ont_locityper import Panel, locus_genotypes
 from gwflow_ont_mitoscope import MitoscopeReference, mitoscope, mitoscope_loci
+from gwflow_ont_parakit import ParakitReference, parakit, parakit_loci
 from gwflow_ont_samples import AlignedSample, Callset
 from gwflow_ont_unassessed import UnassessedModule, unassessed_modules
 
@@ -25,6 +26,8 @@ class Module:
 # The modules that can run
 MODULES = {
     "locityper": Module("Genes with very different haplotypes, such as those of HLA", ("locityper_loci", "locityper_kmers", "locityper_db")),
+    "parakit": Module("Known variants of CYP21A2, and its fusions with the pseudogene (congenital adrenal hyperplasia)",
+                      ("parakit_graph", "parakit_nodes", "parakit_config", "parakit_clinvar")),
     "mitoscope": Module("Small variants and large deletions of the mitochondrial genome", ("mitoscope_fasta", "mitoscope_kmers_pre", "mitoscope_kmers_suf")),
     "homozygosity": Module("Long stretches in which both copies of a chromosome are the same"),
 }
@@ -73,10 +76,18 @@ def targeted_modules(
                 retained = f"{alias}_{name}"
             modules.retain(retained, source=output)
 
-    loci = {"locityper": locityper_loci(references.locityper_loci), "mitoscope": mitoscope_loci(), "homozygosity": homozygosity_loci(contigs)}
+    loci = {
+        "locityper": locityper_loci(references.locityper_loci),
+        "parakit": parakit_loci(),
+        "mitoscope": mitoscope_loci(),
+        "homozygosity": homozygosity_loci(contigs),
+    }
     if "locityper" in running:
         add("locityper", locus_genotypes, sample=alignment, karyotype=karyotype, loci=loci["locityper"], parameters=parameters.locityper,
             panel=Panel(references.fasta, references.fai, references.locityper_kmers, references.locityper_db))
+    if "parakit" in running:
+        add("parakit", parakit, sample=alignment, parameters=parameters.parakit,
+            reference=ParakitReference(references.parakit_graph, references.parakit_nodes, references.parakit_config, references.parakit_clinvar))
     if "mitoscope" in running:
         add("mitoscope", mitoscope, sample=alignment, parameters=parameters.mitoscope,
             reference=MitoscopeReference(references.fasta, references.fai, references.mitoscope_fasta, references.mitoscope_kmers_pre, references.mitoscope_kmers_suf))

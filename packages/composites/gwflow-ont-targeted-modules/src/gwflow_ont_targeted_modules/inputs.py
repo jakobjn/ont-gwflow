@@ -13,6 +13,10 @@ class ModuleReferences:
     locityper_loci: object = None
     locityper_kmers: object = None
     locityper_db: object = None
+    parakit_graph: object = None
+    parakit_nodes: object = None
+    parakit_config: object = None
+    parakit_clinvar: object = None
     mitoscope_fasta: object = None
     mitoscope_kmers_pre: object = None
     mitoscope_kmers_suf: object = None

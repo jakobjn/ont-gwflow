@@ -10,6 +10,7 @@ TABLE = tomllib.loads((Path(__file__).resolve().parents[2] / "example/profile.to
 REFERENCES = {"fasta": "/bundle/genome.fa", "fai": "/bundle/genome.fa.fai", "mitoscope_fasta": "/bundle/MT.fasta", "mitoscope_kmers_pre": "/bundle/MT.pre",
               "mitoscope_kmers_suf": "/bundle/MT.suf"}
 PANEL = {"locityper_kmers": "/bundle/counts.jf", "locityper_db": "/bundle/panel.tar"}
+GRAPH = {"parakit_graph": "/bundle/graph.gfa", "parakit_nodes": "/bundle/nodes.tsv", "parakit_config": "/bundle/config.json", "parakit_clinvar": "/bundle/clinvar.tsv"}
 ONE = {"memory": "8g", "walltime": "01:00:00"}
 CHILDREN = *MODULES, "unassessed"
 RESOURCES = dict.fromkeys(CHILDREN, ONE) | {"locityper": ONE | {"cores": 8}}
@@ -43,7 +44,7 @@ class ModuleTests(unittest.TestCase):
     def test_every_module_has_a_result_in_every_plan(self):
         """A module must never disappear, because nobody would miss it."""
         wanted = {f"{module}_result" for module in (*MODULES, "never_assessed")}
-        everything = REFERENCES | PANEL | {"locityper_loci": self.bed}
+        everything = REFERENCES | PANEL | GRAPH | {"locityper_loci": self.bed}
         for changes in ({}, {f"with_{module}": False for module in MODULES}, *({f"with_{module}": False} for module in MODULES)):
             for references in (everything, everything | {"locityper_db": None}, REFERENCES, {name: REFERENCES[name] for name in ("fasta", "fai")}):
                 with self.subTest(changes=changes, references=[*references]):

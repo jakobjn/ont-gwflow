@@ -5,6 +5,7 @@ Judges the genes and regions that the callers of the whole genome cannot, and sa
 | Child | Tool package | What it judges |
 | --- | --- | --- |
 | `locityper` | [locityper](../../tools/gwflow-ont-locityper) | Which haplotypes of a pangenome fit genes such as those of HLA best |
+| `parakit` | [parakit](../../tools/gwflow-ont-parakit) | Known variants of CYP21A2, and its fusions with the pseudogene |
 | `mitoscope` | [mitoscope](../../tools/gwflow-ont-mitoscope) | Small variants and large deletions of the mitochondrial genome |
 | `homozygosity` | [homozygosity](../../tools/gwflow-ont-homozygosity) | Long stretches in which both copies of a chromosome are the same |
 | `unassessed` | [unassessed](../../tools/gwflow-ont-unassessed) | Nothing. It writes the result of each module that does not run, and of `never_assessed`. |
@@ -42,7 +43,7 @@ The result `never_assessed_result` has them, with the cause `always`: SMN1 and S
 
 ## Tests
 
-The [example](example/workflow.py) runs the real tools on invented data, but not Locityper, because it has no panel. One of the tests builds a small panel for it. Development builds need the images of the tool packages in an `[images]` table in [profile.toml](example/profile.toml), and the k-mers that the README of
+The [example](example/workflow.py) runs the real tools on invented data, but not Locityper and Parakit, because it has no files for them. Two tests give them small invented ones. Development builds need the images of the tool packages in an `[images]` table in [profile.toml](example/profile.toml), and the k-mers that the README of
 [mitoscope](../../tools/gwflow-ont-mitoscope#install-for-a-workflow) explains.
 
 Run `./dev check gwflow-ont-targeted-modules` from the repository root. It installs this package and builds the images of the tool packages,
