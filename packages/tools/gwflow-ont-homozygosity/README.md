@@ -64,8 +64,10 @@ places with a variant, so BCFtools cannot know how common a variant is, and assu
 
 The tests run the real BCFtools on invented callsets of 30 Mb for each chromosome, with stretches, gaps, a large deletion, ordinary deletions, wrong variants, many short stretches, a third copy, one copy, and no variants at all.
 
-By hand, the program ran on the SNVs of 12 public callsets of the 1000 Genomes Project (nanopore, Clair3), with invented deletions, three in each megabase. Ten have no stretch of 5 Mb, and two have some. The table shows how
-`max_break` changes this. From 500,000 bases on, short stretches of ordinary genomes join, for example on chr11, where a stretch of 11.5 Mb had 48 interruptions with 7.3 Mb.
+By hand, the program ran on the SNVs of 10 public callsets of the 1000 Genomes Project (nanopore, Clair3), with invented deletions, three in each megabase. It found no stretch of 5 Mb in eight of them, and some in two.
+
+`max_break` was chosen with a script that joins the pieces of `bcftools roh` in the same way. It ran on nine public callsets, seven of them among the ten. The table has the longest stretch of one of them. With 500,000 bases, short
+stretches of ordinary genomes joined: one on chr11 went over 11.5 Mb with 48 interruptions, which were 7.3 Mb of it. No value made a wrong stretch of 5 Mb, because the interruptions do not count.
 
 | `max_break` | The stretch of 12.3 Mb |
 | --- | --- |
