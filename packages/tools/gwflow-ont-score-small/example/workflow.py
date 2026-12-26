@@ -4,7 +4,7 @@ from pathlib import Path
 
 from gwflow import Workflow
 from gwflow_ont_samples import Callset
-from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
+from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, phase_errors, prepared_callset, vcfdist_scores
 from gwflow_ont_scores import TruthSet
 
 profile = tomllib.loads(Path(__file__).with_name("profile.toml").read_text())
@@ -29,5 +29,5 @@ scored = Scored(
     calls=prepared(Callset("HG001.example", "calls.vcf.gz", "calls.vcf.gz.tbi"), "calls", filters=tuple(profile["calls"]["filters"])),
     strata={name: f"{name}.bed" for name in ("edge", "nothing", "outside")},
 )
-for name, scores in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
+for name, scores in (("happy", happy_scores), ("vcfdist", vcfdist_scores), ("phase_errors", phase_errors)):
     gwf.task(scores(scored=scored, **shared), alias=name, key=scored.callset, result_dir=f"HG001/{name}")

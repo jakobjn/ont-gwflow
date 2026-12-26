@@ -1,7 +1,7 @@
 import unittest
 
 from gwflow_ont_samples import Callset
-from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
+from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, phase_errors, prepared_callset, vcfdist_scores
 from gwflow_ont_scores import TruthSet
 
 REFERENCE = GenomeReference("/bundle/genome.fa", "/bundle/genome.fa.fai")
@@ -42,10 +42,16 @@ class ScoreTests(unittest.TestCase):
                                      task.targets["score"].stage_as.items())
                 self.assertEqual(set(task.retained), {"scores", "counts", "annotated_vcf", "annotated_tbi", "versions"} | more)
 
+    def test_the_phase_errors_do_not_depend_on_the_strata(self):
+        with_strata, without = (score(phase_errors, scored(strata=strata)) for strata in (("MHC", "segdups"), ()))
+        self.assertEqual(with_strata.targets["score"].spec, without.targets["score"].spec)
+        self.assertEqual(with_strata.inputs, without.inputs)
+
     def test_a_scorer_gets_half_of_the_memory_and_all_cores(self):
         resources = Resources(cores=3, memory="40g")
         self.assertIn("RTG_MEM=20g", score(happy_scores, resources=resources).targets["score"].spec)
-        self.assertIn("--max-threads 3 --max-ram 20", score(vcfdist_scores, resources=resources).targets["score"].spec)
+        for template in (vcfdist_scores, phase_errors):
+            self.assertIn("--max-threads 3 --max-ram 20", score(template, resources=resources).targets["score"].spec)
 
     def test_the_filters_change_the_command(self):
         default, chosen = (prepare(filters=filters).targets["prepare"].spec for filters in (None, ("PASS", ".")))
@@ -53,6 +59,6 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(default, prepare(filters=["PASS"]).targets["prepare"].spec)
 
     def test_the_size_limit_changes_every_task(self):
-        for build in (prepare, lambda limit=50: score(happy_scores, limit=limit), lambda limit=50: score(vcfdist_scores, limit=limit)):
+        for build in (prepare, lambda limit=50: score(happy_scores, limit=limit), lambda limit=50: score(vcfdist_scores, limit=limit), lambda limit=50: score(phase_errors, limit=limit)):
             with self.subTest():
                 self.assertNotEqual(*({name: target.spec for name, target in build(limit=limit).targets.items()} for limit in (50, 30)))

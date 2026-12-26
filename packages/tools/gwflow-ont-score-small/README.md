@@ -7,8 +7,9 @@ Scores the small variants of a callset against a truth set, for each stratum. ha
 | `prepared_callset(callset=, role="truth" or "calls", ...)` | The small variants in a form that both scorers read in the same way, and the count of every change |
 | `happy_scores(scored=, ...)` | Scores of variants with their genotypes, from hap.py |
 | `vcfdist_scores(scored=, ...)` | Scores of the two haplotypes, from vcfdist |
+| `phase_errors(scored=, ...)` | The places where the phase is wrong, from vcfdist |
 
-Both scorers retain the same files:
+`happy_scores` and `vcfdist_scores` retain the same files:
 
 | Output | File | Content |
 | --- | --- | --- |
@@ -19,6 +20,23 @@ Both scorers retain the same files:
 
 `happy_scores` also retains `errors` (`errors.tsv.gz`), a [table of events](../../types/gwflow-ont-scores/README.md#the-table-of-events) with only the missed variants and the false calls.
 [gwflow-ont-error-overlap](../gwflow-ont-error-overlap) compares two of them.
+
+## Is the phase right?
+
+`vcfdist_scores` cannot say this, because it sees the phase only within a group of close variants. `phase_errors` follows each phase block from one group to the next, and
+counts where the calls change to the other haplotype of the truth. Only variants with a phase in the truth and in the calls take part.
+
+| In `phase.json` | Meaning |
+| --- | --- |
+| `compared` | The `groups` of close variants that show a haplotype, the `blocks` that they are in, and the pairs of `neighbors` in the same block |
+| `errors` | `switches`, which last until the next error, and `flips`, where a single group is on the wrong side. A flip is wrong for the neighbor on each side, so it adds two to `wrong_neighbors`. |
+| `error_rate` | `wrong_neighbors` / `neighbors`. It has no value if there are no neighbors. |
+
+`errors.tsv` has the place between each two wrong neighbors, as in a BED file. A block whose haplotypes are both swapped has no error, because the numbers of the haplotypes mean nothing.
+
+- **A short block has few errors.** So compare the rate together with the length of the blocks, and with the share of the variants that have a phase.
+- It judges only small variants, so it says nothing about the phase of a structural variant.
+- Where the truth starts a new phase block, a pair of neighbors is not compared.
 
 ## Which scorer to use
 
@@ -57,7 +75,7 @@ A variant is in a stratum if its bases are in a region of it. Coordinates of BED
 ## What was tested
 
 - The tests run both real scorers on 28 constructed cases, and compare every count with values that were worked out by hand. See [test_scores.py](tests/integration/test_scores.py).
-- They also score a callset without records.
+- They also run on callsets without records and without a phase, and find a known switch and flip, with variants without a phase in between.
 - By hand, once: hap.py scored chr21 of a public Nanopore callset of HG002 against GIAB v5.0q in 20 seconds, and the table of errors had exactly the errors that hap.py counted.
 - **It has not run on a whole genome.** The default resources are estimates.
 
