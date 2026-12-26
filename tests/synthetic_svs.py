@@ -47,11 +47,11 @@ def reverse_complement(bases):
     return bases[::-1].translate(str.maketrans("ACGT", "TGCA"))
 
 
-def assemble(pieces):
+def assemble(pieces, genome=GENOME):
     """The bases of one chromosome of a person."""
     return "".join(
-        piece if isinstance(piece, str) else GENOME[piece[0]][piece[1]:piece[2]] if piece[1] < piece[2]
-        else reverse_complement(GENOME[piece[0]][piece[2]:piece[1]]) for piece in pieces)
+        piece if isinstance(piece, str) else genome[piece[0]][piece[1]:piece[2]] if piece[1] < piece[2]
+        else reverse_complement(genome[piece[0]][piece[2]:piece[1]]) for piece in pieces)
 
 
 def with_errors(bases, rate, errors):
@@ -59,22 +59,22 @@ def with_errors(bases, rate, errors):
     return "".join(base if errors.random() >= rate else errors.choice(("", base + errors.choice("ACGT"), errors.choice("ACGT"))) for base in bases)
 
 
-def reads(person=PERSON, depth=10, length=5000, rate=0.01):
+def reads(person=PERSON, depth=10, length=5000, rate=0.01, genome=GENOME):
     """Pairs of a name and the bases of a read, at even distances on each chromosome. Every second one is of the other strand."""
     errors = random.Random("errors")
     step = length // depth
     for copy, pieces in enumerate(person):
-        sequence = assemble(pieces)
+        sequence = assemble(pieces, genome)
         for number, start in enumerate(range(step - length, len(sequence), step)):
             bases = sequence[max(start, 0):start + length]
             if len(bases) >= 1000:
                 yield f"{copy}.{number}", with_errors(reverse_complement(bases) if number % 2 else bases, rate, errors)
 
 
-def align(image, directory, reads, sample="S1"):
+def align(image, directory, reads, sample="S1", genome=GENOME):
     """Write genome.fa and the alignment of the reads, each with its index, like the pipeline does. Return the paths by name."""
     directory.mkdir(exist_ok=True)
-    (directory / "genome.fa").write_text("".join(f">{name}\n{sequence}\n" for name, sequence in GENOME.items()))
+    (directory / "genome.fa").write_text("".join(f">{name}\n{sequence}\n" for name, sequence in genome.items()))
     (directory / "reads.fastq").write_text("".join(f"@{name}\n{bases}\n+\n{'I' * len(bases)}\n" for name, bases in reads))
     in_image(image, directory, f"""samtools faidx genome.fa
 minimap2 -a -x lr:hq -t 2 -R '@RG\\tID:R1\\tSM:{sample}' -Y --secondary=no genome.fa reads.fastq 2> minimap2.log |

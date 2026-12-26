@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-severus"
+version = "0.1.0"
+description = "Find inversions, translocations, and complex rearrangements with Severus, and compare them with a merged callset"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-module-result==0.1.0", "gwflow-ont-samples==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gwflow_ont_severus = ["image-manifest.json"]
