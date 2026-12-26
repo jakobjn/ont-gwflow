@@ -16,7 +16,7 @@ The names below are also in Python, each with its meaning: `KINDS`, `RULES`, `TO
 ## What a reader may conclude
 
 - **The rank is an order for reading, and no classification.** It never says that a variant is pathogenic or benign. The points are provisional, and the laboratory has not validated them.
-- **A low rank is no reason to leave a candidate out.** Nothing is ever removed. A frequent variant can be the cause, such as a founder variant, and so can a variant with the tier `check`.
+- **The list is long**, probably tens of thousands of candidates, because nothing is ever removed. Whoever shows only a part of it must say so. **A low rank is no reason to leave a candidate out.** A frequent variant can be the cause, such as a founder variant, and so can a variant with the tier `check`.
 - **No candidate in a gene is no negative result.** `looked_at` of the gene, `gene_panel` in `ranking.json`, and `genes.tsv` of the integrated callset say whether anybody looked.
 - **One hit in a recessive gene is a reason to look further.** [`one_hit`](#two-hits-in-one-gene) says where the second one could be.
 - **A variant that no database has is not known to be rare.** The files of the databases do not say where their makers could look.

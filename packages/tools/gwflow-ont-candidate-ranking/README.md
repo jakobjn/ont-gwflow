@@ -52,7 +52,7 @@ There are no defaults, because these values belong to the [science profile](../.
 
 ## Memory and time
 
-It keeps only the candidates in memory. 5 million invented small variants, of which 2 million are in a gene and 10,000 are candidates, took 3.5 minutes and 150 MB on one core. No real sample was ranked yet.
+It keeps only the candidates in memory. 5 million invented small variants, of which 2 million are in a gene and 50,000 are candidates, took 3 minutes and 660 MB on one core. `candidates.jsonl` then had 143 MB. With 10,000 candidates, it took 150 MB. **No real sample was ranked yet**, so nobody knows how many candidates one has. Every missense variant and every one near a splice site is a candidate, also a common one, so expect tens of thousands.
 
 ## Privacy
 

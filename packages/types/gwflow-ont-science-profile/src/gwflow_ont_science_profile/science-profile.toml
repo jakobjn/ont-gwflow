@@ -347,8 +347,9 @@ distance = 0
 
 # When a structural variant of the sample is the same one as in a collection. Small variants must be equal.
 [annotation.provisional.known_variants]
-# The rule of PacBio's `svpack match` for insertions and deletions: at most 100 bases apart, and a ratio of the lengths of at least 0.7. github.com/PacificBiosciences/svpack.
+# For insertions and deletions. This is how far two of them can be apart: the default of PacBio's `svpack match`, --max-pos-diff. github.com/PacificBiosciences/svpack.
 max_distance = 100
+# The length of the shorter one by that of the longer one: the default of Truvari 5.5.0, --pctsize.
 min_size_ratio = 0.7
 # For duplications and inversions: the shared part of the bases that either of them covers. Exomiser compares structural variants with the same value.
 min_overlap = 0.8
