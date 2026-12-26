@@ -38,7 +38,7 @@ Nothing here has a default, and a file without one of these is refused. The numb
 | `sensitivity.target` | Which share of the known variants must be found at least? |
 | `precision.target` | Which share of the calls must be true at least? Or `"precision": null` for no target. |
 | `shown_by` | Which evidence decides: `scores` of a benchmark genome, or variants that another method `confirmed` in patients? |
-| `scores` | Which callset, scorer, stratum, type, and size stand for this class? Production reports the variants that passed the tiers, so this is normally `A3.tiers_pass`. |
+| `scores` | Which callset, scorer, stratum, type, and size stand for this class? The [final callset](../../pipelines/gwflow-ont-benchmark/README.md#what-is-scored) of the pipeline without a person is `A3.resolve_pass`. |
 | `other_basecall_models` | Does evidence count from reads of a basecall model that the release does not accept for patients? The public reads have v5.0.0 and the license CC BY-NC 4.0. |
 
 ## How it decides
@@ -72,6 +72,7 @@ that is good enough.
 - **The bound takes the variants for independent.** Those of one person are not. Three million SNVs of one genome give a very narrow bound, and say little about other people. So each number has the number of people
   beside it.
 - **The number of variants must be fixed before the first result.** If a laboratory adds variants until the target is reached, the 95% no longer hold. The program cannot see this.
+- **The benchmark does not use the graphs of the release.** Those have HG002 in them, so it uses graphs without it. The rest of the pipeline is the same.
 - **The scores do not say which release made them, or which basecall model the reads have.** A person states both in the evidence, and nothing checks it. The same is true for the counts of the patients.
 
 ## What was tested

@@ -6,8 +6,8 @@ import pytest
 from acceptance_evidence import EXAMPLE, MODEL, confirmed, criterion, documents, evaluate, judged, start
 
 HG003, HG002 = ({"file": f"scores/{name}.json", "basecall_model": MODEL} for name in ("HG003.happy", "HG002.truvari"))
-SNPS = {"callset": "A3.tiers_pass", "scorer": "hap.py with vcfeval", "stratum": "all", "type": "SNP", "size": None}
-DELETIONS = {"callset": "A3.tiers_pass", "scorer": "truvari", "stratum": "all", "type": "DEL", "size": "50-99"}
+SNPS = {"callset": "A3.resolve_pass", "scorer": "hap.py with vcfeval", "stratum": "all", "type": "SNP", "size": None}
+DELETIONS = {"callset": "A3.resolve_pass", "scorer": "truvari", "stratum": "all", "type": "DEL", "size": "50-99"}
 OTHER_MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.0.0"
 
 
@@ -116,10 +116,10 @@ def test_the_laboratory_decides_whether_reads_of_another_model_count(judge, deci
 
 @pytest.mark.parametrize("scores, wanted, change, message", [
     ([HG003, {"file": "scores/again.json", "basecall_model": MODEL}], SNPS, {}, "more than one genome or document counts"),
-    ([HG003, HG002], SNPS, {}, "HG002.A3.tiers_pass from truvari, which no class of the criteria names"),
+    ([HG003, HG002], SNPS, {}, "HG002.A3.resolve_pass from truvari, which no class of the criteria names"),
     ([HG003], SNPS | {"stratum": "allx"}, {}, "has 0 rows for the class snv"),
-    ([HG003], SNPS, {"genome": "HG002", "callset": "HG002.A3.tiers_pass"}, "HG002 is a genome to choose rules on, but its scores say that it is a test"),
-    ([HG003], SNPS, {"genome": "HG009", "callset": "HG009.A3.tiers_pass"}, "HG009 is not a benchmark genome"),
+    ([HG003], SNPS, {"genome": "HG002", "callset": "HG002.A3.resolve_pass"}, "HG002 is a genome to choose rules on, but its scores say that it is a test"),
+    ([HG003], SNPS, {"genome": "HG009", "callset": "HG009.A3.resolve_pass"}, "HG009 is not a benchmark genome"),
     ([HG003], SNPS, {"schema_version": 2}, "is not a document of scores that this program knows"),
 ])
 def test_evidence_that_cannot_be_judged_stops_the_job(run_directory, runtime_image, scores, wanted, change, message):

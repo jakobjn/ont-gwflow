@@ -2,7 +2,7 @@
   "schema_version": 1,
   "genome": "HG002",
   "purpose": "fit",
-  "callset": "HG002.A3.tiers_pass",
+  "callset": "HG002.A3.resolve_pass",
   "truth": "v5.0q",
   "scorer": "truvari",
   "min_length": 50,

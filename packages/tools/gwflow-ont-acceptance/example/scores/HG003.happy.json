@@ -2,7 +2,7 @@
   "schema_version": 1,
   "genome": "HG003",
   "purpose": "test",
-  "callset": "HG003.A3.tiers_pass",
+  "callset": "HG003.A3.resolve_pass",
   "truth": "v4.2.1",
   "scorer": "hap.py with vcfeval",
   "unit": "variants",

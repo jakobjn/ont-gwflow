@@ -16,7 +16,7 @@
         "shown_by": "scores"
       },
       "scores": {
-        "callset": "A3.tiers_pass",
+        "callset": "A3.resolve_pass",
         "scorer": "hap.py with vcfeval",
         "stratum": "all",
         "type": "SNP",
@@ -35,7 +35,7 @@
         "shown_by": "scores"
       },
       "scores": {
-        "callset": "A3.tiers_pass",
+        "callset": "A3.resolve_pass",
         "scorer": "hap.py with vcfeval",
         "stratum": "all",
         "type": "INDEL",
@@ -54,7 +54,7 @@
         "shown_by": "scores"
       },
       "scores": {
-        "callset": "A3.tiers_pass",
+        "callset": "A3.resolve_pass",
         "scorer": "truvari",
         "stratum": "all",
         "type": "DEL",
