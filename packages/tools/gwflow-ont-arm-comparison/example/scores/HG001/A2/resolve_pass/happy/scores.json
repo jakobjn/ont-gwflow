@@ -1,0 +1,29 @@
+{
+ "schema_version": 1,
+ "genome": "HG001",
+ "purpose": "fit",
+ "callset": "HG001.A2.resolve_pass",
+ "truth": "invented",
+ "scorer": "hap.py with vcfeval",
+ "rows": [
+  {
+   "stratum": "all",
+   "type": "SNP",
+   "truth_tp": 1538,
+   "truth_fn": 62,
+   "calls_tp": 1538,
+   "calls_fp": 2
+  },
+  {
+   "stratum": "repeats",
+   "type": "SNP",
+   "truth_tp": 340,
+   "truth_fn": 60,
+   "calls_tp": 340,
+   "calls_fp": 1
+  }
+ ],
+ "limitations": [
+  "These scores are invented."
+ ]
+}
