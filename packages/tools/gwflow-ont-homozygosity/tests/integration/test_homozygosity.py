@@ -11,7 +11,7 @@ from gwflow_ont_samples import CNV_CALLSET_SCHEMA, KARYOTYPE_SCHEMA, schema_prob
 
 MB = 1_000_000
 CONTIGS = {**{f"chr{number}": 30 * MB for number in range(1, 8)}, "chr21": 30 * MB, "chrX": 30 * MB, "chrY": 10 * MB, "chrM": 16569}
-PARAMETERS = {"min_length": 5 * MB, "max_gap": MB, "min_snvs": 1000, "allele_frequency": 0.4, "genotype_error": 30, "imprinted_chromosomes": ["chr6"]}
+PARAMETERS = {"min_length": 5 * MB, "max_gap": MB, "max_break": 100_000, "min_snvs": 1000, "allele_frequency": 0.4, "genotype_error": 30, "imprinted_chromosomes": ["chr6"]}
 
 
 def callset(same, only=(), missing=(), extra=(), sample="S1"):
@@ -69,8 +69,8 @@ def test_long_stretches_are_found_and_deletions_are_not_among_them(judge):
     calls = callset(same, missing=[("chr4", 12 * MB, 16 * MB)])
     _, found = judge(S1=(calls, karyotype(), cnvs("chr1", "chr2", "chr3", "chr4", "chr5", deletions=[("chr3", 5 * MB, 20 * MB), ("chr5", 9 * MB, 12 * MB)])))
     document = found["S1"]
-    # The stretch on chr2 is too short, and one of the two copies is missing on chr3.
-    assert states(document) == {"chr1": "finding", "chr2": "no_finding", "chr3": "no_finding", "chr4": "finding", "chr5": "finding", "chr6": "finding",
+    # The stretch on chr2 is too short.
+    assert states(document) == {"chr1": "finding", "chr2": "no_finding", "chr3": "finding", "chr4": "finding", "chr5": "finding", "chr6": "finding",
                                 "chr7": "no_finding", "chr21": "no_finding", "chrX": "no_finding"}
     stretches = {locus["name"]: [(region["start"], region["end"]) for finding in locus["findings"] for region in finding["regions"]] for locus in document["loci"]}
 
@@ -82,17 +82,57 @@ def test_long_stretches_are_found_and_deletions_are_not_among_them(judge):
     near("chr1", (10, 18))
     # Nothing is known about a gap without variants, such as a centromere, so it is no part of a stretch.
     near("chr4", (0, 12), (16, 30))
-    near("chr5", (2, 9), (12, 28))
+    near("chr3", (5, 20))
+    near("chr5", (2, 28))
     near("chr6", (20, 30))
     first, = document["loci"][0]["findings"]
-    assert first["kind"] == "same_copies" and first["details"] == {"length": first["regions"][0]["end"] - first["regions"][0]["start"], "share_of_chromosome": 0.27,
-                                                                  "checked_for_deletions": True, "imprinted_chromosome": False}
+    assert first["kind"] == "same_copies" and first["details"] == {
+        "length": first["regions"][0]["end"] - first["regions"][0]["start"], "share_of_chromosome": 0.27, "bases_in_deletions": 0, "interruptions": 0,
+        "bases_in_interruptions": 0, "checked_for_deletions": True, "imprinted_chromosome": False}
     assert first["summary"].startswith("Both copies of chr1 are the same from 10.0 to 18.0 Mb (8.0 Mb, 27% of the chromosome).")
     last, = document["loci"][5]["findings"]
     # No caller judged the depth of chr6, so a deletion could look the same.
     assert (last["details"]["checked_for_deletions"], last["details"]["imprinted_chromosome"]) == (False, True)
     assert "one copy could be missing" in last["summary"] and "depends on the parent" in last["summary"]
-    assert {"metric": "stretches_shortened_by_deletions", "value": 2, "reason": None} in document["measurements"]
+    # A deletion looks the same, so the finding says which it is. A part of chr5 is deleted, and all of the stretch on chr3.
+    deleted, = document["loci"][2]["findings"]
+    assert deleted["kind"] == "missing_copy" and "one copy is probably missing there" in deleted["summary"] and "Both copies" not in deleted["summary"], deleted
+    partly, = document["loci"][4]["findings"]
+    assert partly["kind"] == "same_copies" and "Deletions cover 3.0 Mb of it" in partly["summary"] and partly["details"]["bases_in_deletions"] == 3 * MB, partly
+
+
+def ordinary_deletions(chromosome, same):
+    """Three deletions of 50 to 6,000 bases in each megabase, as in every genome."""
+    source = random.Random(7)
+    for _ in range(3 * CONTIGS[chromosome] // MB):
+        start = source.randrange(20_000, CONTIGS[chromosome] - 20_000)
+        inside = any(place == chromosome and first <= start < last for place, first, last in same)
+        yield chromosome, start, "N", "<DEL>", "PASS", f"SVTYPE=DEL;END={start + int(50 * 120 ** source.random())}", "1/1" if inside else "0/1"
+
+
+def wrong_snvs(chromosome, start, number=20, length=50_000):
+    """Reads of another copy of a repeated sequence, which look like differences between the two copies of the chromosome."""
+    return [(chromosome, start + 7 + index * length // number, "A", "G", "PASS", "", "0/1") for index in range(number)]
+
+
+def test_what_every_genome_has_does_not_hide_a_stretch(judge):
+    same = [("chr1", 5 * MB, 25 * MB), ("chr2", 5 * MB, 25 * MB), ("chr3", 5 * MB, 25 * MB)]
+    extra = [*ordinary_deletions("chr1", same), *ordinary_deletions("chr3", same)]
+    for place in (9, 13, 17, 21):  # No piece between them has 5 Mb.
+        extra += wrong_snvs("chr2", place * MB) + wrong_snvs("chr3", place * MB)
+    _, found = judge(S1=(callset(same, extra=extra), karyotype(), cnvs("chr1", "chr2", "chr3")))
+    for locus, interruptions in zip(found["S1"]["loci"], (0, 4, 4)):
+        finding, = locus["findings"]
+        region, details = finding["regions"][0], finding["details"]
+        assert abs(region["start"] - 5 * MB) < 100_000 and abs(region["end"] - 25 * MB) < 100_000, finding
+        assert finding["kind"] == "same_copies" and details["interruptions"] == interruptions and details["bases_in_interruptions"] < 300_000, finding
+
+
+def test_short_stretches_side_by_side_are_not_a_long_one(judge):
+    """Two copies that differ in 150,000 bases have different origins there. Every genome has many short stretches."""
+    same = [("chr1", start, start + 850_000) for start in range(0, 30 * MB, MB)] + [("chr2", 5 * MB, 9 * MB), ("chr2", int(9.3 * MB), 13 * MB)]
+    _, found = judge(S1=(callset(same), karyotype(), cnvs("chr1", "chr2")))
+    assert states(found["S1"])["chr1"] == states(found["S1"])["chr2"] == "no_finding", found
 
 
 def test_a_chromosome_that_cannot_be_judged_never_looks_like_one_without_a_stretch(judge):

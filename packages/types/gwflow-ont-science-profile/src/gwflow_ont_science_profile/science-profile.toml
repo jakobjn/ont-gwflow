@@ -254,6 +254,9 @@ min_reported_share = 0.05
 min_length = 5000000
 # The largest gap between two variants in a stretch in PLINK 1.9: --homozyg-gap, 1000 kb.
 max_gap = 1000000
+# The most bases between two pieces of one stretch. We ran the module on 12 public nanopore callsets of the source below at the gate after the callers. `bcftools roh` cuts long
+# stretches at a few wrong variants, and all values from 50000 to 200000 joined them. With 500000, short stretches of ordinary genomes joined too.
+max_break = 100000
 # An assumption. Every chromosome of a person has tens of thousands, so fewer mean that something went wrong.
 min_snvs = 1000
 # What the HOWTO of `bcftools roh` uses for a single sample whose variants have no known frequency: --AF-dflt 0.4.

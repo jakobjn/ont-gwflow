@@ -1,6 +1,7 @@
 [homozygosity]
 min_length = 200000
 max_gap = 100000
+max_break = 10000
 min_snvs = 100
 allele_frequency = 0.4
 genotype_error = 30

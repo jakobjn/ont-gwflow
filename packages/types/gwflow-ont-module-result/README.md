@@ -24,7 +24,7 @@ one such document, whether it ran or not.** Whoever combines or reports the resu
     {"name": "chrX", "title": "…", "genes": [], "regions": ["…"],
      "state": "not_assessed", "not_assessed": {"cause": "gate_failed", "reason": "The sample has one copy of chrX, so there are no two copies to compare."}, "findings": null}
   ],
-  "measurements": [{"metric": "stretches_shortened_by_deletions", "value": 0, "reason": null}],
+  "measurements": [{"metric": "stretches_that_are_mostly_deletions", "value": 0, "reason": null}],
   "limitations": ["…"]
 }
 ```

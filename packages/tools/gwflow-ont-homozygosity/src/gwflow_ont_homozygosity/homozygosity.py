@@ -14,6 +14,7 @@ LIMITATIONS = [
     "This module compares the two copies of a chromosome with each other. Without the parents, it cannot tell from whom a copy comes, or why two copies are the same.",
     "If both copies of a chromosome come from one parent but differ from each other, nothing is seen here. The same is true for a change that only some of the cells have.",
     "Stretches on several chromosomes can also concern the family. The laboratory's policy on secondary findings decides who reads them and what is reported.",
+    "A stretch goes on over short places where the copies seem to differ, because reads of repeated sequence are often aligned to the wrong place. The result counts these places.",
     "chrY is not judged, because it is there once.",
 ]
 
@@ -30,18 +31,15 @@ def main():
         if cnv["type"] == "DEL" and cnv["chromosome"] in deletions:
             deletions[cnv["chromosome"]].append((cnv["start"], cnv["end"]))
     stretches = find_stretches(sites, lengths, request)
-    shortened = 0
+    mostly_deleted = 0
     for name, length in lengths.items():
         if reason := why_not(name, copies.get(name), len(sites[name]), request["min_snvs"]):
             result.not_assessed(name, "gate_failed", reason)
             continue
-        findings = []
-        for start, end in stretches[name]:
-            left = [part for part in without(start, end, deletions[name]) if part[1] - part[0] >= request["min_length"]]
-            shortened += left != [(start, end)]
-            findings += [describe(name, *part, length, name in judged, name in request["imprinted_chromosomes"]) for part in left]
+        findings = [describe(name, pieces, deletions[name], length, name in judged, name in request["imprinted_chromosomes"]) for pieces in stretches[name]]
+        mostly_deleted += sum(1 for finding in findings if finding["kind"] == "missing_copy")
         result.assessed(name, findings)
-    result.measure("stretches_shortened_by_deletions", shortened)
+    result.measure("stretches_that_are_mostly_deletions", mostly_deleted)
     result.write("result.json")
 
 
@@ -99,7 +97,7 @@ def read_callset(sample, lengths):
 
 
 def find_stretches(sites, lengths, request):
-    """The stretches that BCFtools finds, cut where the variants are too far apart to say anything."""
+    """The long stretches, each as a list of its pieces. BCFtools ends a piece at a few variants that differ, which can be wrong ones."""
     with open("sites.vcf", "w") as file:
         file.write("##fileformat=VCFv4.2\n" + "".join(f"##contig=<ID={name},length={length}>\n" for name, length in lengths.items()))
         file.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n' + "\t".join([*NAMES, "sample"]) + "\n")
@@ -107,15 +105,22 @@ def find_stretches(sites, lengths, request):
             file.writelines(f"{name}\t{position}\t.\tA\tC\t.\t.\t.\tGT\t{genotype}\n" for position, genotype in found)
     command = ["bcftools", "roh", "--GTs-only", str(request["genotype_error"]), "--AF-dflt", str(request["allele_frequency"]), "--output-type", "r", "sites.vcf"]
     output = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout
+    positions = {name: [position for position, _ in found] for name, found in sites.items()}
     stretches = {name: [] for name in lengths}
     for line in output.splitlines():
         if line.startswith("RG\t"):
-            _, _, name, first, last, length, *_ = line.split("\t")
-            if int(length) >= request["min_length"]:
-                positions = [position for position, _ in sites[name]]
-                inside = positions[bisect_left(positions, int(first)):bisect_right(positions, int(last))]
-                stretches[name] += cut_at_gaps(inside, request["max_gap"])
-    return stretches
+            _, _, name, first, last, *_ = line.split("\t")
+            inside = positions[name][bisect_left(positions[name], int(first)):bisect_right(positions[name], int(last))]
+            for start, end in cut_at_gaps(inside, request["max_gap"]):
+                if stretches[name] and start - stretches[name][-1][-1][1] <= request["max_break"]:
+                    stretches[name][-1].append((start, end))
+                else:
+                    stretches[name].append([(start, end)])
+    return {name: [pieces for pieces in found if total(pieces) >= request["min_length"]] for name, found in stretches.items()}
+
+
+def total(pieces):
+    return sum(end - start for start, end in pieces)
 
 
 def cut_at_gaps(positions, max_gap):
@@ -129,25 +134,38 @@ def cut_at_gaps(positions, max_gap):
     yield start - 1, previous
 
 
-def without(start, end, deletions):
-    """The parts of a stretch that no deletion covers."""
-    for first, last in sorted(deletions):
-        if first < end and last > start:
-            if first > start:
-                yield start, first
-            start = max(start, last)
-    if start < end:
-        yield start, end
+def overlap(pieces, deletions):
+    """How many bases of the pieces are in at least one deletion."""
+    shared, deletions = 0, sorted(deletions)
+    for start, end in pieces:
+        for first, last in deletions:
+            first, last = max(first, start), min(last, end)
+            if first < last:
+                shared += last - first
+                start = last
+    return shared
 
 
-def describe(name, start, end, length, checked, imprinted):
-    text = f"Both copies of {name} are the same from {start / 1e6:.1f} to {end / 1e6:.1f} Mb ({(end - start) / 1e6:.1f} Mb, {(end - start) / length:.0%} of the chromosome)."
-    if not checked:
-        text += " No copy-number caller judged this chromosome, so one copy could be missing there instead."
+def describe(name, pieces, deletions, length, checked, imprinted):
+    """The finding for one stretch. A deletion looks the same as two equal copies, so the text says how much of the stretch is deleted."""
+    start, end, same = pieces[0][0], pieces[-1][1], total(pieces)
+    deleted = overlap(pieces, deletions)
+    place = f"{start / 1e6:.1f} to {end / 1e6:.1f} Mb"
+    size = f"({(end - start) / 1e6:.1f} Mb, {(end - start) / length:.0%} of the chromosome)"
+    if deleted > same / 2:
+        kind = "missing_copy"
+        text = f"{name} shows only one form of each variant from {place} {size}. But deletions cover {deleted / 1e6:.1f} Mb of it, so one copy is probably missing there."
+    else:
+        kind = "same_copies"
+        text = f"Both copies of {name} are the same from {place} {size}."
+        if deleted >= 100_000:
+            text += f" Deletions cover {deleted / 1e6:.1f} Mb of it, and there is only one copy in a deletion."
+        if not checked:
+            text += " No copy-number caller judged this chromosome, so one copy could be missing there instead."
     if imprinted:
         text += " The effect of some genes on this chromosome depends on the parent that they come from, which only another test can show."
-    return ModuleResult.finding("same_copies", text, [(name, start, end)], length=end - start, share_of_chromosome=round((end - start) / length, 2),
-                                checked_for_deletions=checked, imprinted_chromosome=imprinted)
+    return ModuleResult.finding(kind, text, [(name, start, end)], length=end - start, share_of_chromosome=round((end - start) / length, 2), bases_in_deletions=deleted,
+                                interruptions=len(pieces) - 1, bases_in_interruptions=end - start - same, checked_for_deletions=checked, imprinted_chromosome=imprinted)
 
 
 main()
