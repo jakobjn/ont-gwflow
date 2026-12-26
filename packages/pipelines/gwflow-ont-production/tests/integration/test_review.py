@@ -208,6 +208,37 @@ def test_a_record_that_does_not_fit_is_refused_and_stops_no_other_sample(start):
     assert planned(run) == ({"report__S1.A3"}, ["Reports say that they are not validated for clinical use. The release manifest has no acceptance record."])
 
 
+def test_a_family_that_is_listed_after_the_report_needs_a_new_review(start):
+    run = start(("pass", "pass"), ("pass", "pass"))
+    for key in ("S1", "S2"):
+        run.write(f"reviews/{key}.json", signed(run, key))
+    assert planned(run) == ({"report__S1.A3", "report__S2.A3"}, [])
+    run.run()
+    run.wait()
+    reports = {key: run.results / f"{key}/A3/report/report.html" for key in ("S1", "S2")}
+    alone = reports["S1"].read_text()
+    assert "family/" not in alone and "can be new" not in alone
+
+    manifest = json.loads((run.path / "run.json").read_text())
+    run.write("run.json", manifest | {"families": [{"key": "F1", "proband": "S1", "mother": "S2"}]})
+    # Not even the plan offers a report from the earlier review, before anything of the family is computed.
+    actions, messages = planned(run)
+    assert "report__S1.A3" not in actions and "review__S1.A3" in actions and "report__S2.A3" not in actions
+    assert messages == ["No report for S1: reviews/S1.json: these results changed after the review: family/family, family/new_variants, family/versions",
+                        f"{reports['S1']} was made from an earlier review. Do not use it."]
+    run.run()
+    run.wait()
+    run.write("reviews/S1.json", signed(run, "S1"))
+    assert planned(run) == ({"report__S1.A3"}, [])
+    run.run()
+    run.wait()
+    report = reports["S1"].read_text()
+    assert "Which parent each variant is from, and which variants can be new: this report cannot show them. " in report and "Read the result family/family." in report
+    # The values that nobody validated are named only if they made a result.
+    for value in ("<td>family/check</td><td>fits up to</td><td>0.05</td>", "<td>family/compare</td><td>max distance</td><td>500</td>"):
+        assert value in report and value not in alone
+
+
 RELEASE = Release("1.0.0", 7, "tiny_1")
 MANIFEST = release_manifest(BUNDLE, pipeline="1.0.0", science_profile=7)
 SNVS = {"key": "snv", "title": "Single-nucleotide variants", "claimable": True, "precision": None, "sensitivity": {

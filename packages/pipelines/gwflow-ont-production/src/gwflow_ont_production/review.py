@@ -26,6 +26,8 @@ NOT_SHOWN = {
                               "duplications, and some deletions and insertions)",
     "cnv/cnvs": "Large copy-number variants",
 }
+# The same for a sample whose family is in the run manifest.
+NOT_SHOWN_OF_FAMILY = {"family/family": "Which parent each variant is from, and which variants can be new"}
 
 
 @dataclass(frozen=True)
@@ -75,22 +77,23 @@ class Reviews:
             alias="review", key=key, result_dir=f"{folder}/review",
         )
         path = self.directory / f"{sample.key}.json"
-        signed = self.valid_record(path, sample, runs, Path(workflow.working_dir, workflow.results_root, folder))
+        signed = self.valid_record(path, sample, runs, results, Path(workflow.working_dir, workflow.results_root, folder))
         if signed is None:
             return
+        not_shown = self.parameters.not_shown | {name: title for name, title in NOT_SHOWN_OF_FAMILY.items() if name in results}
         workflow.task(
             clinical_report(
                 review=SignedReview(path, checksum(signed), sample.sample_id, sample.runs), unsigned=review.outputs["unsigned"],
                 verdicts=verdicts,
                 callsets={name: ReviewedCallset(results[name], title) for name, title in CALLSETS.items()},
-                parameters=replace(self.parameters, provisional=settings_in_use(results)), resources=self.resources["report"],
+                parameters=replace(self.parameters, not_shown=not_shown, provisional=settings_in_use(results)), resources=self.resources["report"],
                 image=self.images["report"],
             ),
             alias="report", key=key, result_dir=f"{folder}/report",
         )
 
-    def valid_record(self, path, sample, runs, written):
-        """The content of a signed record, or None. The operator learns every reason why a record does not count for the results in `written`."""
+    def valid_record(self, path, sample, runs, results, written):
+        """The content of a signed record, or None. The operator learns every reason why a record does not count for the current `results`, whose files are in `written`."""
         try:
             content = path.read_bytes()
         except FileNotFoundError:
@@ -98,7 +101,7 @@ class Reviews:
         except OSError as error:
             problems = [f"it cannot be read: {error.strerror}"]
         else:
-            problems = misfits(content, sample, runs, self.parameters.release, written)
+            problems = misfits(content, sample, runs, results, self.parameters.release, written)
         if not problems:
             return content
         for problem in problems:
@@ -121,14 +124,14 @@ def settings_in_use(results):
     """The values without validation, by stage or as in cnv/merge by a child of a Composite Task. `results` has the results of a sample by name.
 
     A child that is switched off, or that lacks its files, is not planned, so its values are left out. Each child that is planned says which
-    versions it used, as in cnv/merge_versions.
+    versions it used, as in cnv/merge_versions. The comparison with the parents says it for all children of the stage `family`.
     """
-    used = {}
+    used, has_family = {}, "family/versions" in results
     for stage, table in provisional_values().items():
         for name, value in table.items():
             if not isinstance(value, dict):
                 used.setdefault(stage, {})[name] = value
-            elif f"{stage}/{name}_versions" in results:
+            elif f"{stage}/{name}_versions" in results or (stage == "family" and has_family):
                 used[f"{stage}/{name}"] = value
     return used
 
@@ -142,16 +145,16 @@ def tell(message):
     print("".join(character if character.isprintable() else "?" for character in message), file=sys.stderr)
 
 
-def misfits(content, sample, runs, release, written):
-    """Every reason why a signed record does not count for the current results of a sample, which are in the directory `written`."""
+def misfits(content, sample, runs, results, release, written):
+    """Every reason why a signed record does not count for the current results of a sample. `results` has their names, and `written` is the directory with the files."""
     try:
         record = json.loads(content)
     except (ValueError, RecursionError) as error:
         return [f"it is not valid JSON: {error}"]
-    return review_problems(record) or list(_differences(record, sample, runs, release, written))
+    return review_problems(record) or list(_differences(record, sample, runs, results, release, written))
 
 
-def _differences(record, sample, runs, release, written):
+def _differences(record, sample, runs, results, release, written):
     if record["sample"] != sample.key:
         yield "it is the review of another sample"
     if record["sample_id"] != sample.sample_id:
@@ -165,7 +168,7 @@ def _differences(record, sample, runs, release, written):
         if record["release"].get(name) != current:
             yield f"it was signed for the {name.replace('_', ' ')} {record['release'].get(name)}, and the current one is {current}"
     try:
-        if any(json.loads(path.read_text())["outcome"] == "stop" for path in written.rglob("verdict.json")):
+        if was_stopped(written):
             yield "a quality gate stopped the sample"
             return
         unsigned = json.loads((written / "review/unsigned.json").read_text())
@@ -175,10 +178,16 @@ def _differences(record, sample, runs, release, written):
     except (OSError, ValueError, KeyError) as error:
         yield f"the results of the sample cannot be read: {error}"
         return
-    if other := changed(record["results"], unsigned["results"]):
+    # A family that was listed or removed after the review changes which results there are, before anything runs.
+    if other := changed(record["results"], {name: unsigned["results"].get(name, "not there yet") for name in results}):
         yield f"these results changed after the review: {other}"
     if record["quality"] != unsigned.get("quality"):
         yield "its part `quality` is not what the pipeline wrote"
+
+
+def was_stopped(written):
+    """Whether a quality gate stopped the sample whose results are in the directory `written`."""
+    return any(json.loads(path.read_text())["outcome"] == "stop" for path in written.rglob("verdict.json"))
 
 
 def changed(before, after):

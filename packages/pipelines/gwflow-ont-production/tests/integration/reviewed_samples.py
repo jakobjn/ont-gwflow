@@ -61,7 +61,8 @@ reviews = Reviews.prepare(here / "reviews", manifest, bundle=load_bundle(os.envi
 for sample in manifest.open_samples:
     key, folder = f"{sample.key}.A3", f"{sample.key}/A3"
     aligned = gwf.task(judged(f"{sample.key}.json", {}), alias="align", key=key, result_dir=folder).outputs["verdict"]
-    names = {name.replace("/", "_"): name for name in [*CALLSETS, *NOT_SHOWN, *MODULE_RESULTS]}
+    of_family = ["family/family", "family/new_variants", "family/versions"] if any(family.proband == sample.key for family in manifest.families) else []
+    names = {name.replace("/", "_"): name for name in [*CALLSETS, *NOT_SHOWN, *MODULE_RESULTS, *of_family]}
     called = gwf.task(judged(f"{sample.key}.calls.json", dict.fromkeys(names, f"{sample.key}.vcf.gz"), after=aligned),
                       alias="calls", key=key, result_dir=f"{folder}/calls").outputs
     reviews.register(gwf, sample, "A3", {"align/verdict": aligned, "calls/verdict": called["verdict"]} | {

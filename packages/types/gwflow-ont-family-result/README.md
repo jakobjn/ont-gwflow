@@ -215,6 +215,7 @@ A parent and a child have one copy of every chromosome in common. So `check.json
 | `not_checked` | There were too few variants, or the share of such parts is between that of a parent and that of a close relative. The comparison is shown, and `limitations` says that nobody could check whether the samples belong together. **This sentence is always the same**, so that it does not show which of the two reasons it was. |
 
 - **Never put this file or its content into a report, a review bundle, or a message.** It is not a field of `FamilyResult`, so that nobody does it by accident.
+- **With only one parent, nobody can see that the parent and the child were swapped**, because each has a copy of the other one. With both parents, this shows, because the other parent then looks like a stranger.
 - One chromosome from a single parent does not count here. It is a [segment](#large-parts-without-a-copy-of-one-parent), and so a finding about the child.
 
 ## What this shows about the parents
