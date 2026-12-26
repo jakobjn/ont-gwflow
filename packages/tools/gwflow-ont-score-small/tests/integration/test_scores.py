@@ -13,7 +13,7 @@ from in_image import in_image
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 MADE = runpy.run_path(EXAMPLE / "make_callsets.py")
-CASES = MADE["CASES"]
+CASES, snp = MADE["CASES"], MADE["snp"]
 
 # For hap.py, a variant counts once and needs the right genotype: truth_tp, truth_fn, calls_tp, calls_fp, wrong_genotype, outside_confident.
 HAPPY = "truth_tp", "truth_fn", "calls_tp", "calls_fp", "wrong_genotype", "outside_confident"
@@ -167,3 +167,44 @@ def test_the_caller_of_the_task_chooses_the_filters_that_are_calls(results):
     for filters, expected in (('"PASS"', (0, 2, 0, 1)), ('"PASS", "."', (1, 1, 1, 1)), ('"check"', (1, 1, 1, 0))):
         document = json.loads((results(cases, profile.replace('filters = ["PASS"]', f"filters = [{filters}]")) / "happy/scores.json").read_text())
         assert counts(document, HAPPY)["SNP"][:4] == [*expected], filters
+
+
+def phased_callsets():
+    """24 variants, 500 bases apart, that the truth has on the second copy. The calls have three blocks with one switch and one flip, and other variants in between."""
+    positions = [12000 + 500 * number for number in range(24)]
+    truth = {position: "0|1" for position in positions} | {17000: "1|1", 18000: "0/1"}
+    calls = {}
+    for number, position in enumerate(positions):
+        block = 12000 if number < 8 else 16000 if number < 14 else 19000
+        # The first block switches in the middle. The second is swapped as a whole, which is no error. The third has one wrong variant.
+        swapped = {12000: number >= 4, 16000: True, 19000: position == 20500}[block]
+        calls[position] = "1|0" if swapped else "0|1", block
+    del calls[21500]  # Missed
+    calls |= {13000: ("0/1", None), 17000: ("1|1", None), 23000: ("0/1", None), 23500: ("0/1", None), 12250: ("0|1", 12000)}  # The last one is false.
+    return {"cases": {"phased": ([snp(position, genotype) for position, genotype in truth.items()],
+                                 [snp(position, genotype, phase_set=block) for position, (genotype, block) in calls.items()])}}
+
+
+def test_the_places_where_the_phase_changes_inside_a_block_are_counted(results):
+    directory = results(**phased_callsets()) / "phase_errors"
+    document = json.loads((directory / "phase.json").read_text())
+    # The blocks have 8, 6, and 8 variants of the truth. Of each, one has no phase in the calls, is on both copies, or is missed. One more has no phase in the truth.
+    assert document["compared"] == {"groups": 7 + 4 + 7, "blocks": 3, "neighbors": 6 + 3 + 6}
+    # A flip is wrong for the neighbor on each side of it.
+    assert document["errors"] == {"switches": 1, "flips": 1, "wrong_neighbors": 3}
+    assert document["error_rate"] == {"value": 3 / 15, "reason": None}
+    assert (document["genome"], document["callset"], document["scorer"]) == ("HG001", "HG001.example", "vcfdist")
+    assert document["input"]["calls"]["unphased"] == 3 and document["input"]["truth"]["unphased"] == 1
+    with (directory / "errors.tsv").open() as lines:
+        errors = [(row["type"], row["chromosome"], int(row["start"]), int(row["end"])) for row in csv.DictReader(lines, delimiter="\t")]
+    for (kind, chromosome, start, end), (expected_kind, before, after) in zip(
+            errors, [("switch", 13500, 14000), ("flip_start", 20000, 20500), ("flip_end", 20500, 21000)], strict=True):
+        assert (kind, chromosome) == (expected_kind, "chr1") and before <= start < end < after, "Each line is the place between two neighbors"
+
+
+@pytest.mark.parametrize("calls", [[], [MADE["snp"](1000, "0/1")]], ids=["no variant", "no phase"])
+def test_without_a_phase_there_is_no_rate(results, calls):
+    directory = results(calls=MADE["vcf"](calls)) / "phase_errors"
+    document = json.loads((directory / "phase.json").read_text())
+    assert document["compared"] == {"groups": 0, "blocks": 0, "neighbors": 0}
+    assert document["error_rate"] == {"value": None, "reason": "no two variants in one phase block to compare"}

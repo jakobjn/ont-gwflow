@@ -54,7 +54,8 @@ The page never writes "worse" for an arm that is only not shown to be non-inferi
 
 - **In pairs.** All arms have the same reads and the same truth, so only the variants that one arm alone finds matter. That makes the interval much narrower than one for two independent samples.
 - **Windows of 100,000 bases.** Errors come in groups, because one read that is in the wrong place spoils all variants on it. The bootstrap draws whole windows, 10,000 times. The same windows are drawn for all arms,
-  genomes, strata, and scores. A window is about three times as long as half of the reads of one flow cell, and the MHC still has about 50 of them. What is counted is where a variant starts.
+  genomes, strata, and scores. A window is longer than almost every read, and the MHC, with about 5 Mb, still has about 50 of them.
+  A variant counts where it starts.
 - **A check with windows that are ten times as long.** The page shows how much larger the standard error is then. Far above 1 means that errors reach further than a window, so the interval is too narrow.
   With few windows, this number varies much by chance.
 - **Four extra windows.** If two arms never differ, a plain bootstrap gives an interval without any width, even for 10 variants. So two windows are added where only the first arm is right, and two where only the

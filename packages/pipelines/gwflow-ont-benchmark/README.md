@@ -5,10 +5,10 @@ them, and compares the calls with the truth. It also counts the errors that the 
 
 ```mermaid
 flowchart LR
-  BAM["Public alignment"] --> reset --> intake --> align --> callers["deepvariant, longcalld, sv, cnv"] --> backbone
+  BAM["Public alignment"] --> reset --> intake --> align --> callers["deepvariant, longcalld, sv, cnv"] --> backbone --> phase
   align --> karyotype --> callers
   align --> unlimited["cutesv_unlimited, svpg_unlimited"]
-  callers & backbone --> small["prepare, then happy and vcfdist"]
+  callers & backbone & phase --> small["prepare, then happy, vcfdist, and phase_errors"]
   callers & backbone & unlimited --> large["truvari and overlap"]
   T["Truth sets, strata"] --> small & large
   small & large --> error_overlap
@@ -89,6 +89,7 @@ are chosen on HG002 cannot be tested on a genome that was kept back.
 | `merge` | yes | yes | All callsets in one, before the tiers. It has no filter, so everything counts. |
 | `tiers_pass`, `tiers_check` | yes | yes | The callset before the second look on the pangenome graph, with only the variants of one tier |
 | `resolve_pass`, `resolve_check` | yes | yes | **The final callset,** after the second look, with only the variants of one tier |
+| `phased` | only the phase | | The variants of `resolve_pass` with the phase of LongPhase |
 | `read_depth`, `qdnaseq`, `cnvpytor` | | only `overlap` | The copy-number variants of the read depth, merged and by caller |
 
 - Small variants go to hap.py and vcfdist, and large ones to Truvari and to a comparison by covered bases, `overlap`. Their READMEs say what each counts:
@@ -96,6 +97,10 @@ are chosen on HG002 cannot be tested on a genome that was kept back.
 - **The recall of `resolve_pass` is what the pipeline finds without a person.** The precision of `resolve_check` is how often a person who looks at such a variant finds a real one. Its recall says nothing.
 - **To see what the second look changes**, compare `resolve_pass` with `tiers_pass`. More `calls_tp` is its gain. If `calls_fp` grows with it, or `wrong_genotype`, the graph repeats mistakes of the callers, and
   `graph_error_mode` in the science profile must be `none`. Look at `HG002/A3/backbone/verdict` first: if the genome has more regions than the cap, the scores are those of a part of the second look.
+- **To see if the phase is right,** read `errors` and `error_rate` in `HG002/A3/scores/phased/phase_errors/phase.json`.
+  [What they count](../../tools/gwflow-ont-score-small/README.md#is-the-phase-right). A short block has few errors, so also read the length of the blocks and the numbers of phased variants in `HG002/A3/phase/metrics.json`.
+  LongPhase makes a block even where its reads contradict each other. To see if a limit can find these places, compare `PHASE_VOTES` in the phased callset beside each line of `errors.tsv` with that of the other variants.
+- **To choose the values of `phase` in the science profile**, run the benchmark once for each choice: with `check` in `tiers`, and without the methylation. The phase of structural variants is not scored.
 - **To see what the limit of 100 kb hides**, compare the rows of the length `100000+` of `cutesv` and `cutesv_unlimited`, and the same for SVPG. `calls_fp` has the false calls.
 - **HG002 has few long variants**: one deletion above 100 kb and 71 from 10 to 100 kb in the confident regions. So the recall of the read depth is uncertain, and its false calls say more.
 - SVPG reads the graph `loo_minigraph_gfa`, and the second look reads `loo_vg_graph` with its indexes. Both were built without HG002. The graphs of production have HG002 in them, which would give both a part
@@ -124,6 +129,7 @@ The [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) pass a
 | --- | --- |
 | `HG002/reset` | The unaligned reads at the chosen depth, and `depth.json` |
 | `HG002/A3/scores/<callset>/happy`, `…/vcfdist` | The [scores](../../types/gwflow-ont-scores/README.md#scores) of the small variants for each stratum, and every variant with its result and strata |
+| `HG002/A3/scores/phased/phase_errors` | The places where the phase is wrong |
 | `HG002/A3/scores/<callset>/truvari`, `…/overlap` | The [scores](../../types/gwflow-ont-scores/README.md#scores-of-structural-and-copy-number-variants) of the large variants for each stratum and length, and every variant with its result |
 | `HG002/A3/scores/<callset>/calls`, `HG002/truth` | The small variants as the scorers got them |
 | `HG002/A3/errors/small`, `…/svs`, `…/large` | The errors that each two callers have in common. `overlap.tsv` is for a person. |

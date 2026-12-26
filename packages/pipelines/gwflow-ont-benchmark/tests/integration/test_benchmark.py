@@ -59,7 +59,7 @@ def bundle(tmp_path):
         file["path"] = os.path.relpath(TINY.parent / file["path"], tmp_path)
     # As in the human release, only HG002 has a truth of the structural variants. The graphs with HG002 in them are not here, so nothing can take them.
     names = [f"benchmark_{truth}_{kind}" for truth in ("HG002_small", "HG003_small", "HG002_sv") for kind in ("vcf", "tbi", "bed")]
-    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", *GRAPHS, *ARM_GRAPHS, "qdnaseq_bins"]:
+    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", "genes_gff3", *GRAPHS, *ARM_GRAPHS, "qdnaseq_bins"]:
         (tmp_path / name).write_text(name)
         document["files"][name] = listed(tmp_path / name, source=document["files"]["fasta"]["source"] | {"version": "a truth set"})
     path = tmp_path / "bundle.json"
@@ -116,10 +116,11 @@ def test_the_production_tasks_are_planned_without_the_gates(start):
     genome = entry()
     genome["runs"].append(entry(content=second, key="R2", run_id=synthetic.run_id(2), path="second.bam")["runs"][0])
     run = accepted(start(campaign(genome), {"HG002.bam": alignment("HG002"), "second.bam": second}))
-    called = [f"{task}__HG002.A3" for task in ("align", "karyotype", "deepvariant", "longcalld", "sv", "cnv", "backbone", "counts", "cutesv_unlimited", "svpg_unlimited")]
+    called = [f"{task}__HG002.A3" for task in ("align", "karyotype", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "counts", "cutesv_unlimited", "svpg_unlimited")]
     children = [f"{task}__HG002.A3/{child}" for task, names in {
         "sv": ("sniffles2", "cutesv", "svpg", "consensus"), "cnv": ("qdnaseq", "merge"), "backbone": ("merge", "tiers", "windows", "graph", "resolve", "verdict")}.items() for child in names]
-    scored = {"prepare": (*SMALL, *MERGED), "happy": (*SMALL, *MERGED), "vcfdist": (*SMALL, *MERGED), "truvari": (*SVS, *MERGED), "overlap": (*SVS, *MERGED, *DEPTH),
+    # Only the last callset has a phase, and its variants are those of `resolve`.
+    scored = {"prepare": (*SMALL, *MERGED, "phased"), "happy": (*SMALL, *MERGED), "vcfdist": (*SMALL, *MERGED, "phased"), "phase_errors": ("phased",), "truvari": (*SVS, *MERGED), "overlap": (*SVS, *MERGED, *DEPTH),
               "error_overlap": ("small", "svs", "large")}
     assert run.plan() == dict.fromkeys([
         "reset__HG002", "intake__HG002.R1", "intake__HG002.R2", *called, *children, "prepare__HG002",
@@ -177,7 +178,7 @@ def test_each_stage_is_scored_from_its_own_calls(start):
     merged = [["merge", "backbone", "merge_vcf", passed], *([f"{step}_{tier}", "backbone", f"{step}_vcf", [value]]
                                                             for step in ("tiers", "resolve") for tier, value in (("pass", "PASS"), ("check", "check")))]
     assert [row for row in seen["prepared_callset"] if row] == [
-        ["deepvariant", "deepvariant", "vcf", passed], ["longcalld", "longcalld", "small_vcf", passed], *merged]
+        ["deepvariant", "deepvariant", "vcf", passed], ["longcalld", "longcalld", "small_vcf", passed], *merged, ["phased", "phase", "vcf", ["PASS"]]]
     assert seen["truvari_scores"] == [
         ["longcalld_sv", "longcalld", "sv_vcf", passed], *([caller, "sv", f"{caller}_vcf", passed] for caller in ("sniffles2", "cutesv", "svpg", "consensus")),
         *merged, ["cutesv_unlimited", "cutesv_unlimited", "vcf", passed], ["svpg_unlimited", "svpg_unlimited", "vcf", passed]]
@@ -266,7 +267,7 @@ def test_the_test_genome_can_be_measured(start):
     """HG003 has no truth of the structural variants, so only its small variants are scored, up to the last stage."""
     run = accepted(start(campaign(entry("HG003"), purpose="test"), {"HG003.bam": alignment("HG003")}))
     plan = run.plan()
-    assert {f"happy__HG003.A3.{callset}" for callset in (*SMALL, *MERGED)} < plan.keys()
+    assert {f"happy__HG003.A3.{callset}" for callset in (*SMALL, *MERGED)} | {"phase_errors__HG003.A3.phased"} < plan.keys()
     assert not [task for task in plan if task.startswith(("truvari__", "overlap__", "svpg_unlimited__", "cutesv_unlimited__"))]
     assert [task for task in plan if task.startswith("error_overlap__")] == ["error_overlap__HG003.A3.small"]
 
@@ -381,7 +382,7 @@ def write_bundle(directory, runtime_image):
     tiny = json.loads(TINY.read_text())
     source = {"source": tiny["files"]["fasta"]["source"]}
     paths = {"fasta": "genome.fa", "fai": "genome.fa.fai", "depth_regions": "windows.bed", "par_regions": "par.bed",
-             "tandem_repeats_bed": "part.bed", **{name: name for name in GRAPHS},
+             "tandem_repeats_bed": "part.bed", "genes_gff3": "part.bed", **{name: name for name in GRAPHS},
              "benchmark_HG002_small_vcf": "truth.vcf.gz", "benchmark_HG002_small_tbi": "truth.vcf.gz.tbi", "benchmark_HG002_small_bed": "confident.bed",
              "benchmark_stratum_part": "part.bed"}
     files = {name: listed(directory / path, **source) for name, path in paths.items()} | {

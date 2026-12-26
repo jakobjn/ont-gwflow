@@ -3,6 +3,7 @@
 The tools are the real ones, except for DeepVariant, whose image is too large.
 """
 
+import csv
 import gzip
 import hashlib
 import json
@@ -26,7 +27,7 @@ CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"
 CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-gate"}
 BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
                    "verdict": "quality-gate"}
-STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
+STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "phase": "longphase", "haplotag": "longphase", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
 # The first sample has only 10x, because the pipeline sets no minimum.
@@ -47,18 +48,25 @@ def write_bundle(directory, runtime_image):
         f"contamination_{suffix.lower()}": (f"panel.{suffix}", text) for suffix, text in GENOME.panel().items()}
     for name, text in files.values():
         (directory / name).write_text(text)
+    (directory / "genes.gff3.gz").write_bytes(gzip.compress(genes().encode()))
     in_image(runtime_image("gwflow-ont-minimap2"), directory, "minimap2 -x lr:hq -d genome.mmi genome.fa 2> /dev/null")
     (directory / "pangenome.gfa").write_text(GENOME.pangenome())
     in_image(runtime_image("gwflow-ont-graph-genotype"), directory, """{ vg gbwt --gbz-format --graph-name pangenome.gbz --gfa-input pangenome.gfa
 vg autoindex --threads 2 --workflow lr-giraffe --gbz pangenome.gbz --prefix pangenome; } 2> /dev/null""")
     paths = {name: path for name, (path, _) in files.items()} | {
         "minimap2_index": "genome.mmi", "vg_graph": "pangenome.gbz", "vg_distances": "pangenome.dist", "vg_minimizers": "pangenome.longread.withzip.min",
-        "vg_zipcodes": "pangenome.longread.zipcodes"}
+        "vg_zipcodes": "pangenome.longread.zipcodes", "genes_gff3": "genes.gff3.gz"}
     origin = {name: {"built_by": FIXTURE["files"][name]["built_by"]} if name == "minimap2_index" else
               {"source": FIXTURE["files"]["fasta"]["source"]} for name in paths}
     entries = {name: {"path": path, "size": (directory / path).stat().st_size, "sha256": sha256((directory / path).read_bytes())} | origin[name]
                for name, path in paths.items()}
     (directory / "bundle.json").write_text(json.dumps(FIXTURE | {"files": entries}))
+
+
+def genes():
+    """One gene in the middle of each chromosome, with the name of its chromosome."""
+    return "##gff-version 3\n" + "".join(f"{name}\tinvented\tgene\t5001\t15000\t.\t+\t.\tID={name};gene_id={name};gene_type=protein_coding;gene_name={name}\n"
+                                        for name, _ in GENOME.lengths)
 
 
 @pytest.fixture
@@ -89,8 +97,8 @@ def prepare(keys, run_directory, runtime_image, stand_in, tmp_path):
                       "files": [{"path": f"reads/{key}.bam", "format": "uBAM", "sha256": sha256(delivered)}]}]})
     # The example is for full-size samples, and more than the local workers of a test have.
     site = (EXAMPLE / "site.toml").read_text()
-    for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^(map_|)cores = .*$", r"\1cores = 1"),
-                           (r"^(map_|split_|)memory = .*$", r'\1memory = "700m"')):
+    for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^(map_|methylation_|)cores = .*$", r"\1cores = 1"),
+                           (r"^(map_|split_|methylation_|)memory = .*$", r'\1memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'
@@ -121,13 +129,18 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     verdict = assert_the_sample_is_called(run, "S2", outcome="flag")
     assert [check["metric"] for check in verdict["checks"] if check["outcome"] != "pass"] == ["karyotype"]
 
+    # The third chr21 fits no phase of two copies.
+    phased = records(run.results / "S2/A3/phase/phased.vcf.gz")
+    assert {fields(record)["UNPHASED"] for record in phased if record[0] == "chr21" and record[6] == "PASS" and genotype(record)["GT"] == "0/1"} == {"copies"}
     # A variant that DeepVariant and longcallD both found, on one copy
-    confirmed = next(record for record in records(run.results / "S2/A3/backbone/resolve/backbone.vcf.gz") if record[6] == "PASS" and record[9].startswith("0/1"))
+    confirmed = next(record for record in phased if fields(record)["ERROR_MODES"] == "pileup,phased_consensus" and "|" in genotype(record)["GT"])
     chromosome, position, _, reference, alternative = confirmed[:5]
+    call = genotype(confirmed)
     report = report_after_two_signatures(run, "S2", closed="S3", candidate={
-        "callset": "backbone/resolve_vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
+        "callset": "phase/vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
         "decision": "report", "comment": ""})
-    assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>1 of 2 (GT 0/1)</td><td>PASS</td><td>deepvariant, longcalld</td>"
+    assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>1 of 2 (GT {call['GT']}, phase block {call['PS']})</td><td>PASS</td>"
+            "<td>deepvariant, longcalld</td>"
             "<td>pileup, phased consensus</td>") in report
     for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
                  "Checks after the variant calling", "The check of ti tv ratio was not assessed.", "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
@@ -154,7 +167,7 @@ def assert_the_third_sample_stops(run):
 
 def assert_the_sample_is_called(run, key, outcome):
     """Every caller of a usable sample has a result, and the merged callset holds all of them. The stopped sample has none, and does not get in the way."""
-    run.wait(f"backbone__{key}.A3", timeout=600)
+    run.wait(f"haplotag__{key}.A3", timeout=900)
     results = run.results / f"{key}/A3"
     verdict = read_verdict(run, key)
     assert verdict["outcome"] == outcome
@@ -188,7 +201,8 @@ def assert_the_sample_is_called(run, key, outcome):
     assert (judged["gate"], judged["outcome"], len(judged["checks"])) == ("second look", "pass", 2), judged
     assert "No local assembly" in judged["limitations"][0]
 
-    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone"):
+    assert_the_merged_callset_is_phased(results)
+    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag"):
         assert not (run.results / "S3/A3" / stage).exists(), stage
     return verdict
 
@@ -207,6 +221,34 @@ def records(path):
     return [line.split("\t") for line in gzip.decompress(path.read_bytes()).decode().splitlines() if not line.startswith("#")]
 
 
+def fields(record):
+    return dict(field.partition("=")[::2] for field in record[7].split(";"))
+
+
+def genotype(record):
+    return dict(zip(record[8].split(":"), record[9].split(":")))
+
+
+def assert_the_merged_callset_is_phased(results):
+    """The phased callset is the merged one. A variant on one of two copies is in a phase block, or says why not. The reads have the haplotypes of the blocks."""
+    phased = records(results / "phase/phased.vcf.gz")
+    assert [record[:7] for record in phased] == [record[:7] for record in records(results / "backbone/resolve/backbone.vcf.gz")]
+    blocks = set()
+    for record in phased:
+        call = genotype(record)
+        assert ("|" in call["GT"]) == (call["PS"] != "."), record
+        assert "|" in call["GT"] or call["GT"] != "0/1" or "UNPHASED" in fields(record), record
+        blocks.add((record[0], call["PS"]))
+    assert len({name for name, block in blocks if block != "."}) > 11, "The reads of most of the 22 autosomes cover several variants"
+
+    with (results / "phase/genes.tsv").open() as lines:
+        states = {gene["gene_name"]: gene["state"] for gene in csv.DictReader(lines, delimiter="\t")}
+    assert states.keys() == {name for name, _ in GENOME.lengths} and {states["chrX"], states["chrY"]} == {"not_two_copies"}
+    assert {"complete", "partial"} & set(states.values()), states
+    alignments = json.loads((results / "haplotag/metrics.json").read_text())["alignments"]
+    assert alignments["tagged"] > alignments["untagged"] > 0, "Only the reads of chrX, chrY, and a third copy have no variant with a phase"
+
+
 def assert_every_call_is_in_the_merged_callset(results):
     """The merge has a line for each allele of each caller, and each variant that it kept has a tier."""
     names, *rows = [line.split("\t") for line in gzip.decompress((results / "backbone/merge/calls.tsv.gz").read_bytes()).decode().splitlines()]
@@ -220,7 +262,7 @@ def assert_every_call_is_in_the_merged_callset(results):
         merged = [record for name in ("backbone", "mosaic") for record in records(results / f"backbone/{step}/{name}.vcf.gz")]
         assert {record[2] for record in merged} == kept and len(merged) == len(kept) > 0
         for record in merged:
-            info = dict(field.partition("=")[::2] for field in record[7].split(";"))
+            info = fields(record)
             kinds = info["ERROR_MODES"].split(",")
             assert ("graph_genotyping" in kinds) == (info.get("GRAPH") == "supports") and (step == "resolve" or "GRAPH" not in info), record
             # A conflict can also pass, if the graph settles it.
@@ -232,7 +274,8 @@ def assert_only_settings_in_use_are_listed(report, planned):
     """A caller that is switched off, or that lacks its files, has no Task. Its settings made no result."""
     rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
     assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
-            ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10")} <= rows
+            ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10"),
+            ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
     listed = {row[0] for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {

@@ -158,7 +158,22 @@ walltime = "02:00:00"
 memory = "1g"
 walltime = "00:10:00"
 
-# This reads every result of a sample once for its checksum, also the alignment.
+# LongPhase. The first three values are for its search for methylation: its authors measured 63 GB with 24 cores at a depth of 10. All values are guesses.
+[resources.phase]
+methylation_cores = 4
+methylation_memory = "128g"
+methylation_walltime = "12:00:00"
+cores = 8
+memory = "64g"
+walltime = "08:00:00"
+
+# This writes a second copy of the alignment, in which each read has its haplotype.
+[resources.haplotag]
+cores = 8
+memory = "32g"
+walltime = "12:00:00"
+
+# This reads every result of a sample once for its checksum, also both alignments.
 [resources.review]
 memory = "1g"
 walltime = "04:00:00"
@@ -173,6 +188,8 @@ walltime = "01:00:00"
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
 # longcalld = "/shared/images/gwflow-ont-longcalld.sif"
+# phase = "/shared/images/gwflow-ont-longphase.sif"
+# haplotag = "/shared/images/gwflow-ont-longphase.sif"
 # review = "/shared/images/gwflow-ont-clinical-report.sif"
 # report = "/shared/images/gwflow-ont-clinical-report.sif"
 # [images.align]

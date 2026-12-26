@@ -11,6 +11,8 @@ from gwflow_ont_gated_calls import CallerParameters, CallReferences, gated_calls
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longcalld import Reference as LongcalldReference
+from gwflow_ont_longphase import Annotation, HaplotagResources, PhaseParameters, PhaseResources, longphase_haplotag, longphase_phase
+from gwflow_ont_longphase import Reference as PhaseReference
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex
 from gwflow_ont_read_intake import FilterParameters, read_intake
 from gwflow_ont_read_intake import Resources as IntakeResources
@@ -24,7 +26,7 @@ from .review import Reviews
 from .validate import describe
 
 CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
-STAGES = "intake", "align", *CALLERS, "calls", "backbone", "review", "report"
+STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -77,6 +79,10 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     graph = PangenomeIndex(*(bundle.path(name) for name in ("vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes")))
     merge_parameters = BackboneParameters.from_profile(science_parameters("backbone"))
 
+    phase_reference, annotation = PhaseReference(fasta, fai), Annotation(bundle.path("genes_gff3"), par_regions)
+    phase_parameters = PhaseParameters(**science_parameters("phase"))
+    phase_resources, haplotag_resources = PhaseResources(**resources["phase"]), HaplotagResources(**resources["haplotag"])
+
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
         for run in sample.runs:
@@ -112,9 +118,26 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             ),
             alias="backbone", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/backbone",
         ).outputs
+        # The only phase of a sample. Every later Task takes its variants and its reads from these two.
+        phased = workflow.task(
+            longphase_phase(
+                callset=Callset(f"{sample.key}.{ARM}", merged["resolve_vcf"], merged["resolve_tbi"]), alignment=aligned_sample,
+                karyotype=aligned["karyotype"], reference=phase_reference, annotation=annotation, parameters=phase_parameters,
+                resources=phase_resources, image=images.get("phase"),
+            ),
+            alias="phase", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/phase",
+        ).outputs
+        haplotagged = workflow.task(
+            longphase_haplotag(
+                callset=Callset(f"{sample.key}.{ARM}", phased["vcf"], phased["tbi"]), alignment=aligned_sample, reference=phase_reference,
+                resources=haplotag_resources, image=images.get("haplotag"),
+            ),
+            alias="haplotag", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/haplotag",
+        ).outputs
         # The reviewers see all results in here, so those of a new Task belong here too.
         results = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
-        results |= {f"backbone/{name}": output for name, output in merged.items()}
+        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged):
+            results |= {f"{stage}/{name}": output for name, output in outputs.items()}
         reviews.register(workflow, sample, ARM, results)
 
 

@@ -15,6 +15,7 @@ from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 
 MARK = "Not validated for clinical use"
+BLOCK = "phase block"
 # The outcomes of a check in a sample that gets a report. A check that was not assessed must never look like a passed one.
 OUTCOMES = {"flag": "Flag", "not_assessed": "Not assessed", "pass": "Passed"}
 STYLE = """
@@ -101,13 +102,16 @@ def look_up(candidate, number, callsets):
         for line in lines:
             if line.split("\t", 2)[:2] == start:
                 _, _, _, reference, alternatives, _, passed, info, names, values = line.rstrip("\n").split("\t")[:10]
-                genotype = dict(zip(names.split(":"), values.split(":")))["GT"]
+                call = dict(zip(names.split(":"), values.split(":")))
+                genotype = call["GT"]
                 codes = {bases: str(code) for code, bases in enumerate(alternatives.split(","), start=1)}
                 called = re.split("[/|]", genotype)
                 if reference != candidate["reference"] or candidate["alternative"] not in codes:
                     continue
                 if copies := called.count(codes[candidate["alternative"]]):
-                    return f"{copies} of {len(called)} (GT {genotype})", passed, *support(info)
+                    # The order of the copies means something only within one block.
+                    block = f", {BLOCK} {call['PS']}" if "|" in genotype and call.get("PS", ".") != "." else ""
+                    return f"{copies} of {len(called)} (GT {genotype}{block})", passed, *support(info)
                 if set(called) == {"."}:
                     problem = f"has no genotype in {candidate['callset']}, so this report cannot show it. Its decision can only be leave_out."
     sys.exit(f"Candidate {number} of the review record {problem}")
@@ -194,6 +198,9 @@ def write_variants(page, record, reported, request):
              *found, callsets[candidate["callset"]], candidate["comment"]] for candidate, found in reported])
         add(section, "p", "Callers with the same kind of evidence can make the same mistake. So the number of kinds counts, and not the number of callers. "
                           "In a merged callset, the filter check marks a variant with only one kind, and one whose callers contradict each other.")
+        if any(BLOCK in copies for _, (copies, *_) in reported):
+            add(section, "p", f"Two variants in the same {BLOCK} are on the same copy of the chromosome if their GT is the same, and on different copies if it is not. "
+                              "Nothing is known about the copies of two variants in different blocks. A phase is a conclusion from the reads, and it can be wrong.")
     else:
         add(section, "p", "The reviewers reported no variant from the callsets that this report can show.")
     if left_out := len(record["candidates"]) - len(reported):
@@ -229,6 +236,8 @@ def spaced(name):
 def shown(value, reason=None):
     if value is None:
         return f"Not measured. {reason}" if reason else "Not measured"
+    if isinstance(value, list):
+        return ", ".join(map(shown, value))
     return f"{value:,}" if type(value) in (int, float) else str(value)
 
 

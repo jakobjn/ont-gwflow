@@ -7,6 +7,7 @@ from gwflow_ont_error_overlap import Resources as ErrorOverlapResources
 from gwflow_ont_giab_reset import Resources as ResetResources
 from gwflow_ont_karyotype import Resources as KaryotypeResources
 from gwflow_ont_longcalld import Resources as LongcalldResources
+from gwflow_ont_longphase import PhaseResources
 from gwflow_ont_minimap2 import AlignResources
 from gwflow_ont_mosdepth import Resources as DepthResources
 from gwflow_ont_read_intake import Resources as IntakeResources
@@ -17,8 +18,9 @@ from gwflow_ont_svpg import Resources as SvpgResources
 # The record that holds the resources of each stage.
 STAGES = {
     "reset": ResetResources, "intake": IntakeResources, "align": AlignResources, "depth": DepthResources, "karyotype": KaryotypeResources,
-    "deepvariant": DeepVariantResources, "longcalld": LongcalldResources, "counts": CountResources, "prepare": SmallScoreResources, "happy": SmallScoreResources,
-    "vcfdist": SmallScoreResources, "truvari": SvScoreResources, "overlap": SvScoreResources, "error_overlap": ErrorOverlapResources,
+    "deepvariant": DeepVariantResources, "longcalld": LongcalldResources, "phase": PhaseResources, "counts": CountResources, "prepare": SmallScoreResources,
+    "happy": SmallScoreResources, "vcfdist": SmallScoreResources, "phase_errors": SmallScoreResources, "truvari": SvScoreResources, "overlap": SvScoreResources,
+    "error_overlap": ErrorOverlapResources,
 }
 # These are Composite Tasks. Their resources and images are keyed by child, and they check them.
 COMPOSITES = "align_vg", "align_minigraph", "sv", "cnv", "backbone"

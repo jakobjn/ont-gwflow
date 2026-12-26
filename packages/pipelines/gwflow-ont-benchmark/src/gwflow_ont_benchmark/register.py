@@ -17,6 +17,8 @@ from gwflow_ont_karyotype import KaryotypeParameters, NotMeasured, WindowDepths,
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longcalld import Reference as LongcalldReference
 from gwflow_ont_longcalld import longcalld_call
+from gwflow_ont_longphase import Annotation, PhaseParameters, longphase_phase
+from gwflow_ont_longphase import Reference as PhaseReference
 from gwflow_ont_mosdepth import DepthParameters, mosdepth_windows
 from gwflow_ont_read_intake import FilterParameters, PreparedRun, read_intake
 from gwflow_ont_samples import AlignedSample, Callset, SampleReads
@@ -104,6 +106,8 @@ class Calls:
             Stage("tiers_check", tiers, small=True, large=True, filters=("check",)),
             Stage("resolve_pass", resolved, small=True, large=True, filters=("PASS",)),
             Stage("resolve_check", resolved, small=True, large=True, filters=("check",)),
+            # The variants of `resolve_pass`, so only what depends on their phase is new.
+            Stage("phased", self.callset(self.phase), small=True, filters=("PASS",), small_scorers=("vcfdist", "phase_errors")),
             DepthStage("read_depth", self.cnv["cnvs"]),
             *(DepthStage(caller, self.cnv["cnvs"], caller) for caller in ("qdnaseq", "cnvpytor", "spectre") if f"{caller}_calls" in self.cnv),
         ]
@@ -181,6 +185,12 @@ class Calls:
                         karyotype=self.karyotype, graph=graph, contigs=self.calling_reference.contigs,
                         reference=MergeReference(self.fasta, self.fai, self.bundle.path("tandem_repeats_bed"), self.par_regions),
                         parameters=BackboneParameters.from_profile(science_parameters("backbone")))
+
+    @cached_property
+    def phase(self):
+        return self.add("phase", longphase_phase, callset=self.callset(self.backbone, "resolve_"), alignment=self.aligned, karyotype=self.karyotype,
+                        reference=PhaseReference(self.fasta, self.fai), annotation=Annotation(self.bundle.path("genes_gff3"), self.par_regions),
+                        parameters=PhaseParameters(**science_parameters("phase")))
 
     def count(self):
         """The numbers that the second gate of production judges, such as the heterozygosity of chrX. Here, nothing judges them."""

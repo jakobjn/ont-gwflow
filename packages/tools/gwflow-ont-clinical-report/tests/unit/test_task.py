@@ -29,6 +29,8 @@ chr1	100	.	A	G	50	PASS	CALLERS=deepvariant,longcalld;MERGE=agree;ERROR_MODES=pil
 chr1	200	.	C	T,G	50	PASS	.	GT:GQ	0/2:50
 chr1	300	.	C	T	3	RefCall	.	GT:GQ	0/0:50
 chr1	310	.	C	T	3	check	IMPRECISE;ERROR_MODES=read_signatures;CALLERS=sniffles2,cutesv,svpg	GT:GQ	./1:50
+chr1	320	.	C	T	50	PASS	.	GT:PS	0|1:100
+chr1	330	.	C	T	50	PASS	.	GT:PS	0|1:330
 chrX	400	.	G	GT	50	PASS	.	GQ:GT	50:1/1
 chrX	500	.	G	<INV>	.	.	END=900	GT:GQ	./.:.
 chrX	600	.	G	<DEL>	.	.	END=900	GT:GQ	.:.
@@ -228,10 +230,12 @@ class ReportTests(unittest.TestCase):
             self.assertIn(text, limits)
 
     def test_what_the_pipeline_does_not_look_for_and_the_provisional_settings_are_listed(self):
-        page = self.page(not_assessed=["the mitochondrial genome"], provisional={"intake": {"min_read_quality": 9.0}, "align": {"preset": "lr:hq"}})
+        page = self.page(not_assessed=["the mitochondrial genome"], provisional={"intake": {"min_read_quality": 9.0}, "align": {"preset": "lr:hq"},
+                                                                                   "phase": {"tiers": ["PASS", "check"]}})
         self.assertIn("Not assessed: the mitochondrial genome", page.sections[LIMITS])
         self.assertIn(["intake", "min read quality", "9.0"], page.rows)
         self.assertIn(["align", "preset", "lr:hq"], page.rows)
+        self.assertIn(["phase", "tiers", "PASS, check"], page.rows)
 
     def test_a_result_that_the_report_cannot_show_is_named_and_not_passed_over(self):
         without = self.page().sections
@@ -287,6 +291,13 @@ class ReportTests(unittest.TestCase):
             ["chrX:400 G > GT", "2 of 2 (GT 1/1)", "PASS", "Not stated", "Not stated", "Small variants", ""]])
         self.assertIn("the filter check marks a variant with only one kind, and one whose callers contradict each other", page.sections["Reported variants"])
         self.assertIn("left out: 1.", page.sections["Reported variants"])
+
+    def test_a_variant_with_a_phase_names_its_block(self):
+        """Without the block, the same genotype in two variants looks as if both were on the same copy."""
+        page = self.page(candidates=[candidate(320, "C", "T"), candidate(330, "C", "T")])
+        self.assertEqual([row[1] for row in page.rows if row[-2:-1] == ["Small variants"]], ["1 of 2 (GT 0|1, phase block 100)", "1 of 2 (GT 0|1, phase block 330)"])
+        self.assertIn("Nothing is known about the copies of two variants in different blocks", page.sections["Reported variants"])
+        self.assertNotIn("different blocks", self.page(candidates=[candidate()]).sections["Reported variants"])
 
     def test_a_variant_that_the_sample_does_not_have_is_not_reported(self):
         for wrong in (candidate(101), candidate(alternative="T"), candidate(reference="C"), candidate(300, "C", "T"), candidate(200, "C", "T"),

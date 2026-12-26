@@ -32,6 +32,7 @@ requirements:
     - gwflow-ont-giab-reset ==0.1.0 py_0
     - gwflow-ont-karyotype ==0.1.0 py_0
     - gwflow-ont-longcalld ==0.1.0 py_0
+    - gwflow-ont-longphase ==0.1.0 py_0
     - gwflow-ont-minigraph ==0.1.0 py_0
     - gwflow-ont-minimap2 ==0.1.0 py_0
     - gwflow-ont-mosdepth ==0.1.0 py_0
