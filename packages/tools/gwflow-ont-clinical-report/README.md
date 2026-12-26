@@ -7,7 +7,7 @@ Prepares the review of a sample, and writes its report after two people signed. 
 | `unsigned_review(sample=, runs=, release=, results=, verdicts=, resources=, image=)` | Retains a review record that lacks only what the reviewers add. It has the SHA-256 checksum of every result, so it reads each file once, also the alignment. It lists the flags of every verdict and the checks that were not assessed. |
 | `clinical_report(review=, unsigned=, verdicts=, callsets=, parameters=, resources=, image=)` | Retains the report as one HTML file |
 | `SignedReview` | The file of the signed record, its checksum, and what the run manifest says of the sample |
-| `ReviewedCallset` | A compressed VCF file from which a variant can be reported, and its description |
+| `ReviewedCallset` | A compressed VCF file from which a variant can be reported, and its description. The report explains the fields of the [integrated callset](../../types/gwflow-ont-integrated-callset). |
 | `Release`, `Acceptance`, `ReportParameters` | What the report says of the pipeline |
 
 Results have names such as `align/verdict`: the stage, and the output of its Task. The [review record](../../types/gwflow-ont-samples/README.md#review-record)
@@ -20,8 +20,8 @@ The workflow checks a record before it plans the report. The job checks again wh
 - The record is still the one that the workflow checked.
 - The record names the checksums of the current results, and the files that the job reads have these checksums. Its list of flags is the one that the pipeline wrote.
 - No verdict says stop.
-- Each variant to report is in its callset, and the sample carries it. The genotype, the filter, the callers, and their kinds of evidence come from
-  the callset, so nobody types them. The last two are `CALLERS` and `ERROR_MODES` in INFO. The report says "Not stated" if a callset lacks them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.
+- Each variant to report is in its callset, and the sample carries it. The genotype, the filter, and the fields `ZYGOSITY`, `WHY_CHECK`, `CALLERS`, `ERROR_MODES`, and `CONFIRM` in INFO come from
+  the callset, so nobody types them. The report says "Not stated" if a callset lacks one of them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.
 
 A message names the result or the number of the candidate, but never a person or a finding, because other users can often read job logs.
 
@@ -29,7 +29,7 @@ A message names the result or the number of the candidate, but never a person or
 
 | Section | Content |
 | --- | --- |
-| Reported variants | For an accepted release, the classes of variants that were validated. The variants that the reviewers decided to report, each with its genotype, filter, callers, and kinds of evidence. A genotype with a phase has its phase block, because the order of the copies means nothing outside it. |
+| Reported variants | For an accepted release, the classes of variants that were validated. The variants that the reviewers decided to report, each with its zygosity and genotype, the filter with every reason for `check`, the callers, their kinds of evidence, and the rules by which another method has to confirm it. Below the table, the report explains each word that it uses, and gives the reason of each rule. A genotype with a phase has its phase block, because the order of the copies means nothing outside it. A variant that is in the callset twice has a line for each record. |
 | Quality of the sample | Every check of every verdict, first the flags and the checks that were not assessed, each with its reason |
 | What was not assessed, and the limits of this report | The `limitations` of every verdict, such as that nobody verified the identity of the sample. Checks that were not assessed, and those with provisional limits. The results that the report cannot show, by name, without saying whether they hold a variant. What the pipeline does not look for. |
 | How the results were made | The releases, the validated performance of each class of variants, the models of each run, the callsets, and the settings without validation |

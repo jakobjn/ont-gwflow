@@ -32,7 +32,7 @@ class SignedReview:
 
 @dataclass(frozen=True)
 class ReviewedCallset:
-    """One compressed VCF file, and what the report says it holds."""
+    """One compressed VCF file, and what the report says it holds. The report explains the fields of the integrated callset."""
 
     vcf: object
     title: str

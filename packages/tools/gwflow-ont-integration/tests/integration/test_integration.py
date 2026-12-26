@@ -4,6 +4,7 @@ import csv
 import gzip
 import json
 import random
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -484,3 +485,60 @@ def test_ends_in_a_repeated_sequence_are_for_the_module_and_far_ones_are_not(int
     assert {name: near[name] for name in ("over_all", "shorter_repeat", "insertion_near", "insertion_far", "small_near")} == {
         "over_all": decided, "shorter_repeat": decided, "insertion_near": decided, "insertion_far": ("PASS", None, None), "small_near": ("PASS", None, None)}
     assert near["over_the_second"] == ("PASS", None, "repeats/two/no_finding") and near["from_the_first"] == ("check", "module", "repeats/two/no_finding")
+
+
+def test_the_mark_for_another_method_has_a_rule_and_a_reason(integrate):
+    def rule(name, **conditions):
+        return {"name": name, "reason": f"The reason of {name}.", **conditions}
+
+    rules = [rule("long", classes=["structural", "copy_number"]), rule("unsure", tiers=["check"]), rule("long_and_unsure", classes=["structural"], tiers=["check"]),
+             rule("mosaic", why_check=["mosaic", "module_only"]), rule("repeat", modules=["repeats"]), rule("never", why_check=["never_assessed"])]
+    repeats = Module("repeats", (locus("HD_HTT", ("chr2", 40_000, 40_060), decides=["small", "structural"]), [
+        FOUND("repeat_length", "It is long."), FOUND("insertion", "It is there.", [], [ModuleResult.variant("chr2", 40_000, "N", "N" + "CAG" * 30)])]))
+    inversions = Module("severus", (locus("inversions", ("chr1", 0, 100_000)), [FOUND("inversion", "It is there.", [], [ModuleResult.variant("chr1", 5000, "N", "<INV>", type="INV", end=9000, records=["long"])])]))
+    records = [small("chr1", 1000, name="sure"), small("chr1", 1100, tier="check", name="unsure"), large("chr1", 5000, 9000, "INV", name="long"), large("chr1", 20_000, 21_000, tier="check", name="long_and_unsure")]
+    _, found = integrate(parameters=PARAMETERS | {"confirm": rules}, S1={"records": records, "mosaic": [mosaic("chr1", 1200)], "modules": [never_assessed(), repeats, inversions]})
+    result = found["S1"]
+    assert {name: confirm for name, (confirm,) in result.of("CONFIRM").items()} == {
+        "sure": None, "unsure": "unsure", "long": "long", "long_and_unsure": "long,unsure,long_and_unsure", "m1200": "unsure,mosaic", "repeats_1": "long,unsure,long_and_unsure,mosaic"}
+    marks = {finding["id"]: finding["confirm"] for module in result.findings["modules"] for part in module["loci"] for finding in part["findings"] or ()}
+    assert marks == {"repeats/HD_HTT/1": ["repeat"], "repeats/HD_HTT/2": ["repeat"], "severus/inversions/1": []}
+    counted = {entry["name"]: (entry["records"], entry["findings"]) for entry in result.findings["confirmation_rules"]}
+    # A rule that applied to nothing is still there, so a reader knows that somebody asked.
+    assert counted == {"long": (3, 0), "unsure": (4, 0), "long_and_unsure": (2, 0), "mosaic": (2, 0), "repeat": (0, 2), "never": (0, 0)}
+    assert '##CONFIRM=<ID=repeat,Description="The reason of repeat.">\n' in result.header
+
+
+GOOD = files.callset([small("chr1", 1000)])
+
+
+@pytest.mark.parametrize("given, reason", [
+    ({"files": {"phased.vcf.gz": GOOD[:-28]}}, "phased.vcf.gz is incomplete: it has no end marker"),
+    ({"files": {"mosaic.vcf.gz": files.callset([], "S2", files.MOSAIC)}}, "mosaic.vcf.gz is not of this sample alone"),
+    ({"files": {"karyotype.json": karyotype() | {"schema_version": 2}}}, "karyotype.json has a schema version that this Task does not know"),
+    ({"files": {"calls.g.vcf.gz": gvcf()[:-28]}}, "calls.g.vcf.gz is incomplete: it has no end marker"),
+    ({"mosaic": [mosaic("chr1", 100)], "files": {"phased.vcf.gz": files.callset([], contigs={"chr2": 50_000})}}, "A callset has a contig that the phased callset does not name"),
+    ({"modules": [Module("severus", (locus("inversions"), [ModuleResult.finding("inversion", "It is there.", [], [ModuleResult.variant("chr1", 1, "N", "<INV>", type="INV", end=100, records=["gone"])])]))]},
+     "A module names a record that the callset does not have"),
+], ids=["an incomplete callset", "a callset of another sample", "a newer karyotype", "an incomplete gVCF file", "an unknown contig", "a finding about a record that is gone"])
+def test_a_file_that_cannot_be_right_stops_the_job(integrate, given, reason):
+    run = integrate(wait=False, S1=given)
+    with pytest.raises(AssertionError, match=reason):
+        run.wait(timeout=60)
+    assert not (run.results / "S1").exists()
+
+
+def test_nobody_else_can_read_a_finding(integrate):
+    """Another user can read a job log and see a command. Every other file is closed, also if a job fails."""
+    severus = Module("severus", (locus("inversions"), [FOUND("inversion", "SECRETFINDING", [], [ModuleResult.variant("chr1", 77_777, "N", "<INV>", type="INV", end=88_888)])]))
+    secret = {"records": [small("chr1", 31_313, name="SECRETRECORD")], "karyotype": karyotype("not_confident", name="47,SECRET"), "modules": [severus]}
+    run, _ = integrate(PSEUDONYM=secret)
+    broken = integrate(wait=False, PSEUDONYM=secret | {"files": {"blocks.bed": "chr1\tSECRETRECORD\t31313\n"}})
+    with pytest.raises(AssertionError, match="The messages are in integrate.log in the work directory of this job"):
+        broken.wait(timeout=60)
+    assert "SECRETRECORD" in messages(broken), "The operator can still find the cause"
+    for tried in (run, broken):
+        logs = [path.read_text() for path in (tried.path / ".gwf/logs").rglob("*") if path.is_file()]
+        assert logs and not [text for text in logs if re.search("SECRET|31.?313|77.?777", text)]
+        open_files = [path for name in ("work", "results") for path in (tried.path / name).rglob("*") if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
+        assert not [path for path in open_files if re.search(b"SECRET|31313|77777", path.read_bytes() if path.suffix != ".gz" else gzip.decompress(path.read_bytes()))]

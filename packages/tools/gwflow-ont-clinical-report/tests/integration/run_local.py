@@ -38,7 +38,7 @@ def sign(work):
     """What two people add to the unsigned review."""
     record = json.loads((work / "results/S1/review/unsigned.json").read_text())
     record["sample_id"] = "LAB-1"
-    record["candidates"] = [{"callset": "small/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
+    record["candidates"] = [{"callset": "integration/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
                              "decision": "report", "comment": "Fits the referral."}]
     record["signatures"] = [{"name": name, "staff_id": staff_id, "signed_on": "2026-12-20", "comment": ""}
                             for name, staff_id in (("Ada Example", "AE1"), ("Bo Sample", "BS2"))]

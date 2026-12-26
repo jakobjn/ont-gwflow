@@ -18,6 +18,7 @@ dependencies = [
     "gwflow-ont-deepvariant==0.1.0",
     "gwflow-ont-gated-alignment==0.1.0",
     "gwflow-ont-gated-calls==0.1.0",
+    "gwflow-ont-integration==0.1.0",
     "gwflow-ont-longcalld==0.1.0",
     "gwflow-ont-longphase==0.1.0",
     "gwflow-ont-minimap2==0.1.0",

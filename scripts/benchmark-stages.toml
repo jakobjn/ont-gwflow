@@ -15,8 +15,9 @@
 # The benchmark has no gates, so only the acceptance sees them.
 "alignment_gate.*" = "B6"
 "calls_gate.*" = "B6"
-# It has no modules either.
+# It has no modules either, and so no integrated callset.
 "modules.*" = "B6"
+"integration.*" = "B6"
 # These decide the karyotype, which DeepVariant reads.
 "alignment_gate.min_depth_mapping_quality" = "B3"
 "alignment_gate.min_karyotype_depth" = "B3"

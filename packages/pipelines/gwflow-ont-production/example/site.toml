@@ -215,6 +215,11 @@ walltime = "02:00:00"
 memory = "1g"
 walltime = "00:10:00"
 
+# One job reads the gVCF file of DeepVariant, and the other one everything else. Each uses one core.
+[resources.integration]
+memory = "4g"
+walltime = "04:00:00"
+
 # This reads every result of a sample once for its checksum, also both alignments.
 [resources.review]
 memory = "1g"
@@ -232,6 +237,7 @@ walltime = "01:00:00"
 # longcalld = "/shared/images/gwflow-ont-longcalld.sif"
 # phase = "/shared/images/gwflow-ont-longphase.sif"
 # haplotag = "/shared/images/gwflow-ont-longphase.sif"
+# integration = "/shared/images/gwflow-ont-integration.sif"
 # review = "/shared/images/gwflow-ont-clinical-report.sif"
 # report = "/shared/images/gwflow-ont-clinical-report.sif"
 # [images.align]
