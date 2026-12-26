@@ -96,6 +96,18 @@ reason = "Structural variants are not validated yet."
 classes = ["structural", "copy_number"]
 ```
 
+## Resources
+
+Measured on a workstation with the commands of the Task and an invented genome of full size: 101 million records in the gVCF file, a tenth of them with a low quality, 5 million small variants, 25,000 structural ones, and 62,000 genes with 26 exons each.
+
+| Job | Time | Memory of the program |
+| --- | --- | --- |
+| `cover` | 1 min 51 s | 0.02 GB |
+| `integrate` | 1 min 30 s | 0.76 GB |
+
+Each job uses one core, and more for the compression. The memory of `integrate` grows with the number of places without an answer on one chromosome. `unanswered.bed.gz` had 10 million lines and 67 MB. The lookup of a region in any of the files took less than 0.1 seconds. The
+defaults, 4 GB and 4 hours, leave room for slower disks and for worse samples. Nobody has counted the places without an answer in a real sample.
+
 ## Privacy
 
 The files hold findings, and other users get no access to them. A message of a program can hold a variant, so the messages stay in a file of the work directory. The job log gets only a reason that names no variant, no genotype, no karyotype, and no sample.
