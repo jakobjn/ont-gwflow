@@ -7,7 +7,7 @@ States the effect of each variant of one sample on the genes of GENCODE, with it
 | Input | Content |
 | --- | --- |
 | `callset` | The [integrated callset](../../types/gwflow-ont-integrated-callset). Only its VCF file is read. |
-| `genome` | The genome with its index, and a GFF3 file of GENCODE. The genome needs a `chrM`. |
+| `genome` | The genome with its index, and a GFF3 file of GENCODE. The genome needs every contig of the genes, under the same name. |
 | `distance` | How many bases before and after a transcript belong to it. With the 5,000 of VEP, nearly every variant of chrM has all of its genes. |
 
 ## Which transcript a name uses

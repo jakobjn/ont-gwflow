@@ -128,7 +128,7 @@ def test_a_failure_names_no_variant_and_leaves_no_result(annotate):
     broken = gzip.compress(gzip.decompress((DATA / "genes.gff3.gz").read_bytes()).replace(b"\ttranscript\t", b"\tother\t"))
     for change, reason in (({"S1": files.callset(records, CONTIGS)[:-28]}, "integrated.vcf.gz is incomplete: it has no end marker"),
                            ({"S1": records, "given": {"genes.gff3.gz": broken}}, "genes.gff3.gz has no transcripts"),
-                           ({"S1": records, "given": {"genome.fa": GENOME.replace(">chrM", ">chrN"), "genome.fa.fai": index(GENOME.replace(">chrM", ">chrN"))}}, "The genome has no chrM")):
+                           ({"S1": records, "given": {"genome.fa": GENOME.replace(">chrM", ">chrN"), "genome.fa.fai": index(GENOME.replace(">chrM", ">chrN"))}}, "The genes are on contigs that the genome does not have: chrM")):
         run = annotate(wait=False, **change)
         with pytest.raises(AssertionError):
             run.wait()
@@ -140,6 +140,15 @@ def test_a_failure_names_no_variant_and_leaves_no_result(annotate):
 def test_other_users_cannot_read_which_variants_there_are(annotate):
     run, _ = annotate(S1=[record("chr21", 31_667_290 - SOD1, "A>C", name="secret")])
     assert files.open_to_others(run, "secret") == []
+
+
+def test_a_genome_without_a_mitochondrial_one_is_annotated_if_the_genes_have_none_either(annotate):
+    genome = GENOME[:GENOME.index(">chrM")]
+    genes = gzip.compress(b"".join(line for line in gzip.decompress((DATA / "genes.gff3.gz").read_bytes()).splitlines(keepends=True) if not line.startswith(b"chrM")))
+    contigs = {name: length for name, length in CONTIGS.items() if name != "chrM"}
+    calls = files.callset([record("chr21", 31_667_290 - SOD1, "A>C", name="D91A")], contigs)
+    _, found = annotate(given={"genome.fa": genome, "genome.fa.fai": index(genome), "genes.gff3.gz": genes}, S1=calls)
+    assert found["S1"].best("D91A", "SOD1")["hgvsp"] == "p.(Asp91Ala)"
 
 
 def test_a_genome_can_have_thousands_of_contigs_after_the_mitochondrial_one(annotate):
