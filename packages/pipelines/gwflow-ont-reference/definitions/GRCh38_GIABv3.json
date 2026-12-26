@@ -195,6 +195,30 @@
       "license": "MIT",
       "note": "The checksum is the one that the GitHub API lists for this file."
     },
+    "mitoscope_fasta": {
+      "file": "MT.fasta",
+      "url": "https://raw.githubusercontent.com/czakarian/mitoscope/v0.6.3/resources/MT.fasta",
+      "checksum": "git-blob:92348256daf64db50ef5f3e8f96721161fe2903b",
+      "version": "MitoScope v0.6.3",
+      "license": "MIT",
+      "note": "The checksum is the one that the GitHub API lists for this file. The sequence is the rCRS (NC_012920.1), the same as chrM of the genome."
+    },
+    "mitoscope_kmers_pre": {
+      "file": "MT.k29.kmc_pre",
+      "url": "https://raw.githubusercontent.com/czakarian/mitoscope/v0.6.3/resources/MT.k29.kmc_pre",
+      "checksum": "git-blob:affdfaa96d0e3ee80abc9a5308a5c55f2e4663b1",
+      "version": "MitoScope v0.6.3",
+      "license": "MIT",
+      "note": "The checksum is the one that the GitHub API lists for this file. The k-mers of mitoscope_fasta, as a KMC database of two files."
+    },
+    "mitoscope_kmers_suf": {
+      "file": "MT.k29.kmc_suf",
+      "url": "https://raw.githubusercontent.com/czakarian/mitoscope/v0.6.3/resources/MT.k29.kmc_suf",
+      "checksum": "git-blob:4be1e3bc66559ac74020e3a600d6f4032559b224",
+      "version": "MitoScope v0.6.3",
+      "license": "MIT",
+      "note": "The checksum is the one that the GitHub API lists for this file. The k-mers of mitoscope_fasta, as a KMC database of two files."
+    },
     "severus_pon": {
       "file": "PoN_1000G_hg38.tsv.gz",
       "url": "https://raw.githubusercontent.com/KolmogorovLab/Severus/1.7/pon/PoN_1000G_hg38.tsv.gz",

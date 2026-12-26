@@ -5,6 +5,7 @@ The review part of the pipeline runs with its real image on constructed results.
 
 import gzip
 import json
+import re
 import tomllib
 from importlib.resources import files
 from pathlib import Path
@@ -115,9 +116,15 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     report = (run.results / "S1/A3/report/report.html").read_text()
     for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G",
                  "<td>check</td><td>longcalld</td><td>phased consensus</td>",
-                 "Not assessed: variants of the mitochondrial genome", "Read the result cnv/cnvs.", ">Flag<",
+                 "Read the result cnv/cnvs.", ">Flag<",
+                 "Not assessed: Small variants and large deletions of the mitochondrial genome. The reference bundle has no mitoscope_fasta.",
+                 "Long stretches in which both copies of a chromosome are the same: this report cannot show them.", "Read the result modules/homozygosity_result.",
+                 "Not assessed: SMN1 and SMN2 (spinal muscular atrophy), PMS2 (Lynch syndrome), GBA1 (Gaucher disease). ",
                  "Checks after the alignment", "Checks after the variant calling", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
         assert text in report, text
+    assert "Read the result modules/mitoscope_result." not in report, "A module that did not run looks like one that did"
+    for gene in ("SMN1", "SMN2", "NAIP", "PMS2", "RSPH10B", "GBA1", "MTX1"):
+        assert re.search(rf"nor its absence can be trusted: [^<]*\b{gene}\b", report), gene
     readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*")
                 if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
     assert any(path.is_relative_to(run.path / ".gwf/logs") for path in readable)
@@ -137,7 +144,7 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     run.wait("review__S1.A3")
     actions, (message,) = planned(run)
     assert actions == set()
-    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: backbone/resolve_mosaic_vcf, cnv/cnvs, phase/vcf")
+    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: backbone/resolve_mosaic_vcf, cnv/cnvs, modules/")
     assert not (run.results / "S1/A3/report/report.html").exists()
 
 

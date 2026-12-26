@@ -18,7 +18,7 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASKS = "count__example", "database__example"
+TASKS = "count__example", "database__example", "genotype__S1.A3"
 
 
 def gwflow(*args):
@@ -50,24 +50,29 @@ def exercise(work):
         with tarfile.open(work / "results/database/database.tar") as archive:
             names = archive.getnames()
         assert {f"database/loci/{locus}/haplotypes.fa.gz" for locus in ("INSERTION", "DELETION")} < set(names), names
-        assert actions() == ["reuse"] * 2, status()
-        return [row["attempt_id"] for row in status()]
+        assert actions() == ["reuse"] * 3, status()
+        document = json.loads((work / "results/S1/A3/locityper/result.json").read_text())
+        found = {locus["name"]: [finding["details"]["haplotypes"] for finding in locus["findings"]] for locus in document["loci"]}
+        return [row["attempt_id"] for row in status()], found
 
-    first = run()
+    # The haplotypes that example/make_example.py gave the sample
+    expected = {"INSERTION": [["A.1", "A.2"]], "DELETION": [["A.1", "A.2"]]}
+    first, found = run()
+    assert found == expected, found
     gwflow("clean", "--delete")
-    assert run() == first
+    assert run() == (first, expected)
     change(work, 'memory = "1g"', 'memory = "1100m"')
-    assert actions() == ["reuse"] * 2
+    assert actions() == ["reuse"] * 3
     with (work / "loci.bed").open("a") as loci:
         loci.write("chr2\t1250\t4250\tANOTHER\n")
-    assert actions() == ["reuse", "run"]
-    second = run()
-    assert [old == new for old, new in zip(first, second)] == [True, False]
+    assert actions() == ["reuse", "run", "run"]
+    second, found = run()
+    assert [old == new for old, new in zip(first, second)] == [True, False, False] and found == expected | {"ANOTHER": [["A.1", "A.2"]]}, found
     return {"initial_attempts": first, "changed_attempts": second}
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "genome.fa", "genome.fa.fai", "pangenome.vcf.gz", "loci.bed"):
+    for name in ("workflow.py", "profile.toml", "genome.fa", "genome.fa.fai", "pangenome.vcf.gz", "loci.bed", "alignment.bam", "alignment.bam.bai", "karyotype.json"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_ont_locityper")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())

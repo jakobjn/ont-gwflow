@@ -1,4 +1,12 @@
 # Tiny resources for the synthetic example. The defaults of the package are guesses for a human genome.
+[genotype]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[parameters]
+background_region = "chr3:1-30000"
+
 [count]
 cores = 1
 memory = "1g"

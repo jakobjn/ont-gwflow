@@ -1,7 +1,8 @@
 # platform: linux-64
 @EXPLICIT
-https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-8_kmp_llvm.conda#b8de006376660eb12c7fc40803c97e1480bf4bc1253f0d59694b12f81b52fe14
+https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda#1dd3fffd892081df9726d7eb7e0dea6198962ba775bd88842135a4ddb4deb3c9
 https://conda.anaconda.org/conda-forge/linux-64/ampl-asl-1.0.0-h5888daf_2.conda#c5c1057778bec78e07a4a8f122c3659767817fc0a9fa034724ff931ad90af57b
+https://conda.anaconda.org/conda-forge/linux-64/blis-2.1-pthreads_h64f13e8_0.conda#61b968f8d70cf064bfe91fd26d4784d87f7c84ca85ab974b73fd0c8ea9d3c7af
 https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda#1a0d382c515ebf55f8ee1f38c8b81bc95af5c2acc42ad53b66bc5df932032f96
 https://conda.anaconda.org/conda-forge/linux-64/c-ares-1.34.9-hebe6cf0_0.conda#bd95dd25b80b5c4faf5349542377bf89b2794e23d0f7aa7f1c431e4f3b633f3c
 https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda#8c104262bf331b14478e36c6cedd63b558d4b7ff96f218742a91878353edeed1
@@ -15,11 +16,11 @@ https://conda.anaconda.org/conda-forge/linux-64/keyutils-1.6.3-hebe6cf0_2.conda#
 https://conda.anaconda.org/bioconda/linux-64/kmer-jellyfish-2.3.1-py312pl5321hf731ba3_6.tar.bz2#66e376cc8c08bbe176842c46f9cbb322b37cd100b6b792dab72ab56c28eebef1
 https://conda.anaconda.org/conda-forge/linux-64/krb5-1.22.5-h60a1d8a_1.conda#88d3bdc12db7b95dfd5eff2cbe100b46e570633c222b6223e377320c62422a6d
 https://conda.anaconda.org/conda-forge/linux-64/ld_impl_linux-64-2.46.1-bootstrap_ha15bf96_3.conda#c3111ef2fcc5372d3c9fc36116f571107f7cd5de94a0f443a803fc037a5aeea7
-https://conda.anaconda.org/conda-forge/linux-64/libblas-3.11.0-12_h4a7cf45_openblas.conda#6a6263c3d4a484dbac4ae7a8191be5f868c0574bbc7faa42b258bb59dc6d5fa2
+https://conda.anaconda.org/conda-forge/linux-64/libblas-3.11.0-12_h91f140b_blis.conda#0716850ab606bca30bf27f3f00133b372bbef5494c8780676a1843b8be1f81ef
 https://conda.anaconda.org/conda-forge/linux-64/libboost-1.90.0-h7e4b7b8_6.conda#5a9fb7bbca32c38835341e4c488f4aeef5e417475b0dd38cd81013655a4323d6
-https://conda.anaconda.org/conda-forge/linux-64/libcblas-3.11.0-12_h0358290_openblas.conda#8ea7d98b71e1200e2e4141c1813d6950e6acc917d220bbf54058390d252460f8
+https://conda.anaconda.org/conda-forge/linux-64/libcblas-3.11.0-12_h3c44731_blis.conda#ada20e9d0dbac2846375112594c2a020c277360bf5b96480d43476b5634df6ad
 https://conda.anaconda.org/conda-forge/linux-64/libcurl-8.24.0-h4c5f8ca_0.conda#17b711741def9240527ec039955382e4207363a6b6a94d1169ac770ed8dffd0a
-https://conda.anaconda.org/conda-forge/linux-64/libdeflate-1.25-hd45a770_1.conda#82e134c8a08b1eed9a2ed8ab578b89aa1730dcde3dea8dd87645ed0637878e54
+https://conda.anaconda.org/conda-forge/linux-64/libdeflate-1.26-h351257e_0.conda#f437f68abb1fa1dededd082a0c2800bec40495e01cf9ec46f4e693e34d60b644
 https://conda.anaconda.org/conda-forge/linux-64/libedit-3.1.20260512-pl5321h373387f_0.conda#45301f14f4eb66da57cfaf2d265f3eeee73f8b07e99614ee3afc5b26eea91126
 https://conda.anaconda.org/conda-forge/linux-64/libev-4.33-h280c20c_3.conda#e4418f68d01a6307c4431b585c71b584f40189877364e542ee87deb777f5e85b
 https://conda.anaconda.org/conda-forge/linux-64/libexpat-2.11.0-hd2095e1_0.conda#f81a13d80aa62aa6cba1ab54cce5262eea4f2a05979a0c35d0fe979f0ea94600
@@ -30,11 +31,10 @@ https://conda.anaconda.org/conda-forge/linux-64/libgfortran5-16.2.0-h6b99dfc_10.
 https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_10.conda#8f10809bcc745bca927dabc57eac358045e22aa1382a07af40253d2c55b9dfd8
 https://conda.anaconda.org/conda-forge/linux-64/libhwloc-2.15.0-default_hd7c4d0c_1001.conda#a140f8b94caad6ea27e9deba66a74ae2566976591db8a867677c652add6ee5a0
 https://conda.anaconda.org/conda-forge/linux-64/libiconv-1.18-h0cb94f2_3.conda#f943117edb9cd4d9c61cc972eee5a34291dc55ea7a6e9e38da104995841cbcb6
-https://conda.anaconda.org/conda-forge/linux-64/liblapack-3.11.0-12_h47877c9_openblas.conda#f048e68a22fbdd927b8a7e007c3da19c6f1d2c08a9e4f6065af68f463c369f19
+https://conda.anaconda.org/conda-forge/linux-64/liblapack-3.11.0-10_he2a6e96_netlib.conda#3f83565d7a1b60f45324e92f47f509a6e833e812ef842618ce38e74f642ff66c
 https://conda.anaconda.org/conda-forge/linux-64/liblzma-5.8.5-h7cc23a3_0.conda#1c8eed71afb44eb91bb021853327bf9ae32d42087cb099a2af129000b1cebabb
 https://conda.anaconda.org/conda-forge/linux-64/libnghttp2-1.72.0-hc5e5977_0.conda#86ecf53b336ab32800724bfd8c989b35460d2262e1017cbe34b969762909d325
 https://conda.anaconda.org/conda-forge/linux-64/libnsl-2.0.1-hb9d3cd8_1.conda#927fe72b054277cde6cb82597d0fcf6baf127dcbce2e0a9d8925a68f1265eef5
-https://conda.anaconda.org/conda-forge/linux-64/libopenblas-0.3.34-openmp_h156ec52_2.conda#dbcd501070d124ee7e02740e5483e2e83158ab4a0cabfc65fb4253e0168ff428
 https://conda.anaconda.org/conda-forge/linux-64/libpsl-0.23.3-h7fe8442_0.conda#705bb5a6ecdbcf79f2d093e90c36377a04a216f481abe9dc40c287a3f8048121
 https://conda.anaconda.org/conda-forge/linux-64/libpython-3.12.16-ha57cdbe_0_cpython.conda#71126cad347dfd1be645b1207baa3729e64f055edb5f785dadeb84872480a015
 https://conda.anaconda.org/conda-forge/linux-64/libscotch-7.0.11-int64_h807e49d_3.conda#d28da67deec6e16bc6acaad1b30a22a251b3868f9e79602d1d1b14b3d5030b90
@@ -47,7 +47,6 @@ https://conda.anaconda.org/conda-forge/linux-64/libxcrypt-4.5.2-hebe6cf0_0.conda
 https://conda.anaconda.org/conda-forge/linux-64/libxml2-2.15.4-he62e462_2.conda#e1984aba9fc49279cc458bb9871f89f2a8dec244bcb2db3e33a71bf079907ec4
 https://conda.anaconda.org/conda-forge/linux-64/libxml2-16-2.15.4-h8e18bcb_2.conda#3b856d9f0aebb61e94c5ad92796f176438f62e14054f2ce98674fabbab37adb3
 https://conda.anaconda.org/conda-forge/linux-64/libzlib-1.3.2-hc0fcb76_4.conda#0b0ff174da9faea7d76cbb844cc6bc566a1bb2ab7a03d1d4d2959ea984d247c3
-https://conda.anaconda.org/conda-forge/linux-64/llvm-openmp-23.1.7-h7148c6a_0.conda#eb16b57f96ad8c32cdc40bf0959d4d4ead452aacab83dde3c71068dee8ae8e5b
 https://conda.anaconda.org/bioconda/linux-64/locityper-1.8.2-hd612981_0.conda#3c542dac38f4ed312eeec9da17ebd5b35697dd845e5a51b601c0803432f30900
 https://conda.anaconda.org/conda-forge/linux-64/metis-5.1.0-h86e3903_1008.conda#c845827efbac5eaf722260493dbf06a520c89bf0d59c46605af72cb47c3f75e9
 https://conda.anaconda.org/bioconda/linux-64/minimap2-2.31-h118bc1c_0.conda#344fe7b5328ff635dc2b8914b05e003053e136446e456b81e1b4b5fca1a9cedd

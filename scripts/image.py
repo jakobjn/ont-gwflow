@@ -65,7 +65,9 @@ def image_record(package, image):
     if copies and in_image(image, 'sha256sum -- "$@"', *copies) != "".join(f"{sha256(path)}  {copy}\n" for copy, path in copies.items()):
         raise ValueError(f"The image of {package.name} has other files than its source")
     locks = {path.relative_to(context).as_posix(): path for path in source_files(context) if path.suffix == ".lock"}
-    expected = {name: digest for path in locks.values() for name, digest in LOCK_LINE.findall(path.read_text())}
+    # A lock in another directory than envs is for an earlier build stage, and its packages are not in the image.
+    final = [path for name, path in locks.items() if name.startswith("envs/") or "/" not in name]
+    expected = {name: digest for path in final for name, digest in LOCK_LINE.findall(path.read_text())}
     installed = [json.loads(record) for record in in_image(image, CONDA_RECORDS).split("\0")[:-1]]
     if {record["fn"]: record["sha256"] for record in installed} != expected:
         raise ValueError(f"The image of {package.name} has other packages than its locks")

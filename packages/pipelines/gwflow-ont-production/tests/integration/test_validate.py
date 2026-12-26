@@ -22,6 +22,7 @@ from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_read_intake import samtools_command
 from gwflow_ont_samples import PUBLIC_RUNS
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
+from gwflow_ont_targeted_modules import MODULES
 from release_manifests import release_manifest
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
@@ -43,6 +44,10 @@ NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances"
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
 BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  # The Tasks of the stage `backbone`
 BACKBONE_TABLES = BACKBONE_CHILDREN[:4]  # Those with a table in the science profile. `resolve` has the values of `tiers`.
+MODULE_CHILDREN = *MODULES, "unassessed"  # The Tasks of the stage `modules`. The last one writes the result of each module that does not run.
+MODULE_FILES = [name for module in MODULES.values() for name in module.files]  # The bundle in fixtures/reference has none of them.
+READ_WHEN_PLANNING = {"locityper_loci": b"chr6\t29941259\t29949572\tHLA-A\n"}
+MODULES_WITHOUT_FILES = [*(name for name, module in MODULES.items() if not module.files), "unassessed"]
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -71,13 +76,14 @@ def deliver(run_directory):
 
 
 def write_bundle(run, names=NEEDED_FILES):
-    """Copy the bundle of the fixtures into the run directory, and add files with these names. Nothing reads their content here."""
+    """Copy the bundle of the fixtures into the run directory, and add files with these names. A plan reads only those in READ_WHEN_PLANNING."""
     shutil.copytree(REFERENCE, run.path / "reference", dirs_exist_ok=True)
     path = run.path / BUNDLE.relative_to(REFERENCE.parent)
     bundle = json.loads(BUNDLE.read_text())
     for name in names:
-        run.write(path.with_name(name), "x")
-        bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
+        content = READ_WHEN_PLANNING.get(name, b"x")
+        run.write(path.with_name(name), content)
+        bundle["files"][name] = {"path": name, "size": len(content), "sha256": hashlib.sha256(content).hexdigest(),
                                  "source": bundle["files"]["fasta"]["source"]}
     run.write(path, bundle)
     return path
@@ -91,7 +97,7 @@ def write_site(run, bundle):
     image = run.placeholder_image()
     single = "intake", "deepvariant", "longcalld", "phase", "haplotag", "review", "report"
     tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:],
-              "images.backbone": BACKBONE_CHILDREN}
+              "images.backbone": BACKBONE_CHILDREN, "images.modules": MODULE_CHILDREN}
     run.write("site.toml", f"{named}\n" + "".join(
         f"[{table}]\n" + "".join(f'{name} = "{image}"\n' for name in names) for table, names in tables.items()))
 
@@ -388,26 +394,26 @@ def aligned(key, children=WITHOUT_FILES):
     return [name, *(f"{name}/{child}" for child in children)]
 
 
-def called(key, cnv_children=("merge",)):
-    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, and the review."""
-    name, backbone = f"calls__{key}.A3", f"backbone__{key}.A3"
+def called(key, cnv_children=("merge",), module_children=MODULES_WITHOUT_FILES):
+    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, the modules, and the review."""
+    name, backbone, modules = f"calls__{key}.A3", f"backbone__{key}.A3", f"modules__{key}.A3"
     return [f"review__{key}.A3", f"phase__{key}.A3", f"haplotag__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
-            *(f"{name}/cnv/{child}" for child in cnv_children)]
+            *(f"{name}/cnv/{child}" for child in cnv_children), modules, *(f"{modules}/{child}" for child in module_children)]
 
 
 def with_panels(run):
-    """Give the run a bundle that has files for every check and caller."""
+    """Give the run a bundle that has files for every check, caller, and module."""
     write_site(run, write_bundle(run, (*NEEDED_FILES, "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins",
-                                       "par_regions")))
+                                       "par_regions", *MODULE_FILES)))
 
 
-def test_a_check_or_a_caller_is_planned_only_if_the_bundle_has_its_files(deliver):
+def test_a_check_a_caller_or_a_module_is_planned_only_if_the_bundle_has_its_files(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     assert run.plan().keys() == {"intake__S1.R1", *aligned("S1"), *called("S1")}
     with_panels(run)
     # Spectre is off in the science profile, because its license is not cleared for clinical use.
-    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"])}
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"], MODULE_CHILDREN)}
 
 
 def test_spectre_would_use_the_small_variants_of_deepvariant(deliver):
@@ -442,7 +448,7 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
         before |= inside
     whole = {name for name in dependencies if "/" not in name} - {"intake__S1.R1", "review__S1.A3"}
     assert dependencies["review__S1.A3"] == whole == {
-        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3"}, "The reviewers must know of every result"
+        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3", "modules__S1.A3"}, "The reviewers must know of every result"
     # The karyotype says how many copies of chrX and chrY to expect.
     assert dependencies["backbone__S1.A3/merge"] == {"calls__S1.A3", "align__S1.A3"}
     backbone = "backbone__S1.A3"
@@ -457,14 +463,33 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     assert dependencies["haplotag__S1.A3"] == {"align__S1.A3", "phase__S1.A3"}
 
 
+def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
+    """The results of the modules are complete only together. The modules read the reads with haplotypes and the phased callset, and no other ones."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    with_panels(run)
+    dependencies = run.dependencies()
+    modules = "modules__S1.A3"
+    children = {f"{modules}/{child}" for child in MODULE_CHILDREN}
+    assert children <= dependencies[modules]
+    later = {name for name in dependencies if children <= upstream(dependencies, name)} - {modules}
+    assert later == {"review__S1.A3"}
+    assert dependencies[f"{modules}/locityper"] == {"align__S1.A3", "haplotag__S1.A3"}
+    assert dependencies[f"{modules}/mitoscope"] == {"haplotag__S1.A3"}
+    assert dependencies[f"{modules}/homozygosity"] == {"align__S1.A3", "calls__S1.A3", "phase__S1.A3"}
+    assert dependencies[f"{modules}/unassessed"] == {"phase__S1.A3"}, "A stopped sample would get results that say what was not assessed"
+
+
 def test_the_report_names_the_results_of_every_caller():
     """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found.
+
+    test_review.py checks what the report says about the modules.
 
     The variants of DeepVariant and longcallD are shown as part of the stages `backbone` and `phase`. test_run.py checks that these have all of them.
     """
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
     merged = {"deepvariant", "longcalld"}
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "review", "report"}
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "review", "report"}
 
 
 def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
@@ -524,10 +549,17 @@ def test_the_values_of_the_backbone_are_provisional_and_have_a_source(child):
     assert_every_value_has_a_comment(f"backbone.provisional.{child}")
 
 
+@pytest.mark.parametrize("module", MODULES)
+def test_the_values_of_a_module_are_provisional_and_have_a_source(module):
+    """Whether a module runs is a decision and no value, so nothing validates it."""
+    assert science_parameters("modules").keys() - set(provisional_parameters("modules")) == {f"with_{name}" for name in MODULES}
+    assert_every_value_has_a_comment(f"modules.provisional.{module}")
+
+
 def assert_every_value_has_a_comment(name):
     profile = files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text()
     table = profile.split(f"[{name}]\n")[1].split("\n\n")[0].rstrip("\n") + "\n"
-    assert re.fullmatch(r"((#.*\n)+(\w+ = \S+\n)+)+", table), "A value has no comment above it"
+    assert re.fullmatch(r"((#.*\n)+(\w+ = \S.*\n)+)+", table), "A value has no comment above it"
 
 
 def test_each_sample_is_aligned_once_whatever_its_number_of_runs(deliver):
@@ -566,12 +598,13 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("[resources.calls.counts]", "[resources.calls.count]", "Provide resources for exactly deepvariant, longcalld, sv, cnv, counts, verdict, gate"),
+    ("[resources.modules.mitoscope]", "[resources.modules.baldur]", "There are resources for baldur, but the children are locityper, mitoscope, homozygosity"),
     ("[resources.backbone.tiers]", "[resources.backbone.tier]", "Provide resources for exactly merge, tiers, windows, graph, resolve, verdict, not merge, tier, windows"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),
 ], ids=["resources of an unknown stage", "resources of an unknown check", "unknown SV caller", "unknown CNV caller", "unknown check of the calls",
-        "unknown child of the backbone", "image of an unknown stage", "image of an unknown check", "a queue"])
+        "unknown module", "unknown child of the backbone", "image of an unknown stage", "image of an unknown check", "a queue"])
 def test_a_mistake_in_the_site_profile_is_refused(deliver, before, after, reason):
     run = deliver({"reads.bam": GOOD})
     accepted(run)

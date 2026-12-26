@@ -2,7 +2,7 @@
 
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
 a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. It then merges all callsets into one, in which each variant has its
-callers and a tier. Two people review the results, and a second run writes the report.
+callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. Two people review the results, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
@@ -63,6 +63,7 @@ right size. The intake Task compares the reads with the digest again.
 | `backbone` | `S1.A3` | `S1/A3/backbone/` | [One callset](../../composites/gwflow-ont-backbone) with the variants of all callers. Each variant has its callers, their kinds of evidence, and `PASS` or `check`. The calls that did not pass in `tiers` got a second look on a pangenome graph. The `verdict` flags a sample with more of them than are examined. `merge/calls.tsv.gz` says what became of every record of every caller. |
 | `phase` | `S1.A3` | `S1/A3/phase/` | The merged callset with the [phase](../../tools/gwflow-ont-longphase) of LongPhase. **`phased.vcf.gz` is the callset to review.** It has every record of `backbone`, and `UNPHASED` says why a variant has no phase. `genes.tsv` says how completely each gene is phased. |
 | `haplotag` | `S1.A3` | `S1/A3/haplotag/` | A second copy of the alignment, in which the reads have the [haplotypes](../../tools/gwflow-ont-longphase/README.md#the-haplotagged-alignment) of these phase blocks. Later Tasks and the reviewers read this one. It needs as much disk as the first copy. |
+| `modules` | `S1.A3` | `S1/A3/modules/` | [What the callers cannot judge](#modules), such as the mitochondrial genome. It has a Task and a folder for each module. `unassessed` holds the results of what no module judged. |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
@@ -127,9 +128,28 @@ No report for S1: reviews/S1.json: these results changed after the review: phase
 
   The callers did look for all of these. So the report says that it cannot show them, and names the results `sv/consensus_raw_calls` and `cnv/cnvs`. Those are the files
   `S1/A3/sv/consensus/raw_calls.tsv` and `S1/A3/cnv/merge/cnvs.json`. **The reviewers have to read them**, because the report does not say whether there is an inversion.
+  The same applies to the results of the [modules](#modules).
+- **A variant in SMN1, SMN2, PMS2, GBA1, or a gene that shares their region cannot be trusted**, also with `PASS`. `S1/A3/modules/unassessed/never_assessed.json` has the regions and all genes. Nothing marks such a variant
+  in the callset, but every report names the genes.
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
 - **Every report says "Not validated for clinical use"** until the release [counts as accepted](#when-a-release-counts-as-accepted). No setting takes the mark off.
+
+## Modules
+
+Every module writes [a document of the same form](../../types/gwflow-ont-module-result) for every sample. In it, each region or gene has a finding, no finding, or the reason why it was not assessed.
+
+| Result | File in `S1/A3/modules/` | What it judges |
+| --- | --- | --- |
+| `modules/locityper_result` | `locityper/result.json` | [Which haplotypes of a pangenome fit genes such as those of HLA best](../../tools/gwflow-ont-locityper#the-genotypes-of-a-sample). This is no diagnosis, and the haplotypes can identify a person. |
+| `modules/mitoscope_result` | `mitoscope/result.json` | [Small variants and large deletions of the mitochondrial genome](../../tools/gwflow-ont-mitoscope). No caller of the whole genome looks there. |
+| `modules/homozygosity_result` | `homozygosity/result.json` | [Long stretches in which both copies of a chromosome are the same](../../tools/gwflow-ont-homozygosity). **It can say something about the family**, so follow your rules for such findings. |
+| `modules/never_assessed_result` | `unassessed/never_assessed.json` | Nothing: SMN1 and SMN2, PMS2, GBA1, and the genes that share their regions |
+
+- A module whose own gate fails writes `not_assessed` with the cause `gate_failed`, and stops nothing.
+- A module that the science profile switches off, or whose files the bundle lacks, does not run. Its result is then in `unassessed/`, with the cause `switched_off`, and the report gives the reason.
+- A module that crashes stops the review of the sample.
+- The gates do not read these results, and no flag comes from them.
 
 ## When a sample stops
 
@@ -227,10 +247,10 @@ avoids this, but then only as sure as these three. `./dev release` puts the SIF 
 | Table | Content |
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
-| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. |
+| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. The module `mitoscope` runs only with `mitoscope_fasta`, `mitoscope_kmers_pre`, and `mitoscope_kmers_suf`, and `locityper` only with a [panel](../gwflow-ont-reference/README.md#add-a-locus-panel). |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
-| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, and `backbone`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, and `backbone`, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, `backbone`, and `modules`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, `backbone`, and `modules`, for development builds without published images |
 
 ## Science profile
 
@@ -238,7 +258,7 @@ The parameters that decide results, such as the read-quality cut-off, are in [gw
 They change only with a release, and a run directory cannot override them.
 
 - The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
-  the stages `sv`, `cnv`, `backbone`, and `phase` are provisional.
+  the stages `sv`, `cnv`, `backbone`, `phase`, and `modules` are provisional.
 - **That DeepVariant and longcallD make different mistakes is an assumption.** It decides which small variants pass. `deepvariant_error_mode` in the table `backbone` takes it back.
 - **That the genotype on the pangenome graph is independent of the callers is an assumption too.** It lets calls of one caller pass, and settles conflicts. `graph_error_mode` takes it back.
 - `min_reads` in the table `backbone` is the depth that the second look needs at a call. It settles little in a sample with a depth of 10 or less.
@@ -248,6 +268,8 @@ They change only with a release, and a run directory cannot override them.
 - `tiers` in the table `phase` keeps the variants that need a person out of the phase, because a wrong variant can join two blocks in the wrong order. So a variant with `check` never has a phase.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If
   you switch it on, Spectre uses the small variants of DeepVariant.
+
+- `with_locityper`, `with_mitoscope`, and `with_homozygosity` in the table `modules` switch a module on or off.
 
 ## Test a checkout
 

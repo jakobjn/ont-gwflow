@@ -29,6 +29,7 @@ dependencies = [
     "gwflow-ont-samples==0.1.0",
     "gwflow-ont-science-profile==0.1.0",
     "gwflow-ont-sv-evidence==0.1.0",
+    "gwflow-ont-targeted-modules==0.1.0",
 ]
 
 [project.scripts]

@@ -38,6 +38,7 @@ requirements:
     - gwflow-ont-samples ==0.1.0 py_0
     - gwflow-ont-science-profile ==0.1.0 py_0
     - gwflow-ont-sv-evidence ==0.1.0 py_0
+    - gwflow-ont-targeted-modules ==0.1.0 py_0
 
 test:
   imports:

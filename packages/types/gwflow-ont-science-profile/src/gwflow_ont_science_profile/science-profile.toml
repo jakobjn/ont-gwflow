@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 14
+version = 15
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -217,6 +217,51 @@ max_sv_length = 10000
 # Methylation that differs between the two copies can join blocks. The authors of LongPhase show it on a cell line. In blood, the methylation also differs between
 # the types of cells, and nobody has measured what that does.
 use_methylation = true
+
+# The modules judge what the callers of the whole genome cannot. A module that is switched off has a result too, which says that it was not assessed. Limits that
+# depend on the depth are not validated yet, so no value here is one: a module measures its depth and only reports it.
+[modules]
+with_locityper = true
+with_mitoscope = true
+with_homozygosity = true
+
+[modules.provisional.locityper]
+# What Locityper 1.8.2 itself takes for GRCh38, from src/command/preproc.rs. It learns the depth and the errors of the reads there.
+background_region = "chr17:72062001-76562000"
+
+[modules.provisional.mitoscope]
+# These are the values of MitoScope 0.6.3 itself, from its nextflow.config at the tag v0.6.3. It gives no reason for them, and we found no measurement for nanopore
+# reads of a whole genome.
+min_kmers = 2500
+max_unaligned = 200
+max_methylated = 0.5
+min_mapping_quality = 20
+min_base_quality = 20
+max_indel_quality = 30
+min_deletion_length = 25
+min_indel_share = 0.1
+min_snv_share = 0.0005
+sure_snv_share = 0.0025
+homopolymer_length = 5
+# The rule of its caller Baldur 1.3.0 in src/vcf.rs: it writes no allele with fewer than 3 reads. A usable sample has hundreds of reads at each position.
+min_depth = 3
+# An assumption. At a depth of 700 to 810, nanopore reads of the R9 chemistry showed shares from about 5%, and at 152 from about 12%:
+# doi:10.1038/s41598-024-78270-0. Copies in the nucleus and errors have lower shares.
+min_reported_share = 0.05
+
+[modules.provisional.homozygosity]
+# The limit in doi:10.1186/s12967-025-07329-x, for stretches on the chromosomes with imprinted genes. We use it for every chromosome.
+min_length = 5000000
+# The largest gap between two variants in a stretch in PLINK 1.9: --homozyg-gap, 1000 kb.
+max_gap = 1000000
+# An assumption. Every chromosome of a person has tens of thousands, so fewer mean that something went wrong.
+min_snvs = 1000
+# What the HOWTO of `bcftools roh` uses for a single sample whose variants have no known frequency: --AF-dflt 0.4.
+allele_frequency = 0.4
+# The manual of BCFtools 1.25: "Safe value to use is 30 to account for GT errors."
+genotype_error = 30
+# The chromosomes with a disease that depends on the parent from whom a gene comes: doi:10.3389/fgene.2023.1232059. A stretch there gets a note.
+imprinted_chromosomes = ["chr6", "chr7", "chr11", "chr14", "chr15", "chr20"]
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

@@ -59,6 +59,8 @@ release, because a new version changes the pins of every dependent.
   It must contain Bash, which gwflow needs to start a job. `image-manifest.json` stays `{}` in the source. Only a release fills it in.
   Copy files only from `images/runtime/`, and pin every download in `%post` by checksum. Only a change in that directory
   leads to a new build.
+  A tool that has to be compiled needs a definition with two stages. Put the lock of the compiler in a directory beside `envs`, because a release compares every lock in
+  `envs` with the finished image. [gwflow-ont-mitoscope](packages/tools/gwflow-ont-mitoscope/images/runtime/Apptainer.def) shows it.
 - **Tool version.** Each tool Task also retains the version that the tool reports inside its image.
   The generated sample does not, so add it.
 - **Composites.** They take `resources` keyed by child, where unknown and missing keys are errors, and an optional

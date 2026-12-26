@@ -19,6 +19,6 @@ From: mambaorg/micromamba@sha256:07f1a5db3a545a0b1b0b1c8835ba654b67a8479ec77513f
     XDG_CACHE_HOME=$(mktemp -d)
     export XDG_CACHE_HOME
     trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
-    for command in "locityper --version" "jellyfish --version" "samtools --version" "tabix --version"; do
+    for command in "locityper --version" "jellyfish --version" "samtools --version" "tabix --version" "minimap2 --version" "python --version"; do
         micromamba run -p /opt/conda/envs/runtime $command
     done

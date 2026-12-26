@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gwflow-ont-locityper"
 version = "0.1.0"
-description = "Build the haplotype database of Locityper from a pangenome"
+description = "Find the haplotypes of a pangenome that fit hard loci of a sample with Locityper, and build its database"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
-dependencies = ["gwflow>=1.2.0,<2"]
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-module-result==0.1.0", "gwflow-ont-samples==0.1.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

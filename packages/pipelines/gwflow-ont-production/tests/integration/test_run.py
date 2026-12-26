@@ -15,6 +15,7 @@ import synthetic_reads
 from containers import recording
 from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_science_profile import provisional_values
+from gwflow_ont_targeted_modules import MODULES
 from in_image import in_image
 from synthetic_sample import MALE, Genome, Person, delivery
 
@@ -27,6 +28,7 @@ CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"
 CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-gate"}
 BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
                    "verdict": "quality-gate"}
+MODULE_IMAGES = {child: child for child in ("locityper", "mitoscope", "homozygosity", "unassessed")}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "phase": "longphase", "haplotag": "longphase", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
@@ -41,7 +43,7 @@ def sha256(content):
 
 
 def write_bundle(directory, runtime_image):
-    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq."""
+    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq. It has none for Locityper and MitoScope."""
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()),
              "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n"),
              "tandem_repeats_bed": ("repeats.bed", "chr1\t5000\t5100\n"), "minigraph_gfa": ("graph.gfa", GENOME.graph())} | {
@@ -103,7 +105,7 @@ def prepare(keys, run_directory, runtime_image, stand_in, tmp_path):
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'
     for heading, names in {"": STAGE_IMAGES, "[images.align]\n": IMAGES, "[images.sv]\n": SV_IMAGES, "[images.cnv]\n": CNV_IMAGES,
-                           "[images.calls]\n": CALL_IMAGES, "[images.backbone]\n": BACKBONE_IMAGES}.items():
+                           "[images.calls]\n": CALL_IMAGES, "[images.backbone]\n": BACKBONE_IMAGES, "[images.modules]\n": MODULE_IMAGES}.items():
         site += heading + "".join(f'{child} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for child, name in names.items())
     path, containers = recording(tmp_path)
     run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
@@ -145,7 +147,8 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     for text in ("Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
                  "Checks after the variant calling", "The check of ti tv ratio was not assessed.", "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
                  "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
-                 "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs."):
+                 "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs.",
+                 "The reference bundle has no mitoscope_fasta.", "Read the result modules/homozygosity_result.", "Not assessed: SMN1 and SMN2"):
         assert text in report, text
     assert not (run.results / "S3/A3/report").exists()
     assert_only_settings_in_use_are_listed(report, planned=run.plan())
@@ -167,7 +170,7 @@ def assert_the_third_sample_stops(run):
 
 def assert_the_sample_is_called(run, key, outcome):
     """Every caller of a usable sample has a result, and the merged callset holds all of them. The stopped sample has none, and does not get in the way."""
-    run.wait(f"haplotag__{key}.A3", timeout=900)
+    run.wait(f"modules__{key}.A3", timeout=900)
     results = run.results / f"{key}/A3"
     verdict = read_verdict(run, key)
     assert verdict["outcome"] == outcome
@@ -202,7 +205,8 @@ def assert_the_sample_is_called(run, key, outcome):
     assert "No local assembly" in judged["limitations"][0]
 
     assert_the_merged_callset_is_phased(results)
-    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag"):
+    assert_every_module_has_a_result(results, key)
+    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag", "modules"):
         assert not (run.results / "S3/A3" / stage).exists(), stage
     return verdict
 
@@ -249,6 +253,15 @@ def assert_the_merged_callset_is_phased(results):
     assert alignments["tagged"] > alignments["untagged"] > 0, "Only the reads of chrX, chrY, and a third copy have no variant with a phase"
 
 
+def assert_every_module_has_a_result(results, key):
+    """Homozygosity runs, but the invented chromosomes have too few variants to judge. Locityper and MitoScope lack their files."""
+    documents = [json.loads((results / "modules" / path).read_text())
+                 for path in ("homozygosity/result.json", *(f"unassessed/{name}.json" for name in ("locityper", "mitoscope", "never_assessed")))]
+    causes = {document["module"]: {(locus["not_assessed"] or {}).get("cause") for locus in document["loci"]} for document in documents}
+    assert causes == {"homozygosity": {"gate_failed"}, "locityper": {"switched_off"}, "mitoscope": {"switched_off"}, "never_assessed": {"always"}}, causes
+    assert {document["sample"] for document in documents} == {key}
+
+
 def assert_every_call_is_in_the_merged_callset(results):
     """The merge has a line for each allele of each caller, and each variant that it kept has a tier."""
     names, *rows = [line.split("\t") for line in gzip.decompress((results / "backbone/merge/calls.tsv.gz").read_bytes()).decode().splitlines()]
@@ -275,7 +288,7 @@ def assert_only_settings_in_use_are_listed(report, planned):
     rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
     assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
             ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10"),
-            ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000")} <= rows
+            ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000"), ("modules/homozygosity", "min snvs", "1,000")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
     listed = {row[0] for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {
@@ -291,7 +304,7 @@ def report_after_two_signatures(run, key, closed, candidate):
         sample["closed"] = sample["key"] == closed
     run.write("run.json", manifest)
     record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
-    assert record["results"].keys() >= CALLSETS.keys() | NOT_SHOWN.keys()
+    assert record["results"].keys() >= CALLSETS.keys() | NOT_SHOWN.keys() | {f"modules/{name}_result" for name in (*MODULES, "never_assessed")}
     # Whoever reviews the sample reads the flags of both gates in the record, before any variant.
     assert {gate["gate"]: [check["metric"] for check in gate["not_passed"]] for gate in record["quality"]} == {
         "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"], "second look": []}

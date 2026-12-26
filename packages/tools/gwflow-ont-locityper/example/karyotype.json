@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "karyotype": "46,XX",
+  "sex_chromosomes": "XX",
+  "reason": null,
+  "autosome_depth": 16,
+  "chromosomes": [
+    {
+      "chromosome": "chr1",
+      "depth": 16,
+      "bins": 30,
+      "copies": 2,
+      "low_copies": 1.8,
+      "high_copies": 2.2
+    },
+    {
+      "chromosome": "chr2",
+      "depth": 16,
+      "bins": 30,
+      "copies": 2,
+      "low_copies": 1.8,
+      "high_copies": 2.2
+    },
+    {
+      "chromosome": "chr3",
+      "depth": 16,
+      "bins": 30,
+      "copies": 2,
+      "low_copies": 1.8,
+      "high_copies": 2.2
+    }
+  ]
+}

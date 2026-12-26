@@ -173,6 +173,26 @@ cores = 8
 memory = "32g"
 walltime = "12:00:00"
 
+# What judges the genes and regions that the callers cannot. Locityper compares the reads at each locus of its panel with all haplotypes there. All values are guesses.
+[resources.modules.locityper]
+cores = 8
+memory = "32g"
+walltime = "08:00:00"
+
+# Baldur, the caller of MitoScope, holds all reads of the mitochondrial genome in memory.
+[resources.modules.mitoscope]
+memory = "8g"
+walltime = "02:00:00"
+
+[resources.modules.homozygosity]
+memory = "1g"
+walltime = "00:30:00"
+
+# This writes the result of each module that does not run.
+[resources.modules.unassessed]
+memory = "1g"
+walltime = "00:10:00"
+
 # This reads every result of a sample once for its checksum, also both alignments.
 [resources.review]
 memory = "1g"
@@ -182,8 +202,8 @@ walltime = "04:00:00"
 memory = "1g"
 walltime = "01:00:00"
 
-# Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, `cnv`, `calls`, and
-# `backbone`.
+# Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, `cnv`, `calls`,
+# `backbone`, and `modules`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
@@ -222,3 +242,8 @@ walltime = "01:00:00"
 # graph = "/shared/images/gwflow-ont-graph-genotype.sif"
 # resolve = "/shared/images/gwflow-ont-support-tiers.sif"
 # verdict = "/shared/images/gwflow-ont-quality-gate.sif"
+# [images.modules]
+# locityper = "/shared/images/gwflow-ont-locityper.sif"
+# mitoscope = "/shared/images/gwflow-ont-mitoscope.sif"
+# homozygosity = "/shared/images/gwflow-ont-homozygosity.sif"
+# unassessed = "/shared/images/gwflow-ont-unassessed.sif"
