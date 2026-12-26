@@ -1,0 +1,37 @@
+[modules]
+with_mitoscope = true
+with_homozygosity = true
+
+[modules.mitoscope]
+min_kmers = 2500
+max_unaligned = 200
+max_methylated = 0.5
+min_mapping_quality = 20
+min_base_quality = 20
+max_indel_quality = 30
+min_deletion_length = 25
+min_indel_share = 0.1
+min_snv_share = 0.0005
+sure_snv_share = 0.0025
+homopolymer_length = 5
+min_depth = 3
+min_reported_share = 0.05
+
+[modules.homozygosity]
+min_length = 200000
+max_gap = 100000
+min_snvs = 100
+allele_frequency = 0.4
+genotype_error = 30
+imprinted_chromosomes = ["chr15"]
+
+[resources.mitoscope]
+memory = "1g"
+
+[resources.homozygosity]
+memory = "500m"
+
+[resources.unassessed]
+memory = "200m"
+
+# Development builds have no published images. Add an [images] table with a local image for each child.
