@@ -1,0 +1,7 @@
+#description: "HPO annotations for rare diseases [invented]"
+#version: 2026-12-09
+#hpo-version: http://purl.obolibrary.org/obo/hp/releases/2026-12-09/hp.json
+database_id	disease_name	qualifier	hpo_id	reference	evidence	onset	frequency	sex	modifier	aspect	biocuration
+OMIM:600001	An invented disease		HP:0001250	PMID:1	PCS		1/1			P	HPO:invented[2026-12-01]
+OMIM:600002	Another invented disease		HP:0001627	PMID:1	PCS		1/1			P	HPO:invented[2026-12-01]
+OMIM:600003	A third invented disease		HP:0001627	PMID:1	PCS		1/1			P	HPO:invented[2026-12-01]

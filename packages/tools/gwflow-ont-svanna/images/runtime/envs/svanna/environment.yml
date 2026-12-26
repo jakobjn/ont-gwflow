@@ -1,0 +1,7 @@
+name: svanna
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - svanna =1.2.1
