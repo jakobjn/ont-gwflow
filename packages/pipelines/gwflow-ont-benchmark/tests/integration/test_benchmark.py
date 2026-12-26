@@ -307,14 +307,14 @@ def write_bundle(directory, runtime_image):
                for v in GENOME.variants if any(alleles(v)))]
     for name, text in {"genome.fa": GENOME.fasta(), "genome.fa.fai": GENOME.fai(), "windows.bed": GENOME.windows(8000, 12000, 1000),
                        "par.bed": "chrX\t0\t1000\nchrY\t0\t1000\n", "confident.bed": GENOME.windows(6000, 14000, 8000), "part.bed": "chr1\t7000\t9000\n",
-                       "truth.vcf": "\n".join([*truth, ""])}.items():
+                       "truth.vcf": "\n".join([*truth, ""]), **dict.fromkeys(GRAPHS, "Nothing that runs here reads the graphs.")}.items():
         (directory / name).write_text(text)
     in_image(runtime_image("gwflow-ont-minimap2"), directory, "minimap2 -x lr:hq -d genome.mmi genome.fa 2> /dev/null")
     in_image(runtime_image("gwflow-ont-score-small"), directory, "bcftools view -O z --write-index=tbi -o truth.vcf.gz truth.vcf")
     tiny = json.loads(TINY.read_text())
     source = {"source": tiny["files"]["fasta"]["source"]}
     paths = {"fasta": "genome.fa", "fai": "genome.fa.fai", "depth_regions": "windows.bed", "par_regions": "par.bed",
-             **dict.fromkeys(["tandem_repeats_bed", *GRAPHS], "part.bed"),  # Nothing that runs here reads these.
+             "tandem_repeats_bed": "part.bed", **{name: name for name in GRAPHS},
              "benchmark_HG002_small_vcf": "truth.vcf.gz", "benchmark_HG002_small_tbi": "truth.vcf.gz.tbi", "benchmark_HG002_small_bed": "confident.bed",
              "benchmark_stratum_part": "part.bed"}
     files = {name: listed(directory / path, **source) for name, path in paths.items()} | {
