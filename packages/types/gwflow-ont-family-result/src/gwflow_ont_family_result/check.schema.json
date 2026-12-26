@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:family-check:1",
+  "title": "Whether the samples of a family fit together",
+  "description": "For the laboratory only. It is a flag and no verdict. Never show it in the result of a sample, in a job log, or in a message.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "family",
+    "outcome",
+    "text",
+    "samples",
+    "pairs",
+    "sex_chromosomes",
+    "segments"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "family": {
+      "description": "The Instance key of the family.",
+      "type": "string",
+      "minLength": 1
+    },
+    "outcome": {
+      "description": "The README explains each outcome.",
+      "enum": [
+        "fits",
+        "does_not_fit",
+        "not_checked"
+      ]
+    },
+    "text": {
+      "description": "What to do, for the laboratory.",
+      "type": "string",
+      "minLength": 1
+    },
+    "samples": {
+      "description": "The Instance key of each sample, or null if it was not compared.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "child",
+        "mother",
+        "father"
+      ],
+      "properties": {
+        "child": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mother": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "father": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "pairs": {
+      "description": "One for each parent that was compared.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parent",
+          "outcome",
+          "informative",
+          "not_shared",
+          "typical_share",
+          "limit",
+          "equal_share",
+          "equal_limit",
+          "chromosomes",
+          "reasons"
+        ],
+        "properties": {
+          "parent": {
+            "enum": [
+              "mother",
+              "father"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "fits",
+              "does_not_fit",
+              "not_checked"
+            ]
+          },
+          "informative": {
+            "description": "The single-base variants at which both persons have only one allele, and at least one of the two alleles is not that of the reference.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_shared": {
+            "description": "Those at which the two alleles differ. A parent and a child always share one, apart from errors.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "typical_share": {
+            "description": "The median of not_shared / informative over chr1 to chr22. One chromosome from a single parent does not change it.",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "limit": {
+            "description": "The highest typical_share that fits.",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "equal_share": {
+            "description": "The share of the variants on one copy of the child that are on one copy of the other person too. It is near 1 only if both samples are of one person or of identical twins.",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "equal_limit": {
+            "description": "The highest equal_share that fits.",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "chromosomes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "chromosome",
+                "informative",
+                "not_shared"
+              ],
+              "properties": {
+                "chromosome": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "informative": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "not_shared": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "description": "A sentence for the laboratory.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "sex_chromosomes": {
+      "description": "Whether the sex chromosomes fit the roles.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "text"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "fits",
+            "does_not_fit",
+            "not_checked"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "segments": {
+      "description": "Parts of a chromosome without a copy of one parent. They are findings about the child, and empty if the samples do not fit together.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chromosome",
+          "start",
+          "end",
+          "missing",
+          "kind",
+          "informative",
+          "not_shared"
+        ],
+        "properties": {
+          "chromosome": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "enum": [
+              "mother",
+              "father"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "one_parent",
+              "missing_copy"
+            ]
+          },
+          "informative": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_shared": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}
