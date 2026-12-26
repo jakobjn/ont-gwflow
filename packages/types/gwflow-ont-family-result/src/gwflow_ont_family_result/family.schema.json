@@ -54,7 +54,8 @@
         "required": [
           "parent",
           "compared",
-          "reason"
+          "reason",
+          "consent"
         ],
         "properties": {
           "parent": {
@@ -89,6 +90,23 @@
                 "description": "A sentence for the reader.",
                 "type": "string",
                 "minLength": 1
+              }
+            }
+          },
+          "consent": {
+            "description": "The consent of this parent from the run manifest. Null if the parent was not compared, or if the comparison is withheld.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "secondary_findings"
+            ],
+            "properties": {
+              "secondary_findings": {
+                "description": "Whether this parent wants to know about findings that do not concern the question of the referral.",
+                "type": "boolean"
               }
             }
           }
@@ -338,7 +356,8 @@
               "finding",
               "no_finding",
               "not_assessed",
-              "not_compared"
+              "not_compared",
+              "no_copy"
             ]
           },
           "father": {
@@ -347,7 +366,8 @@
               "finding",
               "no_finding",
               "not_assessed",
-              "not_compared"
+              "not_compared",
+              "no_copy"
             ]
           }
         }

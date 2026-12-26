@@ -77,7 +77,8 @@
           "informative",
           "not_shared",
           "typical_share",
-          "limit",
+          "fits_up_to",
+          "does_not_fit_from",
           "equal_share",
           "equal_limit",
           "chromosomes",
@@ -115,12 +116,14 @@
             ],
             "minimum": 0
           },
-          "limit": {
+          "fits_up_to": {
             "description": "The highest typical_share that fits.",
-            "type": [
-              "number",
-              "null"
-            ],
+            "type": "number",
+            "minimum": 0
+          },
+          "does_not_fit_from": {
+            "description": "The lowest typical_share that does not fit. Between the two, nobody can tell.",
+            "type": "number",
             "minimum": 0
           },
           "equal_share": {
@@ -132,11 +135,8 @@
             "minimum": 0
           },
           "equal_limit": {
-            "description": "The highest equal_share that fits.",
-            "type": [
-              "number",
-              "null"
-            ],
+            "description": "From this equal_share on, it does not fit.",
+            "type": "number",
             "minimum": 0
           },
           "chromosomes": {

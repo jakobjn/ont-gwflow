@@ -30,7 +30,10 @@ RECORDS = [
     ("chr1", 7000, "v7", "G", "A", "PASS", "small", "heterozygous",
      {"ORIGIN": "maybe_parent", "MOTHER": "reads", "FATHER": "absent", "CHILD_READS": "13,12,0", "MOTHER_READS": "3,28,0", "FATHER_READS": "0,30,0", "COPY": "mother", "COPY_BY": "phase", "COPY_VOTES": "10,0"}),
     ("chr1", 8000, "v8", "CA", "C", "check", "small", "heterozygous",
-     {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "absent", "CHILD_READS": "6,20,3", "MOTHER_READS": "0,25,4", "FATHER_READS": "0,22,6", "RUN": "12"}),
+     {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "absent", "CHILD_READS": "6,20,3", "MOTHER_READS": "0,11,18", "FATHER_READS": "0,22,6", "RUN": "12"}),
+    # Nearly all reads of the father show neither the variant nor the reference, so he was not looked at.
+    ("chr1", 8500, "v8b", "TAA", "T", "check", "small", "heterozygous",
+     {"ORIGIN": "not_known", "MOTHER": "absent", "FATHER": "not_known", "PARENT_NOTES": "father/no_reads", "CHILD_READS": "5,9,14", "MOTHER_READS": "0,3,24", "FATHER_READS": "0,0,27", "RUN": "19"}),
     ("chr1", 9000, "v9", "T", "G", "PASS", "small", "heterozygous",
      {"ORIGIN": "not_known", "MOTHER": "not_known", "FATHER": "absent", "PARENT_NOTES": "mother/not_callable", "CHILD_READS": "9,8,0", "MOTHER_READS": "0,2,0", "FATHER_READS": "0,24,0"}),
     ("chr1", 20_000, "sv1", "N", "<DEL>", "PASS", "structural", "heterozygous",
@@ -48,7 +51,7 @@ JOINT = [
     # Too weak in the sample alone, so no callset has it.
     ("joint_3", "chr2", 5000, 5000, "INS", 310, "PASS", "0/1", 2, 16, "0/1", 14, 15, "0/0", 0, 27, "."),
 ]
-LIMITATIONS = ["This is an example of a limitation."]
+LIMITATIONS = ["This is an example of a limitation.", "Whatever a report says about a parent needs the consent of that parent."]
 
 
 def family_files(state="compared", sample="S1", family="F1", records=RECORDS, joint=JOINT):
@@ -62,7 +65,8 @@ def family_files(state="compared", sample="S1", family="F1", records=RECORDS, jo
     reasons = {"mother": {"cause": "stopped", "text": "A quality gate stopped the sample of the mother."}, "father": {"cause": "not_listed", "text": "The family has no father in the run manifest."}}
     document = {
         "schema_version": 1, "sample": sample, "family": family, "state": state, "text": f"{STATES[state]}.",
-        "parents": [{"parent": parent, "compared": state == "compared", "reason": reasons[parent] if state == "not_compared" else None} for parent in reasons],
+        "parents": [{"parent": parent, "compared": state == "compared", "reason": reasons[parent] if state == "not_compared" else None,
+                     "consent": {"secondary_findings": parent == "mother"} if state == "compared" else None} for parent in reasons],
         "origins": [] if state == "not_compared" else [{"class": kind, "tier": tier, "origin": origin, "records": number} for (kind, tier, origin), number in found.items()],
         "new_variants": {
             "groups": [{"kind": kind, "origin": origin, "tier": tier, "repeat": repeat, "records": number} for (kind, origin, tier, repeat), number in groups.items()],
@@ -85,10 +89,11 @@ def new_variant(contig, position, name, reference, alternative, tier, variant_cl
     row |= {name.lower(): says[name] for name in ("ORIGIN", "MOTHER", "FATHER", "PARENT_NOTES", "RUN", "COPY", "COPY_BY", "COPY_VOTES", "JOINT") if name in says}
     for person in ("child", "mother", "father"):
         if reads := says.get(f"{person.upper()}_READS"):
-            numbers = [*map(int, reads.split(","))]
-            row |= {f"{person}_reads": sum(numbers), f"{person}_reads_with": numbers[0]}
-            if person != "child":
-                row[f"{person}_chance_missed"] = f"{0.5 ** sum(numbers):.2g}"
+            shows, reference, other = map(int, reads.split(","))
+            row |= {f"{person}_reads_with": shows, f"{person}_reads_reference": reference, f"{person}_reads_other": other}
+            # Nothing was missed if a read shows it, and a read that shows neither says nothing.
+            if person != "child" and not shows and reference:
+                row[f"{person}_chance_missed"] = f"{0.5 ** reference:.2g}"
     return row
 
 
@@ -99,7 +104,15 @@ def kind_of(variant_class, reference, alternative):
 
 
 def order(row):
-    return ["PASS", "check", "mosaic"].index(row["tier"]), row["repeat"] == "yes", row["origin"] != "new"
+    return ["PASS", "check", "mosaic"].index(row["tier"]), row["repeat"] == "yes", row["origin"] != "new", max(doubt(row, parent) for parent in ("mother", "father"))
+
+
+def doubt(row, parent):
+    """How easily this parent can have the variant: the chance that it was missed, or the share of the reads that show it."""
+    shows, reference = row[f"{parent}_reads_with"], row[f"{parent}_reads_reference"]
+    if shows == ".":
+        return 1  # Nobody counted the reads.
+    return shows / (shows + reference) if shows else 0.5 ** reference
 
 
 def table(columns, rows):
