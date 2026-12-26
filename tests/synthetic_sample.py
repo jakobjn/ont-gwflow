@@ -64,6 +64,30 @@ class Genome:
         return "".join(f"S\ts{number}\t{bases}\tLN:i:{len(bases)}\tSN:Z:{name}\tSO:i:0\tSR:i:0\n"
                        for number, (name, bases) in enumerate(self.sequences.items(), start=1))
 
+    def pangenome(self):
+        """A GFA graph with the paths of GRCh38, and of one person who has every variant on one copy, and none on the other."""
+        segments, links, walks = [], set(), []
+
+        def segment(bases):
+            segments.append(bases)
+            return len(segments)
+
+        for name, sequence in self.sequences.items():
+            reference, changed, end = [], [], 0
+            for variant in (variant for variant in self.variants if variant.chromosome == name):
+                before = segment(sequence[end:variant.start])
+                reference += [before, segment(variant.ref)]
+                changed += [before, segment(variant.alt)]
+                end = variant.start + 1
+            last = segment(sequence[end:])
+            # The paths have names like those of the graph of the HPRC.
+            for haplotype, path in ((f"GRCh38\t0\t{name}", reference), (f"HG00001\t1\tCM1{name}.1", changed), (f"HG00001\t2\tCM2{name}.1", reference)):
+                path = [*path, last]
+                links |= set(zip(path, path[1:]))
+                walks.append(f"W\t{haplotype}\t0\t{len(sequence)}\t" + "".join(f">{step}" for step in path))
+        return "\n".join(["H\tVN:Z:1.1\tRS:Z:GRCh38", *(f"S\t{name}\t{bases}" for name, bases in enumerate(segments, 1)),
+                          *(f"L\t{first}\t+\t{second}\t+\t0M" for first, second in sorted(links)), *walks, ""])
+
     def windows(self, start=1000, end=2000, step=500):
         """A BED file with windows in the middle of every chromosome, where the reads of a `Person` have an even depth."""
         return "".join(f"{name}\t{left}\t{left + step}\n" for name in self.sequences for left in range(start, end, step))

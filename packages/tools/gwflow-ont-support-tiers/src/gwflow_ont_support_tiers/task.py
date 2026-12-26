@@ -39,13 +39,19 @@ def support_tiers(
     *,
     calls: MergedCalls,
     parameters: TierParameters,
+    graph_answers: object | None = None,
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain one callset in which the filter of each variant is PASS or check, and a list of the regions with calls that do not pass."""
+    """Retain one callset in which the filter of each variant is PASS or check, and a list of the regions with calls that do not pass.
+
+    `graph_answers` is a table of `graph_genotypes` about the calls that do not pass without it. With it, some of them can.
+    """
     if not isinstance(calls, MergedCalls) or not isinstance(parameters, TierParameters) or not isinstance(resources, Resources):
         raise TypeError("Expected MergedCalls, TierParameters, and Resources")
     staged = {"merged.vcf.gz": calls.merged.vcf, "mosaic.vcf.gz": calls.mosaic.vcf, "cnvs.json": calls.cnvs}
+    if graph_answers:
+        staged["answers.tsv"] = graph_answers
     task = Task(inputs=[*staged.values()])
     target = task.target(
         "judge",
@@ -58,7 +64,7 @@ def support_tiers(
         image=_image(image),
     )
     program = files(__package__).joinpath("tiers.py").read_text()
-    options = json.dumps(asdict(parameters) | {"sample": calls.key.partition(".")[0]})
+    options = json.dumps(asdict(parameters) | {"sample": calls.key.partition(".")[0], "graph_answers": bool(graph_answers)})
     # A message of Python can hold a variant, so the messages stay in the work directory, closed to other users.
     target << _command(f"""umask o=
 python -Ic {shlex.quote(program)} {shlex.quote(options)} 2> tiers.log || {{

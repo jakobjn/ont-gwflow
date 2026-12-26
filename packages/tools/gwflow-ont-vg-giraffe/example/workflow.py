@@ -5,7 +5,7 @@ from pathlib import Path
 from gwflow import Workflow
 from gwflow_ont_samples import SampleReads
 from gwflow_ont_vg_giraffe import (
-    CountResources, GraphReference, Resources, SamplingInputs, SamplingParameters, giraffe_surject, kmc_count, vg_haplotypes, vg_index,
+    CountResources, GraphReference, Resources, SamplingInputs, SamplingParameters, giraffe_index, giraffe_surject, kmc_count, vg_haplotypes, vg_index,
 )
 
 profile = tomllib.loads(Path(__file__).with_name("profile.toml").read_text())
@@ -16,6 +16,10 @@ gwf = Workflow()
 index = gwf.task(
     vg_index(graph=GraphReference("graph.gbz", "genome.fa.fai"), resources=Resources(**resources["index"]), image=image),
     alias="index", key="example", result_dir="index",
+)
+gwf.task(
+    giraffe_index(graph=GraphReference("graph.gbz", "genome.fa.fai"), resources=Resources(**resources["index"]), image=image),
+    alias="giraffe_index", key="example", result_dir="giraffe_index",
 )
 count = gwf.task(kmc_count(reads=reads, resources=CountResources(**resources["count"]), image=image),
                  alias="count", key="S1", result_dir="count")

@@ -19,9 +19,9 @@ PANEL = LOCI | {"pangenome_vcf": GRAPH | {"file": "tiny.vcf.gz"}, "loo_pangenome
 LEAVE_ONE_OUT = {"samples": ["GRCh38", "HG00097"]}
 WITHOUT_GRAPH = {"fetch__fasta", "minimap2__fasta", "bundle__tiny_1"}
 SV_TASKS = {"fetch__minigraph_gfa", "minigraph__minigraph_gfa"}
-VG_TASKS = {"fetch__vg_graph", "vg__vg_graph"}
+VG_TASKS = {"fetch__vg_graph", "vg__vg_graph", "vg_map__vg_graph"}
 LOO_TASKS = {"fetch__loo_minigraph_gfa", "minigraph__loo_minigraph_gfa", "fetch__loo_vg_graph", "vg__loo_vg_graph",
-             "samples__leave_one_out"}
+             "vg_map__loo_vg_graph", "samples__leave_one_out"}
 # The panels share the k-mers of the genome.
 PANEL_TASKS = {"fetch__locityper_loci", "fetch__pangenome_vcf", "fetch__loo_pangenome_vcf", "locityper_kmers__fasta",
                "locityper_db__pangenome_vcf", "locityper_db__loo_pangenome_vcf", "samples__leave_one_out"}
@@ -75,7 +75,7 @@ def test_a_release_with_another_graph_keeps_the_genome_and_the_other_graph(examp
     run.write("reference.json", DEFINITION | {"release": "tiny_2", "minigraph": SECTION,
                                               "sources": DEFINITION["sources"] | SV_GRAPH | {"vg_graph": newer}})
     added = run.plan().keys() - first.keys()
-    assert {name.partition(".")[0] for name in added} == {"fetch__vg_graph", "vg__vg_graph", "bundle__tiny_2"}
+    assert {name.partition(".")[0] for name in added} == {"fetch__vg_graph", "vg__vg_graph", "vg_map__vg_graph", "bundle__tiny_2"}
 
 
 @pytest.mark.parametrize("graphs, changes, message", [

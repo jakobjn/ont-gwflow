@@ -134,6 +134,30 @@ walltime = "04:00:00"
 memory = "2g"
 walltime = "02:00:00"
 
+# The second look at the calls that do not pass, on the pangenome graph. `map` is one job that loads the graph with its indexes, `split` is one that loads the
+# graph alone, and the others are for each of the 24 jobs of one chromosome. No run has used the graph of the HPRC yet, so these are guesses.
+[resources.backbone.windows]
+memory = "2g"
+walltime = "01:00:00"
+
+[resources.backbone.graph]
+map_cores = 16
+map_memory = "200g"
+map_walltime = "08:00:00"
+split_memory = "100g"
+split_walltime = "04:00:00"
+cores = 4
+memory = "32g"
+walltime = "04:00:00"
+
+[resources.backbone.resolve]
+memory = "2g"
+walltime = "02:00:00"
+
+[resources.backbone.verdict]
+memory = "1g"
+walltime = "00:10:00"
+
 # This reads every result of a sample once for its checksum, also the alignment.
 [resources.review]
 memory = "1g"
@@ -177,3 +201,7 @@ walltime = "01:00:00"
 # [images.backbone]
 # merge = "/shared/images/gwflow-ont-aardvark.sif"
 # tiers = "/shared/images/gwflow-ont-support-tiers.sif"
+# windows = "/shared/images/gwflow-ont-graph-genotype.sif"
+# graph = "/shared/images/gwflow-ont-graph-genotype.sif"
+# resolve = "/shared/images/gwflow-ont-support-tiers.sif"
+# verdict = "/shared/images/gwflow-ont-quality-gate.sif"

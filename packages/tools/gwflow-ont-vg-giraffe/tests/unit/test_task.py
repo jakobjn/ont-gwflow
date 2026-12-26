@@ -2,7 +2,7 @@ import unittest
 
 from gwflow_ont_samples import SampleReads
 from gwflow_ont_vg_giraffe import (
-    CountResources, GraphReference, Resources, SamplingInputs, SamplingParameters, giraffe_surject, kmc_count, vg_haplotypes, vg_index,
+    CountResources, GraphReference, Resources, SamplingInputs, SamplingParameters, giraffe_index, giraffe_surject, kmc_count, vg_haplotypes, vg_index,
 )
 
 READS = SampleReads("S1", {"R1": "/reads/R1/reads.bam", "R2": "/reads/R2/reads.bam"})
@@ -13,7 +13,7 @@ SMALL_COUNT, LARGE_COUNT = CountResources(2, "3g", "01:00:00", kmc_memory=2), Co
 
 
 def build(factory, **options):
-    inputs = {vg_index: {"graph": GRAPH}, kmc_count: {"reads": READS}, giraffe_surject: {"reads": READS, "graph": GRAPH},
+    inputs = {vg_index: {"graph": GRAPH}, giraffe_index: {"graph": GRAPH}, kmc_count: {"reads": READS}, giraffe_surject: {"reads": READS, "graph": GRAPH},
               vg_haplotypes: {"inputs": SAMPLING, "parameters": SamplingParameters(16)}}[factory]
     return factory(**inputs | {"image": "/local/example.sif"} | options)
 
@@ -41,6 +41,7 @@ class VgTests(unittest.TestCase):
         reads = {"R1.bam": "/reads/R1/reads.bam", "R2.bam": "/reads/R2/reads.bam"}
         expected = {
             vg_index: ({"graph.gbz": GRAPH.gbz, "genome.fa.fai": GRAPH.fai}, {"haplotype_index", "samples", "versions"}),
+            giraffe_index: ({"graph.gbz": GRAPH.gbz, "genome.fa.fai": GRAPH.fai}, {"distances", "minimizers", "zipcodes", "versions"}),
             kmc_count: (reads, {"kmers", "versions"}),
             vg_haplotypes: ({"graph.gbz": SAMPLING.gbz, "graph.hapl": SAMPLING.haplotype_index, "kmers.kff": SAMPLING.kmers},
                             {"graph", "versions"}),
@@ -58,7 +59,7 @@ class VgTests(unittest.TestCase):
 
     def test_analysis_and_cores_change_the_command(self):
         small, large = {kmc_count: SMALL_COUNT}, {kmc_count: LARGE_COUNT}
-        for factory in (vg_index, kmc_count, vg_haplotypes, giraffe_surject):
+        for factory in (vg_index, giraffe_index, kmc_count, vg_haplotypes, giraffe_surject):
             with self.subTest(factory=factory.__name__):
                 command = commands(factory, resources=small.get(factory, SMALL))
                 self.assertEqual(command, commands(factory, resources=large.get(factory, LARGE)))

@@ -126,7 +126,7 @@ def test_a_release_has_the_same_files_with_and_without_the_benchmark_sample(rele
 
     left_out = {name.removeprefix("loo_") for name in files if name.startswith("loo_")} - {"samples"}
     assert left_out == {"minigraph_gfa", "minigraph_xg", "minigraph_segments", "minigraph_contigs", "vg_graph", "vg_haplotypes",
-                        "vg_samples", "pangenome_vcf", "locityper_db"}
+                        "vg_samples", "vg_distances", "vg_minimizers", "vg_zipcodes", "pangenome_vcf", "locityper_db"}
     for name in left_out:
         production, benchmark = files[name], files[f"loo_{name}"]
         assert production["path"] != benchmark["path"]

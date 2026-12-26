@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 11
+version = 12
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -178,6 +178,34 @@ deepvariant_error_mode = "pileup"
 min_depth_overlap = 0.5
 # An assumption. The bins of the callers have 10,000 and 15,000 bases, so a variant of this length has at least five whole ones.
 min_depth_visible_length = 100000
+# An assumption: the genotype on the pangenome graph is a kind of evidence of its own. It comes from the same reads as the calls, but not from their alignment to
+# GRCh38. If the benchmark (B4, with the graph that leaves its samples out) shows that the graph repeats the mistakes of the callers, this becomes "none".
+graph_error_mode = "graph_genotyping"
+
+# The second look at the calls that do not pass, on the pangenome graph.
+[backbone.provisional.windows]
+# An assumption about the cost, and not about what a sample needs. The reads near one call have about 1 million bases (35 reads of 30,000), so this many regions
+# are about a tenth of the reads of a flow cell. vg 1.79.0 needed 0.5 seconds of one core for 1 million bases on an invented graph of 5 million bases. That is
+# 1.5 hours of one core for all regions, and more on the graph of the HPRC. Nobody has counted yet how many regions a real sample has.
+max_regions = 10000
+# An assumption: the length from which a variant also bypasses the merge. A longer allele has too few reads that cross it.
+max_allele_length = 10000
+# The strata of the Genome in a Bottle Consortium (v3.6) count a run of one base as a homopolymer from 7 bases on. The reads have the same mistakes there on any
+# reference: in invented reads, vg called a deletion of one base with a quality of 168 that was a mistake of a third of the reads.
+min_homopolymer_length = 7
+
+[backbone.provisional.graph]
+# An assumption: the model of `vg call` then gives a wrong genotype in one of 100 calls. It gave PASS with a quality of 7 to a genotype from 4 reads.
+min_genotype_quality = 20
+# An assumption. By chance, one of 500 calls on one of two copies has 10 reads that are all from the same copy. The second look settles little in a sample
+# with a depth near this value.
+min_reads = 10
+# An assumption: several times the depth of a flow cell. More reads come from copies that the reference does not have.
+max_window_reads = 200
+# Two structural variants are the same one from this share of equal bases on, as in the consensus. Small variants must be equal.
+min_sequence_similarity = 0.95
+# The same value as for the choice of the regions. A run of one base that is too short in the reads is no difference from the graph.
+min_homopolymer_length = 7
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

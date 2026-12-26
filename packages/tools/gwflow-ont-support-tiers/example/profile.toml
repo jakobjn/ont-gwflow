@@ -3,6 +3,7 @@ deepvariant_error_mode = "pileup"
 min_depth_overlap = 0.5
 # Much shorter than for a real genome
 min_depth_visible_length = 1000
+graph_error_mode = "graph_genotyping"
 
 [resources]
 memory = "1g"

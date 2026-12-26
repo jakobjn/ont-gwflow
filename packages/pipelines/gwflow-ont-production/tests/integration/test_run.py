@@ -24,7 +24,8 @@ IMAGES = {"align": "minimap2", "read_qc": "read-qc", "contamination": "verifybam
 SV_IMAGES = {"sniffles2": "sniffles2", "cutesv": "cutesv", "svpg": "svpg", "consensus": "sv-consensus"}
 CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"}
 CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-gate"}
-BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers"}
+BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
+                   "verdict": "quality-gate"}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
@@ -47,7 +48,12 @@ def write_bundle(directory, runtime_image):
     for name, text in files.values():
         (directory / name).write_text(text)
     in_image(runtime_image("gwflow-ont-minimap2"), directory, "minimap2 -x lr:hq -d genome.mmi genome.fa 2> /dev/null")
-    paths = {name: path for name, (path, _) in files.items()} | {"minimap2_index": "genome.mmi"}
+    (directory / "pangenome.gfa").write_text(GENOME.pangenome())
+    in_image(runtime_image("gwflow-ont-graph-genotype"), directory, """{ vg gbwt --gbz-format --graph-name pangenome.gbz --gfa-input pangenome.gfa
+vg autoindex --threads 2 --workflow lr-giraffe --gbz pangenome.gbz --prefix pangenome; } 2> /dev/null""")
+    paths = {name: path for name, (path, _) in files.items()} | {
+        "minimap2_index": "genome.mmi", "vg_graph": "pangenome.gbz", "vg_distances": "pangenome.dist", "vg_minimizers": "pangenome.longread.withzip.min",
+        "vg_zipcodes": "pangenome.longread.zipcodes"}
     origin = {name: {"built_by": FIXTURE["files"][name]["built_by"]} if name == "minimap2_index" else
               {"source": FIXTURE["files"]["fasta"]["source"]} for name in paths}
     entries = {name: {"path": path, "size": (directory / path).stat().st_size, "sha256": sha256((directory / path).read_bytes())} | origin[name]
@@ -74,7 +80,8 @@ def run(run_directory, runtime_image, stand_in, tmp_path):
                       "files": [{"path": f"reads/{key}.bam", "format": "uBAM", "sha256": sha256(delivered)}]}]})
     # The example is for full-size samples, and more than the local workers of a test have.
     site = (EXAMPLE / "site.toml").read_text()
-    for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^cores = .*$", "cores = 1"), (r"^memory = .*$", 'memory = "700m"')):
+    for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^(map_|)cores = .*$", r"\1cores = 1"),
+                           (r"^(map_|split_|)memory = .*$", r'\1memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'
@@ -135,11 +142,17 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
         assert_every_call_is_in_the_merged_callset(run.results / f"{key}/A3")
     assert not (run.results / "S3/A3/backbone").exists()
 
+    # The graph has all chromosomes, and the people have few calls.
+    for key in ("S1", "S2"):
+        judged = json.loads((run.results / f"{key}/A3/backbone/verdict/verdict.json").read_text())
+        assert (judged["gate"], judged["outcome"], len(judged["checks"])) == ("second look", "pass", 2), judged
+        assert "No local assembly" in judged["limitations"][0]
+
     # A variant that DeepVariant and longcallD both found, on one copy
-    confirmed = next(record for record in records(run.results / "S2/A3/backbone/tiers/backbone.vcf.gz") if record[6] == "PASS" and record[9].startswith("0/1"))
+    confirmed = next(record for record in records(run.results / "S2/A3/backbone/resolve/backbone.vcf.gz") if record[6] == "PASS" and record[9].startswith("0/1"))
     chromosome, position, _, reference, alternative = confirmed[:5]
     report = report_after_two_signatures(run, "S2", closed="S3", candidate={
-        "callset": "backbone/tiers_vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
+        "callset": "backbone/resolve_vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
         "decision": "report", "comment": ""})
     assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>1 of 2 (GT 0/1)</td><td>PASS</td><td>deepvariant, longcalld</td>"
             "<td>pileup, phased consensus</td>") in report
@@ -173,19 +186,23 @@ def assert_every_call_is_in_the_merged_callset(results):
         found = sorted((record[0], record[1]) for record in records(results / f"{path}.vcf.gz") for _ in record[4].split(","))
         assert sorted((row[1], row[2]) for row in rows if row[0] == name) == found, name
     kept = {name for row in rows for name in row[-1].split(",")} - {"."}
-    merged = [record for name in ("backbone", "mosaic") for record in records(results / f"backbone/tiers/{name}.vcf.gz")]
-    assert {record[2] for record in merged} == kept and len(merged) == len(kept) > 0
-    for record in merged:
-        info = dict(field.partition("=")[::2] for field in record[7].split(";"))
-        kinds = info["ERROR_MODES"].split(",")
-        assert record[6].split(";")[-1] == ("PASS" if len(kinds) > 1 and info["MERGE"] in ("agree", "one_callset") else "check"), record
+    for step in ("tiers", "resolve"):
+        merged = [record for name in ("backbone", "mosaic") for record in records(results / f"backbone/{step}/{name}.vcf.gz")]
+        assert {record[2] for record in merged} == kept and len(merged) == len(kept) > 0
+        for record in merged:
+            info = dict(field.partition("=")[::2] for field in record[7].split(";"))
+            kinds = info["ERROR_MODES"].split(",")
+            assert ("graph_genotyping" in kinds) == (info.get("GRAPH") == "supports") and (step == "resolve" or "GRAPH" not in info), record
+            # A conflict can also pass, if the graph settles it.
+            if len(kinds) == 1 or info["MERGE"] in ("agree", "one_callset", "one_caller"):
+                assert record[6].split(";")[-1] == ("PASS" if len(kinds) > 1 else "check"), record
 
 
 def assert_only_settings_in_use_are_listed(report, planned):
     """A caller that is switched off, or that lacks its files, has no Task. Its settings made no result."""
     rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
     assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
-            ("backbone/tiers", "min depth overlap", "0.5")} <= rows
+            ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
     listed = {row[0] for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {
@@ -204,7 +221,7 @@ def report_after_two_signatures(run, key, closed, candidate):
     assert record["results"].keys() >= CALLSETS.keys() | NOT_SHOWN.keys()
     # Whoever reviews the sample reads the flags of both gates in the record, before any variant.
     assert {gate["gate"]: [check["metric"] for check in gate["not_passed"]] for gate in record["quality"]} == {
-        "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"]}
+        "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"], "second look": []}
     signatures = [{"name": name, "staff_id": name, "signed_on": "2026-12-20", "comment": ""} for name in ("Ada", "Bo")]
     run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures, "candidates": [candidate]})
     assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}

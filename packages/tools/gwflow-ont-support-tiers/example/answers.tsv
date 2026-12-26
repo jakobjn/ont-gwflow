@@ -1,0 +1,9 @@
+record	status	copies	ploidy	quality	reads	allele_reads
+v2	judged	1	2	254	32	17
+v3	judged	0	2	87	32	0
+v4	judged	2	2	87	32	32
+v5	judged	1	2	256	32	16
+sv1	similar_call	.	.	.	.	.
+sv5	no_sequence	.	.	.	.	.
+v14	no_graph	.	.	.	.	.
+depth_DUP_chr2_500_2500	no_sequence	.	.	.	.	.

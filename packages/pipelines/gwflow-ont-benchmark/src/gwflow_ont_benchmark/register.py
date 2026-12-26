@@ -3,7 +3,7 @@
 from dataclasses import replace
 from functools import cached_property
 
-from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, backbone
+from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, PangenomeIndex, backbone
 from gwflow_ont_backbone import Reference as MergeReference
 from gwflow_ont_call_qc import CountParameters, SampleCalls, count_calls
 from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences, cnv_evidence
@@ -75,7 +75,7 @@ class Calls:
     @property
     def stages(self):
         """Every callset that is scored. Another one needs only another line here."""
-        merged, tiers = (self.callset(self.backbone, name) for name in ("merge_", "tiers_"))
+        merged, tiers, resolved = (self.callset(self.backbone, name) for name in ("merge_", "tiers_", "resolve_"))
         return [
             Stage("deepvariant", self.callset(self.deepvariant), small=True),
             Stage("longcalld", self.callset(self.longcalld, "small_"), small=True),
@@ -84,6 +84,8 @@ class Calls:
             Stage("merge", merged, small=True, large=True),
             Stage("tiers_pass", tiers, small=True, large=True, filters=("PASS",)),
             Stage("tiers_check", tiers, small=True, large=True, filters=("check",)),
+            Stage("resolve_pass", resolved, small=True, large=True, filters=("PASS",)),
+            Stage("resolve_check", resolved, small=True, large=True, filters=("check",)),
             DepthStage("read_depth", self.cnv["cnvs"]),
             *(DepthStage(caller, self.cnv["cnvs"], caller) for caller in ("qdnaseq", "cnvpytor", "spectre") if f"{caller}_calls" in self.cnv),
         ]
@@ -130,9 +132,13 @@ class Calls:
         return self.add("karyotype", karyotype, depths=depths, parameters=parameters)["karyotype"]
 
     @cached_property
+    def calling_reference(self):
+        return CallingReference.from_index(self.fasta, self.fai, self.par_regions)
+
+    @cached_property
     def deepvariant(self):
         model = ACCEPTED_MODELS[self.genome.models].caller_models["deepvariant"]
-        return self.add("deepvariant", deepvariant, alignment=self.aligned, reference=CallingReference.from_index(self.fasta, self.fai, self.par_regions),
+        return self.add("deepvariant", deepvariant, alignment=self.aligned, reference=self.calling_reference,
                         karyotype=self.karyotype, parameters=DeepVariantParameters(model, **science_parameters("deepvariant")))
 
     @cached_property
@@ -165,7 +171,10 @@ class Calls:
         callsets = Callsets(
             deepvariant=self.callset(self.deepvariant), longcalld=self.callset(self.longcalld, "small_"), longcalld_sv=self.callset(self.longcalld, "sv_"),
             longcalld_mosaic=self.callset(self.longcalld, "mosaic_"), consensus=self.callset(self.sv, "consensus_"), raw_calls=self.sv["consensus_raw_calls"])
-        return self.add("backbone", backbone, calls=BackboneCalls(callsets, self.cnv["cnvs"]), karyotype=self.karyotype,
+        # The second look asks a pangenome graph which variants are real. In the graph of production, HG002 itself would answer.
+        graph = PangenomeIndex(*(self.bundle.path(f"loo_vg_{name}") for name in ("graph", "distances", "minimizers", "zipcodes")))
+        return self.add("backbone", backbone, sample=self.genome.key, calls=BackboneCalls(callsets, self.cnv["cnvs"]), alignment=self.aligned,
+                        karyotype=self.karyotype, graph=graph, contigs=self.calling_reference.contigs,
                         reference=MergeReference(self.fasta, self.fai, self.bundle.path("tandem_repeats_bed"), self.par_regions),
                         parameters=BackboneParameters.from_profile(science_parameters("backbone")))
 

@@ -35,11 +35,13 @@ WITHOUT_FILES = CHILDREN[:5]
 # The Tasks of the Composite Task `calls`. Two of them are Composite Tasks too.
 CALLERS = "deepvariant", "longcalld", "sv", "cnv", "counts", "verdict", "gate"
 SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the stage `sv`
-# The files that the callers of structural variants cannot do without, and that the bundle in fixtures/reference lacks
-SV_FILES = "tandem_repeats_bed", "minigraph_gfa"
+# The files that production cannot do without, and that the bundle in fixtures/reference lacks: those of the callers of structural variants, and the graph
+# for the second look at the calls that do not pass
+NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes"
 # The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
-BACKBONE_CHILDREN = "merge", "tiers"  # The Tasks of the stage `backbone`
+BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  # The Tasks of the stage `backbone`
+BACKBONE_TABLES = BACKBONE_CHILDREN[:4]  # Those with a table in the science profile. `resolve` has the values of `tiers`.
 
 
 def sample(files, key="S1", run=RUN, format="uBAM", **fields):
@@ -67,7 +69,7 @@ def deliver(run_directory):
     return deliver
 
 
-def write_bundle(run, names=SV_FILES):
+def write_bundle(run, names=NEEDED_FILES):
     """Copy the bundle of the fixtures into the run directory, and add files with these names. Nothing reads their content here."""
     shutil.copytree(REFERENCE, run.path / "reference", dirs_exist_ok=True)
     path = run.path / BUNDLE.relative_to(REFERENCE.parent)
@@ -394,7 +396,7 @@ def called(key, cnv_children=("merge",)):
 
 def with_panels(run):
     """Give the run a bundle that has files for every check and caller."""
-    write_site(run, write_bundle(run, (*SV_FILES, "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins",
+    write_site(run, write_bundle(run, (*NEEDED_FILES, "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins",
                                        "par_regions")))
 
 
@@ -427,7 +429,8 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     with_panels(run)
     dependencies = run.dependencies()
     before = {"intake__S1.R1"}
-    for gate, judged in ("align__S1.A3", aligned("S1", CHILDREN)), ("calls__S1.A3", called("S1", ["qdnaseq", "cnvpytor", "merge"])[4:]):
+    callers = [name for name in called("S1", ["qdnaseq", "cnvpytor", "merge"]) if name.startswith("calls__")]
+    for gate, judged in ("align__S1.A3", aligned("S1", CHILDREN)), ("calls__S1.A3", callers):
         inside = {name for name in dependencies if name == gate or name.startswith(f"{gate}/")}
         assert inside == set(judged) and dependencies[gate] >= {name for name in inside if name.count("/") == 1}
         later = dependencies.keys() - before - inside
@@ -440,7 +443,13 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     assert dependencies["review__S1.A3"] == whole == {"align__S1.A3", "calls__S1.A3", "backbone__S1.A3"}, "The reviewers must know of every result"
     # The karyotype says how many copies of chrX and chrY to expect.
     assert dependencies["backbone__S1.A3/merge"] == {"calls__S1.A3", "align__S1.A3"}
-    assert dependencies["backbone__S1.A3/tiers"] == {"calls__S1.A3", "backbone__S1.A3/merge"}
+    backbone = "backbone__S1.A3"
+    assert dependencies[f"{backbone}/tiers"] == {"calls__S1.A3", f"{backbone}/merge"}
+    # The second look at the calls that do not pass, and the tiers again
+    assert dependencies[f"{backbone}/windows"] == {f"{backbone}/tiers"}
+    assert dependencies[f"{backbone}/graph"] == {"align__S1.A3", f"{backbone}/tiers", f"{backbone}/windows"}
+    assert dependencies[f"{backbone}/resolve"] == {"calls__S1.A3", f"{backbone}/merge", f"{backbone}/graph"}
+    assert dependencies[f"{backbone}/verdict"] == {f"{backbone}/windows", f"{backbone}/graph"}
 
 
 def test_the_report_names_the_results_of_every_caller():
@@ -455,7 +464,7 @@ def test_the_report_names_the_results_of_every_caller():
 
 def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
     """The filter of a single caller says PASS for a variant that nobody confirmed."""
-    assert {name.split("/")[0] for name in CALLSETS} == {"backbone"}
+    assert CALLSETS.keys() == {"backbone/resolve_vcf", "backbone/resolve_mosaic_vcf"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):
@@ -469,12 +478,12 @@ def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_
     assert [name for name in dependencies if "longcalld" in name] == ["calls__S1.A3/longcalld"]
 
 
-@pytest.mark.parametrize("missing", SV_FILES)
+@pytest.mark.parametrize("missing", NEEDED_FILES)
 def test_a_bundle_without_a_file_that_a_caller_needs_is_refused(deliver, missing):
     """Leaving the caller out would look like a sample without its variants."""
     run = deliver({"reads.bam": GOOD})
     accepted(run)
-    write_site(run, write_bundle(run, [name for name in SV_FILES if name != missing]))
+    write_site(run, write_bundle(run, [name for name in NEEDED_FILES if name != missing]))
     assert f"it has no {missing}, only " in refused_plan(run)
 
 
@@ -503,9 +512,9 @@ def test_the_values_of_a_cnv_caller_are_provisional_and_have_a_source(child):
     assert_every_value_has_a_comment(f"cnv.provisional.{child}")
 
 
-@pytest.mark.parametrize("child", BACKBONE_CHILDREN)
-def test_the_values_of_the_merge_and_of_the_tiers_are_provisional_and_have_a_source(child):
-    assert science_parameters("backbone").keys() == set(provisional_parameters("backbone")) == set(BACKBONE_CHILDREN)
+@pytest.mark.parametrize("child", BACKBONE_TABLES)
+def test_the_values_of_the_backbone_are_provisional_and_have_a_source(child):
+    assert science_parameters("backbone").keys() == set(provisional_parameters("backbone")) == set(BACKBONE_TABLES)
     assert_every_value_has_a_comment(f"backbone.provisional.{child}")
 
 
@@ -551,7 +560,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("[resources.calls.counts]", "[resources.calls.count]", "Provide resources for exactly deepvariant, longcalld, sv, cnv, counts, verdict, gate"),
-    ("[resources.backbone.tiers]", "[resources.backbone.tier]", "Provide resources for exactly merge, tiers, not merge, tier"),
+    ("[resources.backbone.tiers]", "[resources.backbone.tier]", "Provide resources for exactly merge, tiers, windows, graph, resolve, verdict, not merge, tier, windows"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),
     ("cores = 16", "cores = 16\nqueue = \"clinical\"", "unexpected keyword argument 'queue'"),

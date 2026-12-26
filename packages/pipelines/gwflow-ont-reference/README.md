@@ -25,7 +25,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | `fetch` | `files/KEY/` | source name and the start of its checksum |
 | `minimap2` | `indexes/KEY/` | `fasta` and a digest |
 | `minigraph` | `minigraph/KEY/` | name of the graph and a digest. Only for a definition with an [SV graph](#add-an-sv-graph) |
-| `vg` | `vg/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
+| `vg`, `vg_map` | `vg/KEY/`, `vg_map/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
 | `locityper_kmers`, `locityper_db` | `locityper/KEY/` | `fasta` or name of the VCF, and a digest. Only for a definition with a [locus panel](#add-a-locus-panel) |
 | `windows` | `windows/KEY/` | `depth_regions` and a digest. Only for a definition with [windows for the depth](#the-windows-for-the-depth) |
 | `samples` | `samples/KEY/` | `leave_one_out` and a digest. Only for a definition with [files for the benchmark](#add-files-for-the-benchmark) |
@@ -131,8 +131,15 @@ explains the check of the contigs and the files, which the manifest names `minig
 
 ### Add a pangenome graph
 
-The vg arm of the benchmark needs a graph in GBZ format. Add it as the source `vg_graph`. The pipeline then also makes the haplotype index,
-which the manifest names `vg_haplotypes`, and the list of its samples, `vg_samples`. It fails if the GRCh38 paths of the graph do not fit the FASTA.
+The production pipeline [looks at calls again](../../tools/gwflow-ont-graph-genotype) on a graph in GBZ format, and the vg arm of the benchmark aligns
+to it. Add it as the source `vg_graph`. The pipeline then also makes these files, and fails if the GRCh38 paths of the graph do not fit the FASTA.
+
+| Files | For |
+| --- | --- |
+| `vg_distances`, `vg_minimizers`, `vg_zipcodes` | Aligning long reads to the whole graph, for the second look |
+| `vg_haplotypes` | Making a smaller graph for each sample, for the vg arm |
+| `vg_samples` | The list of the samples in the graph |
+
 [gwflow-ont-vg-giraffe](../../tools/gwflow-ont-vg-giraffe/README.md#the-graph) states what the graph must look like. `site.toml` needs
 `[resources.vg]`, and a development build also the image `vg`. This has been run with the real vg on a synthetic graph of 39,500 bases,
 but not on a human graph.

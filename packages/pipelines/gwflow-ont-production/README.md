@@ -60,7 +60,7 @@ right size. The intake Task compares the reads with the digest again.
 | `calls/longcalld` | `S1.A3` | `S1/A3/longcalld/` | The [small, structural, and mosaic variants](../../tools/gwflow-ont-longcalld) that longcallD finds, as three callsets |
 | `calls/sv` | `S1.A3` | `S1/A3/sv/` | The [structural variants](../../composites/gwflow-ont-sv-evidence) of Sniffles2, cuteSV, and SVPG, each in a folder, and one callset with those of longcallD in `consensus`. It names the callers of each variant, and has genotypes of kanpig. |
 | `calls/cnv` | `S1.A3` | `S1/A3/cnv/` | The [large copy-number variants](../../composites/gwflow-ont-cnv-evidence) that callers see in the read depth, as one callset. It has a Task and a folder for each caller, and for `merge`, whose `cnvs.json` lists the callers behind each variant and those that did not run |
-| `backbone` | `S1.A3` | `S1/A3/backbone/` | [One callset](../../composites/gwflow-ont-backbone) with the variants of all callers. **`tiers/backbone.vcf.gz` is the callset to review.** Each variant has its callers, their kinds of evidence, and `PASS` or `check`. `merge/calls.tsv.gz` says what became of every record of every caller. |
+| `backbone` | `S1.A3` | `S1/A3/backbone/` | [One callset](../../composites/gwflow-ont-backbone) with the variants of all callers. **`resolve/backbone.vcf.gz` is the callset to review.** Each variant has its callers, their kinds of evidence, and `PASS` or `check`. The calls that did not pass in `tiers` got a second look on a pangenome graph. The `verdict` flags a sample with more of them than are examined. `merge/calls.tsv.gz` says what became of every record of every caller. |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
@@ -85,7 +85,7 @@ To close a sample, set `"closed": true` in `run.json`. The other samples do not 
 A record that cannot be used stops no other sample. Every gwflow command then writes a line such as this one to its error output:
 
 ```text
-No report for S1: reviews/S1.json: these results changed after the review: backbone/tiers_vcf
+No report for S1: reviews/S1.json: these results changed after the review: backbone/resolve_vcf
 ```
 
 | Reason | What to do |
@@ -102,12 +102,14 @@ No report for S1: reviews/S1.json: these results changed after the review: backb
 
   | `callset` | File |
   | --- | --- |
-  | `backbone/tiers_vcf` | `S1/A3/backbone/tiers/backbone.vcf.gz` |
-  | `backbone/tiers_mosaic_vcf` | `S1/A3/backbone/tiers/mosaic.vcf.gz`. No mosaic variant passes. |
+  | `backbone/resolve_vcf` | `S1/A3/backbone/resolve/backbone.vcf.gz` |
+  | `backbone/resolve_mosaic_vcf` | `S1/A3/backbone/resolve/mosaic.vcf.gz`. No mosaic variant passes. |
 
 - **`check` means that a person has to look at the reads.** The variant has only one kind of evidence, or the callers contradict each other. The reviewers can report it, and the report then says
-  `check`. The fields `ERROR_MODES`, `MERGE`, `DEPTH`, and `GENOTYPES` say why. The READMEs of the [merge](../../tools/gwflow-ont-aardvark/README.md#what-the-comparison-says) and of the
-  [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) explain them. `S1/A3/backbone/tiers/unresolved.bed.gz` lists all regions with such variants.
+  `check`. The fields `ERROR_MODES`, `MERGE`, `DEPTH`, `GRAPH`, and `GENOTYPES` say why. The READMEs of the [merge](../../tools/gwflow-ont-aardvark/README.md#what-the-comparison-says) and of the
+  [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) explain them. `S1/A3/backbone/resolve/unresolved.bed.gz` lists all regions with such variants. **No local assembly has looked
+  at any of them,** as its last column says.
+- **`GENOTYPE_BEFORE` marks a genotype that comes from the pangenome graph.** The field has the genotype of the callers.
 - **The report can show a variant only if it has a genotype with at least one copy.** The merged callset has all variants, also those that cannot be reported.
 
   | Record in the merged callset | Can it be reported? |
@@ -220,7 +222,7 @@ avoids this, but then only as sure as these three. `./dev release` puts the SIF 
 | Table | Content |
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
-| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, and `par_regions` if the reference has chrX or chrY. |
+| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
 | `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, and `backbone`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
 | `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, and `backbone`, for development builds without published images |
@@ -233,6 +235,9 @@ They change only with a release, and a run directory cannot override them.
 - The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
   the stages `sv`, `cnv`, and `backbone` are provisional.
 - **That DeepVariant and longcallD make different mistakes is an assumption.** It decides which small variants pass. `deepvariant_error_mode` in the table `backbone` takes it back.
+- **That the genotype on the pangenome graph is independent of the callers is an assumption too.** It lets calls of one caller pass, and settles conflicts. `graph_error_mode` takes it back.
+- `min_reads` in the table `backbone` is the depth that the second look needs at a call. It settles little in a sample with a depth of 10 or less.
+- `max_regions` limits the cost of the second look. Nobody has counted the regions of a real sample yet. If most samples have more, the flag says nothing, and the benchmark must change the value.
 - The model of a caller is not in the profile. The reference bundle names it for each basecall model, in `caller_models`. Production refuses a bundle that names none.
 - **cuteSV, SVPG, and longcallD need a fixed number of supporting reads**, so these values fit only some depths. They are the defaults of the tools, until a depth is chosen. Sniffles2 finds the number from the depth.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If

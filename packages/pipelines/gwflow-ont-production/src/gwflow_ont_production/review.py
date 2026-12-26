@@ -13,10 +13,11 @@ from gwflow_ont_science_profile import provisional_values
 from .release import current_release, expected_release, read_acceptance
 
 # The callsets from which the reviewers can report a variant, and how the report describes them. A callset of one caller does not belong here, because
-# its filter says PASS for a variant that no other caller has. A new caller goes into the stage `backbone`, or into the list below.
+# its filter says PASS for a variant that no other caller has. A new caller goes into the stage `backbone`, or into the list below. These two are the
+# result of the last step of that stage, `resolve`. Those of its step `tiers` lack what the pangenome graph said.
 CALLSETS = {
-    "backbone/tiers_vcf": "Small and structural variants of all callers, merged into one callset",
-    "backbone/tiers_mosaic_vcf": "Mosaic variants from longcallD, which only some of the cells have",
+    "backbone/resolve_vcf": "Small and structural variants of all callers, merged into one callset",
+    "backbone/resolve_mosaic_vcf": "Mosaic variants from longcallD, which only some of the cells have",
 }
 # The results that the reviewers see but that the report cannot show, and the kind of variant in each. The report says so, and names the result.
 # The variants of every stage are in the merged callset, or the stage has a name in this list.

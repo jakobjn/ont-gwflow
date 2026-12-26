@@ -18,9 +18,10 @@ from gwf.backends.local import get_socket_path
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
 TASK = "backbone__S1.A3"
-TOOLS = {"merge": "aardvark", "tiers": "support-tiers"}  # The package of each child
-# The callsets of tests/small_callsets.py, with two copy-number variants. Each is (chromosome, position, callers, tier). The examples of both tools
-# explain them.
+TOOLS = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
+         "verdict": "quality-gate"}  # The package of each child
+# The callsets of tests/small_callsets.py, with two copy-number variants. Each is (chromosome, position, callers, tier without the second look). The
+# examples of both tools explain them.
 SMALL = "deepvariant,longcalld"
 BACKBONE = [
     ("chr1", 500, SMALL, "PASS"), ("chr1", 1000, "deepvariant", "check"), ("chr1", 1500, "longcalld", "check"),
@@ -29,6 +30,8 @@ BACKBONE = [
     ("chr1", 13500, "qdnaseq", "PASS"), ("chr1", 14000, "sniffles2,svpg", "PASS"), ("chr1", 24500, "cutesv", "check"),
     ("chr2", 100, "deepvariant", "check"), ("chr2", 500, "qdnaseq", "check"), ("chrX", 2000, SMALL, "PASS"),
 ]
+# These pass after the second look: a variant that only DeepVariant has, and a conflict in which longcallD is right, with the genotype of each.
+SECOND_LOOK = {1000: "0/1", 2000: "1/1", 2040: "0/1"}
 
 
 def gwflow(*args):
@@ -43,11 +46,19 @@ def status():
 def exercise(work):
     results = work / "results/S1/A3/backbone"
 
-    def run(expected):
+    def callset(child):
+        lines = gzip.decompress((results / child / "backbone.vcf.gz").read_bytes()).decode().splitlines()
+        return [line.split("\t") for line in lines if not line.startswith("#")]
+
+    def run(expected, passing=SECOND_LOOK):
         gwflow("run")
         gwflow("wait", "--interval", "1", "--timeout", "600")
-        lines = gzip.decompress((results / "tiers/backbone.vcf.gz").read_bytes()).decode().splitlines()
-        assert [judged(line.split("\t")) for line in lines if not line.startswith("#")] == expected
+        assert [judged(record) for record in callset("tiers")] == expected
+        resolved = callset("resolve")
+        found = [judged(record) for record in resolved]
+        assert found == [(*call[:3], "PASS") if call[0] == "chr1" and call[1] in passing else call for call in expected], found
+        genotypes = {int(record[1]): record[9].split(":")[0] for record in resolved if record[0] == "chr1"}
+        assert {position: genotypes[position] for position in passing} == passing
         rows = status()
         assert all(row["next_action"] == "reuse" and row["attempt_id"] for row in rows.values()), rows
         return {name: row["attempt_id"] for name, row in rows.items()}
@@ -55,6 +66,8 @@ def exercise(work):
     first = run(BACKBONE)
     assert first.keys() == {TASK, *(f"{TASK}/{child}" for child in TOOLS)}
     assert (results / "merge/calls.tsv.gz").is_file()
+    # The graph lacks chr2, on which DeepVariant has a call.
+    assert verdict(results) == ("flag", {"second_look_regions_above_cap": "pass", "second_look_calls_without_graph": "flag"})
     gwflow("clean", "--delete")
     assert run(BACKBONE) == first
 
@@ -62,8 +75,21 @@ def exercise(work):
     profile = work / "profile.toml"
     profile.write_text(profile.read_text().replace('"pileup"', '"phased_consensus"'))
     second = run([(*call[:3], "check") if call[2] == SMALL else call for call in BACKBONE])
-    assert {name for name in first if first[name] != second[name]} == {TASK, f"{TASK}/tiers"}
-    return {"initial_attempts": first, "changed_attempts": second}
+    assert {name for name in first if first[name] != second[name]} == {TASK, *(f"{TASK}/{child}" for child in TOOLS if child != "merge")}
+
+    # A cap of one region. The conflict comes first, the other call is not examined, and the sample is flagged.
+    profile.write_text(profile.read_text().replace('"phased_consensus"', '"pileup"').replace("max_regions = 100", "max_regions = 1"))
+    third = run(BACKBONE, passing={position: genotype for position, genotype in SECOND_LOOK.items() if position != 1000})
+    assert verdict(results) == ("flag", {"second_look_regions_above_cap": "flag", "second_look_calls_without_graph": "pass"})
+    unresolved = [line.split("\t") for line in gzip.decompress((results / "resolve/unresolved.bed.gz").read_bytes()).decode().splitlines()[1:]]
+    assert {line[5]: line[8] for line in unresolved}["v2"] == "above_cap" and {line[9] for line in unresolved} == {"none"}
+    return {"initial_attempts": first, "changed_attempts": second, "capped_attempts": third}
+
+
+def verdict(results):
+    document = json.loads((results / "verdict/verdict.json").read_text())
+    assert any("No local assembly" in sentence for sentence in document["limitations"])
+    return document["outcome"], {check["metric"]: check["outcome"] for check in document["checks"]}
 
 
 def judged(record):
