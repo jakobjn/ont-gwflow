@@ -7,6 +7,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
+from gwflow_ont_integrated_callset import WHY_CHECK, ZYGOSITIES
 
 from .inputs import ReviewedCallset, SignedReview
 from .parameters import Release, ReportParameters
@@ -120,7 +121,8 @@ def clinical_report(
         image=_image(image),
     )
     target << _command("report.py", {
-        "verdicts": sorted(verdicts), "callsets": {name: callsets[name].title for name in sorted(callsets)}, **asdict(parameters)})
+        "verdicts": sorted(verdicts), "callsets": {name: callsets[name].title for name in sorted(callsets)},
+        "meanings": {"ZYGOSITY": ZYGOSITIES, "WHY_CHECK": WHY_CHECK}, **asdict(parameters)})
     task.retain("report", source=target.output("report.html"), path="report.html")
     task.retain("versions", source=target.output("versions.json"), path="versions.json")
     return task

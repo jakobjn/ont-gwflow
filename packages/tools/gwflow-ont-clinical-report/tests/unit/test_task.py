@@ -24,14 +24,19 @@ RELEASE = Release(pipeline="1.2.0", science_profile=7, reference_bundle="GRCh38_
 RUNS = [Run("R1", "e4994c62-93f9-439a-bc8f-d20c95a137a5", "MinKNOW 25.09.16", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
             "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2", ())]
 CALLS = """##fileformat=VCFv4.2
+##CONFIRM=<ID=not_validated,Description="No class is validated, not even <small> ones.">
+##CONFIRM=<ID=long,Description="It is long.">
 #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	S1
-chr1	100	.	A	G	50	PASS	CALLERS=deepvariant,longcalld;MERGE=agree;ERROR_MODES=pileup,phased_consensus	GT:GQ	0/1:50
+chr1	100	.	A	G	50	PASS	CALLERS=deepvariant,longcalld;MERGE=agree;ERROR_MODES=pileup,phased_consensus;ZYGOSITY=heterozygous	GT:GQ	0/1:50
 chr1	200	.	C	T,G	50	PASS	.	GT:GQ	0/2:50
 chr1	300	.	C	T	3	RefCall	.	GT:GQ	0/0:50
-chr1	310	.	C	T	3	check	IMPRECISE;ERROR_MODES=read_signatures;CALLERS=sniffles2,cutesv,svpg	GT:GQ	./1:50
-chr1	320	.	C	T	50	PASS	.	GT:PS	0|1:100
-chr1	330	.	C	T	50	PASS	.	GT:PS	0|1:330
-chrX	400	.	G	GT	50	PASS	.	GQ:GT	50:1/1
+chr1	310	.	C	T	3	check	IMPRECISE;ERROR_MODES=read_signatures;CALLERS=sniffles2,cutesv,svpg;ZYGOSITY=contradiction;WHY_CHECK=one_error_mode,copies;CONFIRM=not_validated,long	GT:GQ	./1:50
+chr1	320	.	C	T	50	PASS	ZYGOSITY=heterozygous	GT:PS	0|1:100
+chr1	330	.	C	T	50	PASS	ZYGOSITY=heterozygous	GT:PS	0|1:330
+chr1	340	.	C	T	.	MOSAIC;check	CALLERS=longcalld;ERROR_MODES=phased_consensus;ZYGOSITY=mosaic;WHY_CHECK=mosaic	GT	0/1
+chr1	340	.	C	T	50	check	CALLERS=deepvariant;ERROR_MODES=pileup;ZYGOSITY=heterozygous;WHY_CHECK=one_error_mode	GT	0/1
+chr21	350	.	C	T	50	PASS	ZYGOSITY=heterozygous	GT	0/1/.
+chrX	400	.	G	GT	50	PASS	ZYGOSITY=hemizygous	GQ:GT	50:1
 chrX	500	.	G	<INV>	.	.	END=900	GT:GQ	./.:.
 chrX	600	.	G	<DEL>	.	.	END=900	GT:GQ	.:.
 """
@@ -285,17 +290,30 @@ class ReportTests(unittest.TestCase):
                                      candidate(400, "G", "GT", chromosome="chrX")])
         rows = [row for row in page.rows if row[-2:-1] == ["Small variants"]]
         self.assertEqual(rows, [
-            ["chr1:100 A > G", "1 of 2 (GT 0/1)", "PASS", "deepvariant, longcalld", "pileup, phased consensus", "Small variants", "Fits the referral"],
-            ["chr1:200 C > G", "1 of 2 (GT 0/2)", "PASS", "Not stated", "Not stated", "Small variants", ""],
-            ["chr1:310 C > T", "1 of 2 (GT ./1)", "check", "sniffles2, cutesv, svpg", "read signatures", "Small variants", ""],
-            ["chrX:400 G > GT", "2 of 2 (GT 1/1)", "PASS", "Not stated", "Not stated", "Small variants", ""]])
+            ["chr1:100 A > G", "heterozygous (GT 0/1)", "PASS", "deepvariant, longcalld", "pileup, phased consensus", "No rule applies", "Small variants", "Fits the referral"],
+            ["chr1:200 C > G", "Not stated (GT 0/2)", "PASS", "Not stated", "Not stated", "No rule applies", "Small variants", ""],
+            ["chr1:310 C > T", "contradiction (GT ./1)", "check: one error mode, copies", "sniffles2, cutesv, svpg", "read signatures", "not validated, long", "Small variants", ""],
+            ["chrX:400 G > GT", "hemizygous (GT 1)", "PASS", "Not stated", "Not stated", "No rule applies", "Small variants", ""]])
+        # The reader learns what each word means, and why another method has to confirm the variant.
+        section = page.sections["Reported variants"]
+        for text in ("contradiction: The genotype does not fit the number of copies there.", "one error mode: There is only one independent kind of evidence",
+                     "hemizygous: It is on the only copy", "not validated: No class is validated, not even <small> ones.", "long: It is long."):
+            self.assertIn(text, section)
+        self.assertNotIn("mitochondrial", section)
         self.assertIn("the filter check marks a variant with only one kind, and one whose callers contradict each other", page.sections["Reported variants"])
         self.assertIn("left out: 1.", page.sections["Reported variants"])
+
+    def test_a_variant_that_was_found_twice_and_one_on_three_copies(self):
+        page = self.page(candidates=[candidate(340, "C", "T"), candidate(350, "C", "T", chromosome="chr21")])
+        self.assertEqual([row[:3] for row in page.rows if row[-2:-1] == ["Small variants"]], [
+            ["chr1:340 C > T", "mosaic (GT 0/1)", "MOSAIC;check: mosaic"], ["chr1:340 C > T", "heterozygous (GT 0/1)", "check: one error mode"],
+            ["chr21:350 C > T", "heterozygous (GT 0/1/.)", "PASS"]])
+        self.assertNotIn("left out", page.sections["Reported variants"])
 
     def test_a_variant_with_a_phase_names_its_block(self):
         """Without the block, the same genotype in two variants looks as if both were on the same copy."""
         page = self.page(candidates=[candidate(320, "C", "T"), candidate(330, "C", "T")])
-        self.assertEqual([row[1] for row in page.rows if row[-2:-1] == ["Small variants"]], ["1 of 2 (GT 0|1, phase block 100)", "1 of 2 (GT 0|1, phase block 330)"])
+        self.assertEqual([row[1] for row in page.rows if row[-2:-1] == ["Small variants"]], ["heterozygous (GT 0|1, phase block 100)", "heterozygous (GT 0|1, phase block 330)"])
         self.assertIn("Nothing is known about the copies of two variants in different blocks", page.sections["Reported variants"])
         self.assertNotIn("different blocks", self.page(candidates=[candidate()]).sections["Reported variants"])
 

@@ -52,8 +52,8 @@ def main():
     verdicts = [read(f"results/{name}") for name in request["verdicts"]]
     if any(judged["outcome"] not in OUTCOMES for verdict in verdicts for judged in (verdict, *verdict["checks"])):
         sys.exit("A quality gate stopped this sample, so it gets no report.")
-    reported = [(candidate, look_up(candidate, number, request["callsets"]))
-                for number, candidate in enumerate(record["candidates"], start=1) if candidate["decision"] == "report"]
+    reported = [(candidate, call) for number, candidate in enumerate(record["candidates"], start=1) if candidate["decision"] == "report"
+                for call in look_up(candidate, number, request["callsets"])]
     signed_on = max(signature["signed_on"] for signature in record["signatures"])
     page = Page(f"Report on sample {stated['sample_id']}", f"Signed on {signed_on}", *mark(request))
     write_variants(page, record, reported, request)
@@ -93,34 +93,42 @@ def check_results(record, unsigned, names):
 
 
 def look_up(candidate, number, callsets):
-    """The copies of a variant in its callset, its filter, its callers, and their kinds of evidence. So the report does not rest on what someone typed."""
+    """What the callset says of a variant, once for each of its records. So the report does not rest on what someone typed."""
     if candidate["callset"] not in callsets:
         sys.exit(f"Candidate {number} of the review record is from {candidate['callset']}, but the callsets are {', '.join(callsets)}.")
     start = [candidate["chromosome"], str(candidate["position"])]
     problem = f"is not a variant of this sample in {candidate['callset']}. Compare its position and alleles with the callset."
+    rules, found = {}, []  # The reason of each rule in the header, and the records
     with gzip.open(Path("results", candidate["callset"]), "rt") as lines:
         for line in lines:
-            if line.split("\t", 2)[:2] == start:
-                _, _, _, reference, alternatives, _, passed, info, names, values = line.rstrip("\n").split("\t")[:10]
-                call = dict(zip(names.split(":"), values.split(":")))
-                genotype = call["GT"]
-                codes = {bases: str(code) for code, bases in enumerate(alternatives.split(","), start=1)}
-                called = re.split("[/|]", genotype)
-                if reference != candidate["reference"] or candidate["alternative"] not in codes:
-                    continue
-                if copies := called.count(codes[candidate["alternative"]]):
-                    # The order of the copies means something only within one block.
-                    block = f", {BLOCK} {call['PS']}" if "|" in genotype and call.get("PS", ".") != "." else ""
-                    return f"{copies} of {len(called)} (GT {genotype}{block})", passed, *support(info)
-                if set(called) == {"."}:
-                    problem = f"has no genotype in {candidate['callset']}, so this report cannot show it. Its decision can only be leave_out."
-    sys.exit(f"Candidate {number} of the review record {problem}")
+            if rule := re.fullmatch('##CONFIRM=<ID=([^,]+),Description="(.*)">\n', line):
+                rules[rule[1]] = rule[2]
+            if line.split("\t", 2)[:2] != start:
+                if found:  # The records of one place are together.
+                    break
+                continue
+            _, _, _, reference, alternatives, _, passed, info, names, values = line.rstrip("\n").split("\t")[:10]
+            call = dict(zip(names.split(":"), values.split(":")))
+            codes = {bases: str(code) for code, bases in enumerate(alternatives.split(","), start=1)}
+            called = re.split("[/|]", call["GT"])
+            if reference != candidate["reference"] or candidate["alternative"] not in codes:
+                continue
+            if codes[candidate["alternative"]] in called:
+                found.append(described(call, passed, info) | {"rules": rules})
+            elif set(called) == {"."}:
+                problem = f"has no genotype in {candidate['callset']}, so this report cannot show it. Its decision can only be leave_out."
+    if not found:
+        sys.exit(f"Candidate {number} of the review record {problem}")
+    return found
 
 
-def support(info):
-    """The callers of a variant, and their kinds of evidence. Only a merged callset names them."""
+def described(call, passed, info):
+    """The genotype of a record, its filter, and the words in those of its fields that the report shows."""
     fields = dict(field.partition("=")[::2] for field in info.split(";"))
-    return [spaced(fields.get(name, "Not stated")).replace(",", ", ") for name in ("CALLERS", "ERROR_MODES")]
+    # The order of the copies means something only within one block.
+    block = f", {BLOCK} {call['PS']}" if "|" in call["GT"] and call.get("PS", ".") != "." else ""
+    return {"genotype": f"GT {call['GT']}{block}", "filter": passed} | {
+        name: fields[name].split(",") if name in fields else [] for name in ("ZYGOSITY", "WHY_CHECK", "CALLERS", "ERROR_MODES", "CONFIRM")}
 
 
 class Page:
@@ -193,19 +201,39 @@ def write_variants(page, record, reported, request):
         add(section, "p", f"This release was validated for these classes of variants: {'; '.join(validated)}. "
                           "Nothing shows how well it finds any other kind, also if this report has a variant of it.")
     if reported:
-        add_table(section, ["Variant", "Copies", "Filter", "Callers", "Kinds of evidence", "Callset", "Comment of the reviewers"], [
+        add_table(section, ["Variant", "Copies", "Filter", "Callers", "Kinds of evidence", "Confirm with another method", "Callset", "Comment of the reviewers"], [
             [f"{candidate['chromosome']}:{candidate['position']} {allele(candidate['reference'])} > {allele(candidate['alternative'])}",
-             *found, callsets[candidate["callset"]], candidate["comment"]] for candidate, found in reported])
+             f"{words(call['ZYGOSITY'])} ({call['genotype']})", f"{call['filter']}: {words(call['WHY_CHECK'])}" if call["WHY_CHECK"] else call["filter"],
+             words(call["CALLERS"]), words(call["ERROR_MODES"]), words(call["CONFIRM"], "No rule applies"), callsets[candidate["callset"]], candidate["comment"]]
+            for candidate, call in reported])
+        for title, meanings in explained([call for _, call in reported], request["meanings"]):
+            add(section, "p", f"{title}:")
+            items = add(section, "ul")
+            for word, meaning in meanings.items():
+                add(items, "li", f"{spaced(word)}: {meaning.rstrip('.')}.")
         add(section, "p", "Callers with the same kind of evidence can make the same mistake. So the number of kinds counts, and not the number of callers. "
-                          "In a merged callset, the filter check marks a variant with only one kind, and one whose callers contradict each other.")
-        if any(BLOCK in copies for _, (copies, *_) in reported):
+                          "The filter check marks a variant that is not sure.")
+        if any(BLOCK in call["genotype"] for _, call in reported):
             add(section, "p", f"Two variants in the same {BLOCK} are on the same copy of the chromosome if their GT is the same, and on different copies if it is not. "
                               "Nothing is known about the copies of two variants in different blocks. A phase is a conclusion from the reads, and it can be wrong.")
     else:
         add(section, "p", "The reviewers reported no variant from the callsets that this report can show.")
-    if left_out := len(record["candidates"]) - len(reported):
+    if left_out := sum(candidate["decision"] != "report" for candidate in record["candidates"]):
         add(section, "p", f"Other variants that they looked at and left out: {left_out}.")
     add(section, "p", "A variant that is missing here is not excluded. The section on the limits says what this report cannot show, and what was not assessed.")
+
+
+def words(names, nothing="Not stated"):
+    return ", ".join(map(spaced, names)) or nothing
+
+
+def explained(calls, meanings):
+    """The words that the table uses, with what each one means."""
+    for name, title in ("ZYGOSITY", "Copies"), ("WHY_CHECK", "Reasons for the filter check"):
+        if used := {word: meanings[name].get(word, "Not stated") for call in calls for word in call[name]}:
+            yield title, used
+    if used := {rule: call["rules"].get(rule, "Not stated") for call in calls for rule in call["CONFIRM"]}:
+        yield "Rules of the laboratory by which another method has to confirm a variant", used
 
 
 def allele(bases):
@@ -238,6 +266,8 @@ def shown(value, reason=None):
         return f"Not measured. {reason}" if reason else "Not measured"
     if isinstance(value, list):
         return ", ".join(map(shown, value))
+    if isinstance(value, dict):
+        return "; ".join(f"{spaced(name)}: {shown(entry)}" for name, entry in value.items())
     return f"{value:,}" if type(value) in (int, float) else str(value)
 
 
