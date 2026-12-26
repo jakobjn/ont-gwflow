@@ -17,18 +17,26 @@ def load_run(path):
 
 
 def referral_file(directory, sample):
-    """The file with what the annotation reads of a referral. It is an input of a Task and in no command, because other users can read those.
+    """The file with what the annotation reads of a referral."""
+    return input_file(directory / f"{sample.key}.json", {"hpo_terms": list(sample.referral.hpo_terms), "gene_panel": sample.referral.gene_panel})
 
-    It is written only if its content changed, or gwflow would repeat the annotation. So a correction in the run manifest always counts, and no other sample is annotated again.
+
+def parents_file(directory, proband, parents):
+    """The file with the consent of each parent of a sample, and with the reason why one is not compared. It is no part of the referral, because a change of it must not repeat the annotation of the sample."""
+    return input_file(directory / f"{proband}.parents.json", parents)
+
+
+def input_file(path, document):
+    """Write what the run manifest says about a person as an input of a Task. It is in no command, because other users can read those.
+
+    The file is written only if its content changed, or gwflow would repeat the Task. So a correction in the run manifest always counts, and nothing else is computed again.
     """
-    path = directory / f"{sample.key}.json"
-    document = {"hpo_terms": list(sample.referral.hpo_terms), "gene_panel": sample.referral.gene_panel}
     try:
         current = json.loads(path.read_text())
     except (FileNotFoundError, ValueError):
         current = None
     if current != document:
-        directory.mkdir(exist_ok=True)
+        path.parent.mkdir(exist_ok=True)
         closed_files.write(path, document)
     return path
 

@@ -220,6 +220,22 @@ walltime = "00:10:00"
 memory = "4g"
 walltime = "04:00:00"
 
+# The comparison of a sample with its parents, for each family in the run manifest. `joint` calls the structural variants of all three together, `check` finds out whether the samples fit
+# together, and `compare` has the variants of three people in memory. Each of its cores works on another chromosome. The values are for an invented chromosome of full size, times 25.
+[resources.family.joint]
+cores = 2
+memory = "8g"
+walltime = "02:00:00"
+
+[resources.family.check]
+memory = "4g"
+walltime = "02:00:00"
+
+[resources.family.compare]
+cores = 4
+memory = "10g"
+walltime = "08:00:00"
+
 # The annotation and the ranking of the candidates. The science profile switches AnnotSV, Exomiser, and SvAnna off, because of their licenses. Nobody has run any of these with a real sample.
 [resources.annotation.vep]
 cores = 4
@@ -262,7 +278,7 @@ memory = "1g"
 walltime = "01:00:00"
 
 # Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, `cnv`, `calls`,
-# `backbone`, `modules`, and `annotation`.
+# `backbone`, `modules`, `family`, and `annotation`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
@@ -311,6 +327,10 @@ walltime = "01:00:00"
 # severus = "/shared/images/gwflow-ont-severus.sif"
 # modkit = "/shared/images/gwflow-ont-modkit.sif"
 # unassessed = "/shared/images/gwflow-ont-unassessed.sif"
+# [images.family]
+# joint = "/shared/images/gwflow-ont-sniffles2.sif"
+# check = "/shared/images/gwflow-ont-inheritance.sif"
+# compare = "/shared/images/gwflow-ont-inheritance.sif"
 # [images.annotation]
 # vep = "/shared/images/gwflow-ont-vep.sif"
 # known_variants = "/shared/images/gwflow-ont-known-variants.sif"

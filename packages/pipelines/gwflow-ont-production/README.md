@@ -66,6 +66,9 @@ right size. The intake Task compares the reads with the digest again.
 | `haplotag` | `S1.A3` | `S1/A3/haplotag/` | A second copy of the alignment, in which the reads have the [haplotypes](../../tools/gwflow-ont-longphase/README.md#the-haplotagged-alignment) of these phase blocks. Later Tasks and the reviewers read this one. It needs as much disk as the first copy. |
 | `modules` | `S1.A3` | `S1/A3/modules/` | [What the callers cannot judge](#modules), such as the mitochondrial genome. It has a Task and a folder for each module. `unassessed` holds the results of what no module judged. |
 | `integration` | `S1.A3` | `S1/A3/integration/` | **[The callset to review](../../types/gwflow-ont-integrated-callset): `integrated.vcf.gz`.** It has every record of `phase`, every mosaic variant, and what only a module found, each with its last tier, the number of copies, every reason against it, and whether another method has to confirm it. `findings.json` has what the modules found, `unanswered.bed.gz` every place that nobody could judge, and `genes.tsv` says for each gene whether it was looked at. Every later step reads these files, and no earlier callset. |
+| `family_joint` | `F1.A3` | `families/F1/A3/joint/` | Only for a [family](#families): the structural variants of its samples, [called together](../../tools/gwflow-ont-sniffles2/README.md#call-a-family-together). It has variants of the parents that the child lacks, so it is not for the reviewers of the child. |
+| `family_check` | `F1.A3` | `families/F1/A3/check/` | Only for a family: `check.json`, [whether its samples fit together](#who-looks-at-the-check-of-a-family), with the Mendelian errors of each chromosome. **Only the laboratory may see it.** |
+| `family_compare` | `S1.A3` | `S1/A3/family/` | Only for the proband of a family: [what the parents say about each variant](../../types/gwflow-ont-family-result) |
 | `annotation` | `S1.A3` | `S1/A3/annotation/` | **[The candidates in the order in which to read them](../../types/gwflow-ont-ranked-candidates): `candidate_ranking/candidates.jsonl`**, each with every reason for its place. `ranking.json` beside it says what the ranking could not use, and `annotated.vcf.gz` has every other record with the reason why it is no candidate. [More below.](#annotation) |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
@@ -73,7 +76,7 @@ right size. The intake Task compares the reads with the digest again.
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
 has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
 
-To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again.
+To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again. **Close the samples of a family together**, because a closed parent is [not compared](#families), also if its results are there.
 
 ## Review and report
 
@@ -99,7 +102,7 @@ No report for S1: reviews/S1.json: these results changed after the review: integ
 | The record breaks its schema, or two signatures are of the same person | Correct the record. |
 | It is for another sample, or its sample ID is not the one in the run manifest | Find out which sample was reviewed. |
 | Its part `quality` was changed | Restore it from `unsigned.json`. A flag stays in the record, and a signature can have a comment on it. |
-| Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review | Review the sample again, from step 1. |
+| Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review. A family that was listed or removed later changes the results too. | Review the sample again, from step 1. |
 | The pipeline has not finished the results | Wait, or look for a failed job. |
 | A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
 
@@ -134,6 +137,43 @@ No report for S1: reviews/S1.json: these results changed after the review: integ
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
 - **Every report says "Not validated for clinical use"** until the release [counts as accepted](#when-a-release-counts-as-accepted). No setting takes the mark off.
+
+## Families
+
+`families` in the [run manifest](../../types/gwflow-ont-samples/README.md#run-manifest) names a child, the `proband`, and one or both parents. Each of them is a sample like any other. When all of them are finished, three more Tasks compare the child with its parents. Without a family, none of them is planned.
+
+- **They find where each variant is from, which ones can be new, and which copy each is on.** Read [what a reader may conclude](../../types/gwflow-ont-family-result/README.md#what-a-reader-may-conclude) first. The files are in `S1/A3/family/`.
+- **Nothing here changes a tier.** A variant that seems to be new keeps its `check` or its `PASS`, and is only a candidate.
+- **The ranking uses it too.** [The candidates](../../types/gwflow-ont-ranked-candidates/README.md#its-parents) say what the parents say, one that can be new gets points, and the parents often know whether two hits in a gene are on different copies.
+- The report cannot show any of this yet. It says so, and names the result `family/family`.
+
+**The child waits for its parents.** It gets no ranking, no review, and no report as long as a parent is open in `run.json` and not finished. Otherwise, somebody could take a comparison that is still missing for one that found nothing. With every gwflow command, the operator reads which sample waits for which one:
+
+```text
+S1.A3 waits for S2.A3: stopped by a quality gate
+S1.A3 waits for S3.A3: not finished
+```
+
+| What happened to the parent | What to do |
+| --- | --- |
+| It is not finished. | Wait, or look for a failed job. |
+| A quality gate stopped it. | Deliver more reads, or [close the parent](#when-a-sample-stops). You can do so at any time. |
+
+The child then goes on without a closed parent. `family.json` says that this parent was not compared, and whether a gate had stopped the sample or it was only closed. If both parents are closed, the child gets a result that says so, and nothing else about a family.
+
+- A parent can have two children in the manifest, and can be the child of another family. Each family has its own Tasks. A sample can be the proband of only one family.
+- If you list a family after the report of the child, an earlier review [counts no longer](#review-and-report).
+- The pipeline writes `referrals/S1.parents.json` in the run directory, with the consent of each parent and the reason why one is not compared. Other users cannot read it, and no command has its content. A change of the consent in `run.json` repeats only `family_compare`, the ranking, and the review.
+
+### Who looks at the check of a family
+
+**The pipeline does not check the identity of a sample. So `check.json` is the only place where a swapped tube or another biological parent becomes visible.** It is a flag, and no verdict.
+
+- **No message, no job log, no file name, and no review record tells its outcome.** If the samples do not fit together, the result of the child is `withheld`. The reviewers then read only that the laboratory has to settle a question about the samples first. They must not get more than that, because the answer can be about the parents and not about a mistake.
+- **So the laboratory has to name a person who opens `families/F1/A3/check/check.json` of every family before the review of the child.** This person decides whether to look for a swap, and who else has to know. Nobody has been named yet. **This must be settled before the first family is analyzed.**
+- To go on after that, correct `run.json`: name the right samples, or take a parent out of `families`. The child is then compared with the other parent alone, and `family.json` says that the family has no such parent in the run manifest. No setting shows a comparison that is `withheld`.
+- A chromosome with both copies from one parent (uniparental disomy) is a finding about the child, and not a doubt about the family. The reviewers see it in `segments` of `family.json`.
+- The outcome can also be `not_checked`. Then nobody can tell, for example because of a low depth.
 
 ## Modules
 
@@ -264,8 +304,8 @@ avoids this, but then only as sure as these three. `./dev release` puts the SIF 
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
 | `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. The module `mitoscope` runs only with `mitoscope_fasta`, `mitoscope_kmers_pre`, and `mitoscope_kmers_suf`, `parakit` only with `parakit_graph`, `parakit_nodes`, `parakit_config`, and `parakit_clinvar`, and `locityper` only with a [panel](../gwflow-ont-reference/README.md#add-a-locus-panel). The stage `annotation` can use [these files](../../composites/gwflow-ont-annotation#inputs), and runs without any of them. |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
-| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, `backbone`, `modules`, and `annotation`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, `backbone`, `modules`, and `annotation`, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, `backbone`, `modules`, `family`, and `annotation`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, `backbone`, `modules`, `family`, and `annotation`, for development builds without published images |
 
 ## Science profile
 
@@ -273,7 +313,7 @@ The parameters that decide results, such as the read-quality cut-off, are in [gw
 They change only with a release, and a run directory cannot override them.
 
 - The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
-  the stages `sv`, `cnv`, `backbone`, `phase`, `modules`, `integration`, and `annotation` are provisional.
+  the stages `sv`, `cnv`, `backbone`, `phase`, `modules`, `integration`, `family`, and `annotation` are provisional.
 - **That DeepVariant and longcallD make different mistakes is an assumption.** It decides which small variants pass. `deepvariant_error_mode` in the table `backbone` takes it back.
 - **That the genotype on the pangenome graph is independent of the callers is an assumption too.** It lets calls of one caller pass, and settles conflicts. `graph_error_mode` takes it back.
 - `min_reads` in the table `backbone` is the depth that the second look needs at a call. It settles little in a sample with a depth of 10 or less.
@@ -286,6 +326,7 @@ They change only with a release, and a run directory cannot override them.
 
 - **`confirm` in the table `integration` has the rules by which another method has to confirm a result.** The first one applies to everything, because nothing is validated yet. The comments there say what to change once a class of variants is validated.
 - A place is callable for `integration` from the same quality on as for the second gate: `min_callable_genotype_quality` in the table `calls_gate`.
+- **The limits in the table `family.check` decide whether the samples of a family fit together, and nobody has tried them on reads of a real family.** That needs a family with known parents at several depths. See [gwflow-ont-inheritance](../../tools/gwflow-ont-inheritance/README.md#do-the-samples-fit-together).
 - `with_locityper`, `with_parakit`, `with_mitoscope`, `with_homozygosity`, `with_repeats`, `with_severus`, and `with_modkit` in the table `modules` switch a module on or off.
 - **`with_modkit` is off, because the license of modkit allows its use for research only.** The plan is complete without it, and the report says that nobody assessed the methylation.
 - **`loci` in the table of `repeats` is empty until the laboratory has chosen the repeats.** Until then, no repeat is looked at, and the report says so. Three entries of STRchive v2.31.0 give everybody a finding, see

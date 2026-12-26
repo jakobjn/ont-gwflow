@@ -182,7 +182,7 @@ that a healthy parent will get a disease. So the reviewers need to see the conse
 
 ### A parent who does not finish
 
-A sample waits for each parent whose sample is open in the run manifest. In the meantime, all of its own results are there, up to the integrated callset, but no family result, no review, and no report.
+A sample waits for each parent whose sample is open in the run manifest. In the meantime, all of its own results are there, up to the integrated callset, but no family result, no ranking, no review, and no report.
 
 | What happened to the parent | What the operator does |
 | --- | --- |

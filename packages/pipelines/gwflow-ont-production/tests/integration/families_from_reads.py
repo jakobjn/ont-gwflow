@@ -1,0 +1,57 @@
+"""A workflow entry file from the reads of a family to what the parents say about each variant, with the values of the science profile.
+
+The callsets of the callers are given, because the callers have tests of their own. Everything that reads or writes a haplotype, and everything after it, runs with the real tools.
+"""
+
+import json
+import os
+from pathlib import Path
+
+from gwflow import Workflow
+from gwflow_ont_inheritance import Person, Reference
+from gwflow_ont_integrated_callset import IntegratedCallset
+from gwflow_ont_integration import Evidence, IntegrationParameters, integration
+from gwflow_ont_integration import Reference as Genes
+from gwflow_ont_longphase import Annotation, HaplotagResources, PhaseParameters, PhaseResources, longphase_haplotag, longphase_phase
+from gwflow_ont_longphase import Reference as PhaseReference
+from gwflow_ont_minimap2 import AlignParameters, AlignResources, ReferenceIndex, minimap2_align
+from gwflow_ont_production.families import Families, FinishedSample
+from gwflow_ont_samples import AlignedSample, Callset, Consent, Family, Referral, Sample, SampleReads
+from gwflow_ont_science_profile import science_parameters
+from gwflow_ont_sniffles2 import CallParameters, Resources, sniffles2_call
+from gwflow_ont_sniffles2 import Reference as CallReference
+
+images = json.loads(os.environ["IMAGES"])
+SMALL = {"cores": 1, "memory": "1g", "walltime": "00:10:00"}
+FILES = "vcf", "tbi", "findings", "unanswered", "unanswered_tbi", "callable", "callable_tbi", "genes"
+gwf = Workflow(defaults=SMALL)
+
+
+def finish(sample):
+    """The steps of production between the reads and the comparison of the family."""
+    key, folder = f"{sample}.A3", f"{sample}/A3"
+    aligned = gwf.task(minimap2_align(reads=SampleReads(sample, {"R1": f"{sample}/reads.bam"}), index=ReferenceIndex("genome.mmi", "lr:hq"), parameters=AlignParameters(**science_parameters("align")),
+                                      resources=AlignResources(**SMALL), image=images["minimap2"]), alias="align", key=key, result_dir=f"{folder}/align").outputs
+    alignment = AlignedSample(key, aligned["bam"], aligned["bai"])
+    called = gwf.task(sniffles2_call(alignment=alignment, reference=CallReference("genome.fa", "genome.fa.fai", "repeats.bed"), parameters=CallParameters(**science_parameters("sv")["sniffles2"]),
+                                     resources=Resources(**SMALL), image=images["sniffles2"]), alias="sniffles2", key=key, result_dir=f"{folder}/sniffles2").outputs
+    reference, karyotype = PhaseReference("genome.fa", "genome.fa.fai"), f"{sample}/karyotype.json"
+    phased = gwf.task(longphase_phase(callset=Callset(key, f"{sample}/merged.vcf.gz", f"{sample}/merged.vcf.gz.tbi"), alignment=alignment, karyotype=karyotype, reference=reference,
+                                      annotation=Annotation("genes.gff3.gz", "par.bed"), parameters=PhaseParameters(**science_parameters("phase")),
+                                      resources=PhaseResources(**SMALL, methylation_cores=1, methylation_memory="1g", methylation_walltime="00:10:00"), image=images["longphase"]),
+                      alias="phase", key=key, result_dir=f"{folder}/phase").outputs
+    callset = Callset(key, phased["vcf"], phased["tbi"])
+    tagged = gwf.task(longphase_haplotag(callset=callset, alignment=alignment, reference=reference, resources=HaplotagResources(**SMALL), image=images["longphase"]),
+                      alias="haplotag", key=key, result_dir=f"{folder}/haplotag").outputs
+    evidence = Evidence(phased=callset, mosaic=Callset(key, f"{sample}/mosaic.vcf.gz", f"{sample}/mosaic.vcf.gz.tbi"), gvcf=f"{sample}/calls.g.vcf.gz", cnvs=f"{sample}/cnvs.json", karyotype=karyotype,
+                        phase_blocks=phased["blocks"], phase_genes=phased["genes"], modules={"never_assessed": f"{sample}/never_assessed.json"})
+    integrated = gwf.task(integration(evidence=evidence, reference=Genes("genes.gff3.gz", "par.bed"), parameters=IntegrationParameters(20, **science_parameters("integration")), image=images["integration"]),
+                          alias="integration", key=key, result_dir=f"{folder}/integration").outputs
+    return FinishedSample(Person(IntegratedCallset(key, **{name: integrated[name] for name in FILES}), AlignedSample(key, tagged["bam"], tagged["bai"])), called["snf"])
+
+
+samples = {key: Sample(key, f"LAB-{key[1:]}", Referral("blood", (), None, Consent(key == "S2", False, False)), runs=()) for key in ("S1", "S2", "S3")}
+families = Families.prepare(
+    Path("referrals").absolute(), reference=Reference("genome.fa", "genome.fa.fai", "repeats.bed", "par.bed"), min_genotype_quality=20, parameters=science_parameters("family"),
+    resources={"joint": SMALL, "check": {"memory": "1g"}, "compare": SMALL}, images={"joint": images["sniffles2"], "check": images["inheritance"], "compare": images["inheritance"]})
+families.register(gwf, Family("F1", "S1", "S2", "S3"), "A3", samples, {sample: finish(sample) for sample in samples})
