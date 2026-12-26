@@ -63,6 +63,15 @@
       "license": "GPL-3.0",
       "note": "The checksum is the one that the GitHub API lists for this file. The vignette of QDNAseq uses bins of this size, for genomes at a low depth. The mappability is that of reads of 50 bases, because there are no bins for long reads."
     },
+    "genes_gff3": {
+      "file": "gencode.v50.basic.annotation.gff3.gz",
+      "url": "https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_50/gencode.v50.basic.annotation.gff3.gz",
+      "checksum": "md5:72a7c4f0a34f139d6c8b9dd7a866637a",
+      "version": "GENCODE 50",
+      "license": "Open access. GENCODE names no license",
+      "clinical_use": "unclear",
+      "note": "The genes whose phased variants are counted. GENCODE says that 'All the GENCODE project data is open access'. The checksum is the one in MD5SUMS of the release."
+    },
     "vg_graph": {
       "file": "hprc-v2.1-mc-grch38.gbz",
       "url": "https://s3-us-west-2.amazonaws.com/human-pangenomics/pangenomes/freeze/release2/minigraph-cactus/v2.1/hprc-v2.1-mc-grch38/hprc-v2.1-mc-grch38.gbz",

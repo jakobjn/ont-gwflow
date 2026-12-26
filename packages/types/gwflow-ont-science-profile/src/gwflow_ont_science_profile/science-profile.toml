@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 12
+version = 14
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -206,6 +206,17 @@ max_window_reads = 200
 min_sequence_similarity = 0.95
 # The same value as for the choice of the regions. A run of one base that is too short in the reads is no difference from the graph.
 min_homopolymer_length = 7
+
+# LongPhase orders the variants by the copy of their chromosome. The benchmark scores the result as `phased`.
+[phase.provisional]
+# The filters of the variants that are phased. A wrong variant can join two blocks in the wrong order, so those that a person must look at first stay out.
+tiers = ["PASS"]
+# An assumption with a margin. LongPhase 2.1.1 can miss a deletion where the aligner splits the reads, or put it on the wrong copy. In our invented reads, minimap2 split
+# them at deletions of 21,000 bases and not at 19,000. LongPhase had the right order for deletions of up to 15,000 bases, and no phase for one of 17,000.
+max_sv_length = 10000
+# Methylation that differs between the two copies can join blocks. The authors of LongPhase show it on a cell line. In blood, the methylation also differs between
+# the types of cells, and nobody has measured what that does.
+use_methylation = true
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

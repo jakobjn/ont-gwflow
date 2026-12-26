@@ -105,6 +105,8 @@ Everything else is LongPhase's own default for `--ont` with `--indels`.
 
 - The tests run the real LongPhase 2.1.1 on an invented man with a known order of all variants. They show the order in each block, the join by methylation, each reason in `UNPHASED`, the
   numbers of each gene, the haplotype of each read, and that all tags and reads stay. They also show the faults of LongPhase that are described above.
+- By hand, once: with invented reads of 30,000 bases and a depth of 30, it gave deletions of 1,000 to 15,000 bases the right phase. One of 19,000 was right too, but those of 17,000 and
+  22,000 got no phase. minimap2 with `lr:hq` splits a read at a deletion of about 20,000 bases or more.
 - **It has not run on a real genome.** The resources are estimates. LongPhase's authors measured 63 GB for the search for methylation with this version, 24 cores, and a depth of 10.
 - **Version 2.1.2 corrects several faults**, and needs far less memory. Bioconda does not have it yet. Take it before clinical use, and run the tests again: some of them describe the old faults.
 - Methylation also differs between the cell types of blood. What that does to the blocks is not known. LongPhase's authors tested with a cell line.

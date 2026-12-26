@@ -59,10 +59,10 @@ such reads. Production refuses reads from any other model. The definition of the
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 81 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 82 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the genes, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
 Every file named `benchmark_stratum_…` is a stratum of the benchmark. The 15 files of the release are a choice from the 1.3 GB of GIAB's archive; add others in the same way.
-Apart from the ten files behind the [depth windows](#the-windows-for-the-depth), nothing has been fetched yet, and no human graph has been indexed.
+Apart from the ten files behind the [depth windows](#the-windows-for-the-depth) and the genes, nothing has been fetched yet, and no human graph has been indexed.
 
 [unconfirmed.json](definitions/unconfirmed.json) lists the sources that are still missing, each with the reason in `unconfirmed`. The pipeline does
 not read it, and refuses such an entry. Once you have the missing facts, add them, remove `unconfirmed`, and move the entry to your `reference.json`.

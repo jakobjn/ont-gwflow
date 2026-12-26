@@ -11,6 +11,7 @@
 "sv.consensus.*" = "B4"
 "cnv.*" = "B3"
 "backbone.*" = "B4"
+"phase.*" = "B4"
 # The benchmark has no gates, so only the acceptance sees them.
 "alignment_gate.*" = "B6"
 "calls_gate.*" = "B6"
@@ -43,6 +44,8 @@
 "pathstr_controls" = "B3"
 "methylation_controls" = "B3"
 "benchmark_*" = "B3"
+# The genes whose phased variants are counted.
+"genes_gff3" = "B4"
 # The gate for contamination, and the databases that annotate a finished callset.
 "contamination_*" = "B6"
 "colorsdb_*" = "B6"
