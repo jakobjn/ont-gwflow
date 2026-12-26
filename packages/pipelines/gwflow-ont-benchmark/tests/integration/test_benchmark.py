@@ -407,7 +407,7 @@ samtools reheader header.sam sorted.bam > published.bam""")
     return (directory / "published.bam").read_bytes()
 
 
-def test_a_campaign_from_the_published_alignment_to_the_scores_of_the_small_variants(start, runtime_image, stand_in, tmp_path):
+def test_a_campaign_from_the_published_alignment_to_the_comparison_of_its_scores(start, run_directory, runtime_image, stand_in, tmp_path):
     content = published(tmp_path, runtime_image("gwflow-ont-minimap2"))
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     images = {"deepvariant": deepvariant} | {stage: runtime_image(f"gwflow-ont-{name}") for stage, name in IMAGES.items()}
@@ -435,3 +435,23 @@ def test_a_campaign_from_the_published_alignment_to_the_scores_of_the_small_vari
     pair, = json.loads((run.results / "HG002/A3/errors/small/overlap.json").read_text())["pairs"]
     assert (pair["first"], pair["second"], pair["error_modes"]) == ("HG002.A3.deepvariant", "HG002.A3.longcalld", ["pileup", "phased_consensus"])
     assert [(row["truth"], row["found_both"]) for row in pair["rows"] if row["type"] == "SNP"] == [(number, number) for number in known["happy"].values()]
+
+    # Nobody can compare a single arm, so the same scores under another name are the second one. The comparison counts every variant again in the files of both scorers.
+    for name in ("scores.json", "annotated.vcf.gz"):
+        for path in (run.results / "HG002/A3/scores").glob(f"*/*/{name}"):
+            copy = run.results / "HG002/A1" / path.relative_to(run.results / "HG002/A3")
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(path.read_bytes().replace(b"HG002.A3", b"HG002.A1"))
+    run.write("campaign.json", json.loads((run.path / "campaign.json").read_text()) | {"arms": ["A1", "A3"]})
+    margins = [{"strata": ["all", "part"], "types": ["SNP", "INDEL"], "sizes": ["all"], "recall": 0.5, "precision": None}]
+    criteria = json.loads((EXAMPLE / "comparison/criteria.json").read_text()) | {
+        "scores": [{"stage": caller, "scorer": scorer, "margins": margins} for caller in SMALL for scorer in known]}
+    site = f'campaigns = ["{run.path}"]\n[workflow]\n[resources]\nmemory = "1g"\n[images]\narm_comparison = "{runtime_image("gwflow-ont-arm-comparison")}"\n'
+    comparison = run_directory(EXAMPLE / "comparison", files={"criteria.json": criteria, "site.toml": site})
+    comparison.run()
+    comparison.wait()
+    contrast, = json.loads((comparison.results / "comparison/comparison.json").read_text())["contrasts"]
+    assert {(line["scorer"], line["stratum"], line["first"]["right"], line["difference"]) for line in contrast["lines"] if (line["type"], line["metric"]) == ("SNP", "recall")} == {
+        (scorer, name, number, 0) for scorer, numbers in known.items() for name, number in numbers.items()}
+    # A few short chromosomes have too few places for any claim.
+    assert (contrast["verdict"], {line["outcome"] for line in contrast["lines"]}) == ("not_shown", {"too_few", "not_judged"})

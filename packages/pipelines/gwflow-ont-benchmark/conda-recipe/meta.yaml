@@ -23,6 +23,7 @@ requirements:
     - gwflow >=1.2.0,<2
     - gwflow-ont-align-minigraph ==0.1.0 py_0
     - gwflow-ont-align-vg ==0.1.0 py_0
+    - gwflow-ont-arm-comparison ==0.1.0 py_0
     - gwflow-ont-backbone ==0.1.0 py_0
     - gwflow-ont-call-qc ==0.1.0 py_0
     - gwflow-ont-cnv-evidence ==0.1.0 py_0

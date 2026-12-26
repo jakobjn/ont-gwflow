@@ -1,7 +1,7 @@
 # gwflow-ont-benchmark
 
 Scores every caller of production and every merged callset on GIAB genomes. It takes public alignments, turns them back into reads at a chosen depth, runs the Tasks of production on
-them, and compares the calls with the truth. It also counts the errors that the callers have in common.
+them, and compares the calls with the truth. It also counts the errors that the callers have in common, and compares [alignment arms](#compare-the-arms).
 
 ```mermaid
 flowchart LR
@@ -23,7 +23,7 @@ flowchart LR
 
 ## Run a campaign
 
-A campaign has one purpose, one depth, and one seed. Use a new run directory for each. The reads of a second depth or seed would otherwise replace those of the first.
+A campaign has one purpose, one depth, one seed, and one list of arms. Use a new run directory for each. The reads of a second depth or seed would otherwise replace those of the first.
 
 1. Download the alignments. [public-reads.json](../../types/gwflow-ont-samples/src/gwflow_ont_samples/public-reads.json) lists 14 of them, with URLs and checksums. Each has about 100 GB.
    Read [what a person must decide](#what-a-person-must-decide) first.
@@ -56,6 +56,75 @@ gwflow-ont-benchmark validate study.json
 
 `depth` has no default. It is the depth of the reads, not of the alignment, and must not be above what they have.
 [How it is measured](../../tools/gwflow-ont-giab-reset/README.md#downsample).
+
+`arms` lists the alignment arms, such as `"arms": ["A1", "A2", "A3"]`. Without it, only A3 runs, the arm of production.
+
+## Compare the arms
+
+| Arm | Alignment |
+| --- | --- |
+| A1 | [vg Giraffe](../../composites/gwflow-ont-align-vg) on a graph of the haplotypes that fit the sample best, with positions on GRCh38 |
+| A2 | [minigraph](../../composites/gwflow-ont-align-minigraph) on a graph of structural variants, projected to GRCh38 |
+| A3 | [minimap2](../../tools/gwflow-ont-minimap2) on GRCh38 |
+
+[arms.py](src/gwflow_ont_benchmark/arms.py) has everything that depends on the arm: the Task of the alignment and its inputs. All else is the same Task with the same settings, on the same reads. A test compares every
+command and every input of the arms. A1 and A2 read only the graphs without HG002, HG005, and NA19240.
+
+1. **Fix the margins before the first campaign.** Copy [criteria.json](example/comparison/criteria.json), and
+   [read what they mean](../../tools/gwflow-ont-arm-comparison/README.md#what-the-laboratory-must-decide). Every margin in it is `null`, and it is refused like that.
+2. **Run one campaign for each genome**, with `"purpose": "fit"` and all of its arms, in a run directory of its own. All must have the same depth.
+3. Write `cpu-hours.json` in each of them. See [below](#cpu-hours).
+4. Copy [workflow.py](example/comparison/workflow.py) and [site.toml](example/comparison/site.toml) to a new run directory with your `criteria.json`, name the campaigns in `site.toml`, and run `gwflow run`.
+5. Read `results/comparison/comparison.html`. **It changes nothing in production.** To adopt an arm, a person changes production, and measures the new one on HG003.
+
+**Which genomes decide:** HG001, HG002, HG004, HG005, HG006, and HG007. HG003 is the test genome, so a campaign with the purpose `test` can have only one arm, the one that was chosen.
+Whoever sees HG003 in several arms has nothing left to test the choice with. Large variants decide on HG002 alone, because no other genome has a truth for them.
+
+### Split the work
+
+| Campaign | Tasks | Jobs |
+| --- | --- | --- |
+| HG002 in one arm | 79 to 82 | 241 to 249 |
+| HG002 in three arms | 236 | 715 |
+| Another genome in three arms, without large variants | about 146 | about 445 |
+| All six genomes in three arms | about 970 | about 2,900 |
+
+These are for a reference without chrX. The human one has a few more, for CNVpytor.
+
+- **Split by genome, never by arm.** The reads, the truth, and the software are the same in all arms only within one campaign. The comparison refuses a genome that is in two of them.
+- Start with HG002, because it is the only one with large variants. A campaign can be compared alone.
+- A genome can have fewer arms than the others. Each comparison uses the genomes that have both of its arms. But each arm needs at least one genome with every score that the criteria name, or the
+  comparison is refused. So A2 can run on HG002 alone.
+
+### CPU hours
+
+```bash
+gwflow-ont-benchmark cpu-hours --since 2027-01-10
+```
+
+Run this in the run directory of a finished campaign, on the machine where you submit jobs, as the same user. `--since` is a day before the first job. It reads the accounting of Slurm, `sacct`, because a
+Task cannot know what its own job cost, and nothing in gwflow knows it.
+
+| Number | Meaning |
+| --- | --- |
+| `reserved` | Cores times hours of the jobs that finished. This is what the cluster lost to others. |
+| `used` | The hours in which these jobs used a core |
+| `lost` | The reserved hours of jobs that failed, or that Slurm started again. They are in no other number. |
+
+- **What counts for an arm:** all jobs of its alignment, also the k-mers and the haplotypes of A1 and the projection of A2, and all later steps of production until the phase. An arm can make a caller slower.
+- **What does not count:** the reset and the intake, which all arms share, the scorers, the callers without a limit, and what it takes to build a graph and its indexes once.
+- The hours depend on the cores in `site.toml`. The values there for A1 and A2 are guesses.
+- **It has not run with a real Slurm.** The tests have a stand-in for `sacct` that follows [its documentation](https://slurm.schedmd.com/sacct.html).
+
+### What makes the comparison unfair
+
+The page says this too. What to look for is in [arms.py](src/gwflow_ont_benchmark/arms.py).
+
+- **The callers are made for minimap2.** They use fixed limits for the mapping quality, and nobody chose them for vg or minigraph. DeepVariant's model may have learned from alignments of minimap2.
+- **vg writes no supplementary records.** The callers of structural variants use them to see long variants.
+- **The second look reads the graph of A1 in every arm.** It cannot tell the arms apart by itself, and it is no new evidence for A1. So `tiers_pass` is in `criteria.json` too.
+- **The phase is not compared.** LongPhase reads the alignment and the methylation of each arm, so its result can differ. Read `phase_errors/phase.json` of each arm. The criteria can name
+  `phased` with `vcfdist`, but that sees only the phase of close variants.
 
 ## What a person must decide
 
@@ -136,7 +205,7 @@ The [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) pass a
 | `HG002/A3/counts` | The numbers that the second gate of production judges |
 | The others | As in production, without the verdicts of the two gates |
 
-`A3` is the arm: reads aligned with minimap2. [How the scorers treat each case](../../tools/gwflow-ont-score-small/README.md#how-each-case-is-treated).
+`A3` is the [arm](#compare-the-arms). The results of A1 and A2 are beside it. [How the scorers treat each case](../../tools/gwflow-ont-score-small/README.md#how-each-case-is-treated).
 
 The strata are all files of the bundle whose names start with `benchmark_stratum_`. The truth of HG002 is v5.0q, a draft with chrX and chrY. That of the others is v4.2.1, which has only chr1 to chr22.
 So `chrX_PAR` and the like have no truth for them, and the scores say so.
@@ -154,6 +223,9 @@ scores with the purpose `fit`.
 
 - One test runs the pipeline from `validate` to the scores of DeepVariant and longcallD and their common errors, on the alignment of an invented man with 288 known SNPs in the confident regions. All tools are the
   real ones, except for DeepVariant, which has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). Both scorers must count all of them as found for both callers, and no call as false.
+  Then it compares these scores with a copy of them that has the name of another arm.
+- **The arms A1 and A2 are only planned here.** Their composites run on invented graphs. By hand, once, mosdepth, longcallD, Sniffles2, and cuteSV read the alignments of both, and by hand, once, the comparison read
+  the output of all four real scorers.
 - **The Tasks of the large variants, the merge, and the tiers are only planned here.** The tests check which file and which filter every scorer gets. By hand, once, all four scorers read the final callset of the example of
   [gwflow-ont-support-tiers](../../tools/gwflow-ont-support-tiers), and that of [gwflow-ont-backbone](../../composites/gwflow-ont-backbone) after its second look, and every count was as worked out before.
 - [gwflow-ont-score-svs](../../tools/gwflow-ont-score-svs) and [gwflow-ont-error-overlap](../../tools/gwflow-ont-error-overlap) run on constructed callsets, and compare every count with values that were worked out by hand.

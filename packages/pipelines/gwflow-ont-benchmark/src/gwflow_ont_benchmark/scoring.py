@@ -48,6 +48,11 @@ class DepthStage:
     caller: str | None = None
 
 
+def has_large_truth(bundle, genome):
+    """Whether there is a truth of the large variants. In the human release, only HG002 has one."""
+    return f"benchmark_{genome}_sv_vcf" in bundle.files
+
+
 class Truths:
     """The truth sets of one genome, which are the same in every arm, and what the scorers need beside the calls."""
 
@@ -61,7 +66,7 @@ class Truths:
         self.small_options = {"reference": GenomeReference(*reference), "parameters": SizeLimit(self.min_sv_length)}
         self.small = self.truth("small")
         self.prepared_small = self.prepared(Callset(genome, self.small.vcf, self.small.tbi), "truth", f"{genome}/truth")
-        self.has_large = f"benchmark_{genome}_sv_vcf" in bundle.files  # In the human release, only HG002 has one.
+        self.has_large = has_large_truth(bundle, genome)
         if self.has_large:
             self.large_options = {"benchmark": Benchmark(self.truth("sv"), self.strata), "reference": SvGenomeReference(*reference)}
 

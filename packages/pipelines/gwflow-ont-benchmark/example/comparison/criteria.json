@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "name": "REPLACE: the document of the laboratory",
+  "fixed_on": "2027-01-10",
+  "seed": 1,
+  "scores": [
+    {
+      "stage": "resolve_pass",
+      "scorer": "happy",
+      "margins": [
+        {"strata": ["all"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["all"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["KMT2C_duplication"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["KMT2C_duplication"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["MHC"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["MHC"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["autosomes"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["autosomes"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["chrX_PAR"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["chrX_PAR"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["chrX_nonPAR"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["chrX_nonPAR"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["chrY_nonPAR"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["chrY_nonPAR"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["coding"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["coding"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["difficult"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["difficult"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["false_duplications"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["false_duplications"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["homopolymers"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["homopolymers"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["low_mappability"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["low_mappability"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["no_repeats"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["no_repeats"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["not_difficult"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["not_difficult"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["segdups"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["segdups"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["tandem_repeats"], "types": ["SNP"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["tandem_repeats"], "types": ["INDEL"], "sizes": ["all"], "recall": null, "precision": null}
+      ]
+    },
+    {
+      "stage": "resolve_pass",
+      "scorer": "truvari",
+      "margins": [
+        {"strata": ["all"], "types": ["DEL"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["all"], "types": ["INS"], "sizes": ["all"], "recall": null, "precision": null},
+        {"strata": ["all"], "types": ["DEL", "INS"], "sizes": ["50-99", "100-999", "1000-9999", "10000-99999", "100000+"], "recall": null, "precision": null},
+        {"strata": ["KMT2C_duplication", "MHC", "autosomes", "chrX_PAR", "chrX_nonPAR", "chrY_nonPAR", "coding", "difficult", "false_duplications", "homopolymers", "low_mappability", "no_repeats", "not_difficult", "segdups", "tandem_repeats"], "types": ["DEL", "INS"], "sizes": ["all", "50-99", "100-999", "1000-9999", "10000-99999", "100000+"], "recall": null, "precision": null}
+      ]
+    },
+    {"stage": "tiers_pass", "scorer": "happy", "margins": null},
+    {"stage": "tiers_pass", "scorer": "truvari", "margins": null}
+  ]
+}

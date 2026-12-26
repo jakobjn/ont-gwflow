@@ -1,0 +1,13 @@
+# The run directories of the campaigns, from here. Each has all arms of its genomes, and `cpu-hours.json` if you want to see what they cost.
+campaigns = ["../fit-HG001", "../fit-HG002", "../fit-HG004", "../fit-HG005", "../fit-HG006", "../fit-HG007"]
+
+[workflow.defaults]
+walltime = "01:00:00"
+
+[resources]
+memory = "4g"
+walltime = "04:00:00"
+
+# A development build needs an image: a path to a SIF.
+# [images]
+# arm_comparison = "/shared/images/gwflow-ont-arm-comparison.sif"

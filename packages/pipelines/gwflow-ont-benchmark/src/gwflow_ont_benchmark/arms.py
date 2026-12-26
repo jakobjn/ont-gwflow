@@ -31,3 +31,17 @@ def minimap2_inputs(bundle):
 # The stage in the site profile, the Task, and its inputs beside the reads. The graphs of production have HG002 in them, which would give an arm a part of the
 # truth, so only those with `loo_` are used.
 ARMS = {"A1": ("align_vg", align_vg, vg_inputs), "A2": ("align_minigraph", align_minigraph, minigraph_inputs), "A3": ("align", minimap2_align, minimap2_inputs)}
+
+# What differs between the arms beside the alignment, or fits only one of them.
+ARM_LIMITATIONS = [
+    "The model of DeepVariant was trained on these genomes, and its documentation does not say on which alignments. If those were of minimap2, this favors A3.",
+    "The callers leave out reads below a fixed mapping quality, such as 20 for Sniffles2, cuteSV, and SVPG, and 30 for longcallD. These limits were chosen for minimap2. A mapping "
+    "quality of vg or minigraph does not mean the same, so the same limit can leave out more reads, or fewer.",
+    "The alignments of vg have no supplementary records. So in A1, the callers of structural variants see a read that is split at a variant only as a read whose end does not match. In "
+    "A2, up to 27 bases at each end of a read are not aligned. Unlike minimap2, neither writes the tag NM, which counts the differences of a read.",
+    "The second look reads the graph that A1 aligns to, in all arms. So for A1 it is no new evidence, and an error of the graph can count twice. Look at tiers_pass too, which "
+    "is the callset before the second look.",
+    "The graphs have their own copy of GRCh38. The reference of A3 hides false copies of genes, and nobody checked whether the graphs do too.",
+    "The karyotype and the read depth come from the alignment of each arm. So an arm can also differ because its karyotype does.",
+    "This comparison does not look at the phase. LongPhase reads the alignment and the methylation of each arm, so the phase can differ too. It is in phase_errors/phase.json of each arm.",
+]

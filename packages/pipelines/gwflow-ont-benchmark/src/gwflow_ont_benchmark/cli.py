@@ -1,10 +1,12 @@
-"""The command that an operator runs before gwflow."""
+"""The commands that an operator runs before and after gwflow."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
+from .campaign import campaign_arms
+from .cpu_hours import CpuHoursError, cpu_hours
 from .validate import validate
 
 
@@ -16,13 +18,23 @@ def main():
     command.add_argument("manifest", type=Path, help="The campaign manifest")
     command.add_argument("--output", type=Path, default=Path("campaign.json"), help="Where to write the manifest for the workflow "
                                                                                     "(default: %(default)s)")
+    command.set_defaults(run=validate_campaign, command=command)
+    command = commands.add_parser("cpu-hours", help="Add up what each arm of a finished campaign cost.",
+                                  description="Read the accounting of Slurm for the jobs of the campaign in this directory. Run it as the user who ran the campaign.")
+    command.add_argument("--since", required=True, metavar="DATE", help="A day before the first job, such as 2027-01-10. By default, Slurm knows only the jobs of today.")
+    command.add_argument("--output", type=Path, default=Path("cpu-hours.json"), help="Where to write the result (default: %(default)s)")
+    command.set_defaults(run=write_cpu_hours, command=command)
     args = parser.parse_args()
     if not args.output.parent.is_dir():
-        command.error(f"{args.output.parent} is not a directory")
+        args.command.error(f"{args.output.parent} is not a directory")
+    return args.run(args)
+
+
+def validate_campaign(args):
     try:
         document = json.loads(args.manifest.read_text())
     except OSError as error:
-        command.error(str(error))
+        args.command.error(str(error))
     except ValueError as error:
         problems = [f"{args.manifest} is not valid JSON: {error}"]
     else:
@@ -32,4 +44,16 @@ def main():
         return 1
     args.output.write_text(json.dumps(document, indent=2) + "\n")
     print(f"Accepted {', '.join(genome['key'] for genome in document['genomes'])} for the purpose {document['purpose']}. Wrote {args.output}.")
+    return 0
+
+
+def write_cpu_hours(args):
+    try:
+        campaign = json.loads(Path("campaign.json").read_text())
+        found = cpu_hours([genome["key"] for genome in campaign["genomes"]], campaign_arms(campaign), args.since)
+    except (OSError, CpuHoursError) as error:
+        print(f"{error}. Nothing was written.", file=sys.stderr)
+        return 1
+    args.output.write_text(json.dumps(found, indent=2) + "\n")
+    print(f"Wrote {args.output}.")
     return 0
