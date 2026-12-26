@@ -21,6 +21,9 @@ requirements:
   run:
     - python >=3.12,<3.13
     - gwflow >=1.2.0,<2
+    - gwflow-ont-align-minigraph ==0.1.0 py_0
+    - gwflow-ont-align-vg ==0.1.0 py_0
+    - gwflow-ont-arm-comparison ==0.1.0 py_0
     - gwflow-ont-backbone ==0.1.0 py_0
     - gwflow-ont-call-qc ==0.1.0 py_0
     - gwflow-ont-cnv-evidence ==0.1.0 py_0
@@ -31,6 +34,7 @@ requirements:
     - gwflow-ont-karyotype ==0.1.0 py_0
     - gwflow-ont-longcalld ==0.1.0 py_0
     - gwflow-ont-longphase ==0.1.0 py_0
+    - gwflow-ont-minigraph ==0.1.0 py_0
     - gwflow-ont-minimap2 ==0.1.0 py_0
     - gwflow-ont-mosdepth ==0.1.0 py_0
     - gwflow-ont-read-intake ==0.1.0 py_0

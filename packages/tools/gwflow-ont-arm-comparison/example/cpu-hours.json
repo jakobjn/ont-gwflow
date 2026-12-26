@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "rows": [
+    {"genome": "HG001", "arm": "A1", "steps": "alignment", "jobs": 6, "reserved": 900, "used": 700, "lost_jobs": 1, "lost": 40},
+    {"genome": "HG001", "arm": "A1", "steps": "calling", "jobs": 80, "reserved": 500, "used": 300, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG001", "arm": "A2", "steps": "alignment", "jobs": 4, "reserved": 700, "used": 500, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG001", "arm": "A2", "steps": "calling", "jobs": 80, "reserved": 520, "used": 310, "lost_jobs": 2, "lost": 8.5},
+    {"genome": "HG001", "arm": "A3", "steps": "alignment", "jobs": 3, "reserved": 200, "used": 150, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG001", "arm": "A3", "steps": "calling", "jobs": 80, "reserved": 500, "used": 300, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG002", "arm": "A1", "steps": "alignment", "jobs": 6, "reserved": 920, "used": 700, "lost_jobs": 1, "lost": 40},
+    {"genome": "HG002", "arm": "A1", "steps": "calling", "jobs": 80, "reserved": 520, "used": 300, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG002", "arm": "A2", "steps": "alignment", "jobs": 4, "reserved": 720, "used": 500, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG002", "arm": "A2", "steps": "calling", "jobs": 80, "reserved": 540, "used": 310, "lost_jobs": 2, "lost": 8.5},
+    {"genome": "HG002", "arm": "A3", "steps": "alignment", "jobs": 3, "reserved": 220, "used": 150, "lost_jobs": 0, "lost": 0},
+    {"genome": "HG002", "arm": "A3", "steps": "calling", "jobs": 80, "reserved": 520, "used": 300, "lost_jobs": 0, "lost": 0}
+  ],
+  "limitations": ["These hours are invented."]
+}

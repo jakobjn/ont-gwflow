@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "name": "Invented margins of the example",
+  "fixed_on": "2027-01-10",
+  "seed": 27,
+  "scores": [
+    {
+      "stage": "resolve_pass",
+      "scorer": "happy",
+      "margins": [
+        {"strata": ["all"], "types": ["SNP"], "sizes": ["all"], "recall": 0.01, "precision": 0.01},
+        {"strata": ["repeats"], "types": ["SNP"], "sizes": ["all"], "recall": 0.02, "precision": 0.05}
+      ]
+    },
+    {
+      "stage": "resolve_pass",
+      "scorer": "truvari",
+      "margins": [
+        {"strata": ["all"], "types": ["DEL"], "sizes": ["all"], "recall": 0.1, "precision": 0.1},
+        {"strata": ["all"], "types": ["DEL"], "sizes": ["50-99", "100+"], "recall": null, "precision": null}
+      ]
+    }
+  ]
+}

@@ -22,6 +22,7 @@ MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.0.0"
 MODIFIED = f"{MODEL}_5mC_5hmC@v2.0.1"
 RUN = synthetic.run_id(1)
 GRAPHS = "loo_minigraph_gfa", "loo_vg_graph", "loo_vg_distances", "loo_vg_minimizers", "loo_vg_zipcodes"  # The graphs without HG002, and the indexes of one
+ARM_GRAPHS = "loo_vg_haplotypes", "loo_minigraph_xg", "loo_minigraph_segments", "loo_minigraph_contigs"  # Only the arms A1 and A2 read these.
 GENOME_BASES = 100_000  # The tiny reference has 100 kb of chr20 without N, and chrM, which does not count.
 
 
@@ -58,7 +59,7 @@ def bundle(tmp_path):
         file["path"] = os.path.relpath(TINY.parent / file["path"], tmp_path)
     # As in the human release, only HG002 has a truth of the structural variants. The graphs with HG002 in them are not here, so nothing can take them.
     names = [f"benchmark_{truth}_{kind}" for truth in ("HG002_small", "HG003_small", "HG002_sv") for kind in ("vcf", "tbi", "bed")]
-    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", "genes_gff3", *GRAPHS, "qdnaseq_bins"]:
+    for name in [*names, "benchmark_stratum_MHC", "benchmark_stratum_segdups", "tandem_repeats_bed", "genes_gff3", *GRAPHS, *ARM_GRAPHS, "qdnaseq_bins"]:
         (tmp_path / name).write_text(name)
         document["files"][name] = listed(tmp_path / name, source=document["files"]["fasta"]["source"] | {"version": "a truth set"})
     path = tmp_path / "bundle.json"
@@ -185,6 +186,62 @@ def test_each_stage_is_scored_from_its_own_calls(start):
     assert all(limit > chr1 for caller in ("cutesv", "svpg") for limit in seen[f"{caller}_call"])
 
 
+# Writes the command and the files of every job, by the Task that the workflow adds. The children of a composite are added just before it.
+JOBS = """import json
+from pathlib import Path
+
+from gwflow import CompositeTask, Workflow
+
+tasks, jobs = {}, []
+
+
+def described(file):  # The path of a file from outside, or the job or Task that makes it
+    if hasattr(file, "target"):
+        return f"{file.target.name}/{file.filename}"
+    return f"{file.task_name}:{file.name}" if hasattr(file, "task_name") else str(file)
+
+
+def recorded(add):
+    def task(self, definition, *, alias, key=None, **options):
+        for name, target in getattr(definition, "targets", {}).items():
+            jobs.append([alias, name, target.spec, {path: described(file) for path, file in target.stage_as.items()}])
+        if isinstance(self, Workflow):
+            tasks[f"{alias}__{key}"] = json.dumps(jobs)
+            jobs.clear()
+        return add(self, definition, alias=alias, key=key, **options)
+    return task
+
+
+for container in (CompositeTask, Workflow):
+    container.task = recorded(container.task)
+"""
+
+
+def as_in_a3(entries, arm):
+    """The entries of the Tasks of one arm, except for its aligner, as they would be in arm A3."""
+    return {name.replace(f"HG002.{arm}", "HG002.A3"): entry.replace(f"HG002.{arm}", "HG002.A3").replace(f"HG002/{arm}", "HG002/A3")
+            for name, entry in entries.items() if f"__HG002.{arm}" in name and not name.startswith("align__")}
+
+
+def test_every_arm_has_the_same_reads_callers_settings_and_scorers(start):
+    run = accepted(start(campaign(entry(), arms=["A1", "A2", "A3"])))
+    run.write("workflow.py", f'{JOBS}\n{(EXAMPLE / "workflow.py").read_text()}\nPath("jobs.json").write_text(json.dumps(tasks))\n')
+    plan, before = run.plan(), run.dependencies()
+    assert [task for task in plan if ".A" not in task] == ["reset__HG002", "intake__HG002.R1", "prepare__HG002"]
+    assert {task for task in plan if task.startswith("align__")} == {
+        "align__HG002.A1", "align__HG002.A1/count", "align__HG002.A1/sample", "align__HG002.A1/map",
+        "align__HG002.A2", "align__HG002.A2/align", "align__HG002.A2/project", "align__HG002.A3"}
+    jobs = json.loads((run.path / "jobs.json").read_text())
+    for arm in ("A1", "A2", "A3"):
+        assert {task for task in before[f"align__HG002.{arm}"] if "/" not in task} == {"intake__HG002.R1"}
+        assert {task for task in before[f"sv__HG002.{arm}"] if "/" not in task} == {f"{task}__HG002.{arm}" for task in ("align", "karyotype", "longcalld")}
+        assert len(as_in_a3(plan, arm)) > 50 and as_in_a3(plan, arm) == as_in_a3(plan, "A3")
+        assert len(as_in_a3(jobs, arm)) > 50 and as_in_a3(jobs, arm) == as_in_a3(jobs, "A3")
+    # Only the graphs without HG002 in them are read.
+    assert {name for name in GRAPHS + ARM_GRAPHS if f"/{name}" in jobs["align__HG002.A1"] + jobs["align__HG002.A2"]} == {
+        "loo_vg_graph", "loo_minigraph_gfa", *ARM_GRAPHS}
+
+
 def test_deepvariant_gets_the_model_of_the_pair(start):
     """The bundle, which holds the list of production, has only the newer basecall model. So the pair must come from the list of the benchmark."""
     run = accepted(start(campaign(entry())))
@@ -215,13 +272,22 @@ def test_the_test_genome_can_be_measured(start):
     assert [task for task in plan if task.startswith("error_overlap__")] == ["error_overlap__HG003.A3.small"]
 
 
-@pytest.mark.parametrize("name", GRAPHS)
+def test_the_test_genome_takes_no_part_in_the_choice_of_an_arm(start):
+    """Its scores in several arms would show which one is best there. Whoever saw that has nothing left to test the choice with."""
+    files = {"HG003.bam": alignment("HG003")}
+    several = refused(start(campaign(entry("HG003"), purpose="test", arms=["A1", "A3"]), files))
+    assert "A campaign with the purpose test has one arm, the one that was chosen before, not A1 and A3" in several
+    chosen = accepted(start(campaign(entry("HG003"), purpose="test", arms=["A1"]), files)).plan()
+    assert "happy__HG003.A1.resolve_pass" in chosen and not [task for task in chosen if ".A3" in task]
+
+
+@pytest.mark.parametrize("name", GRAPHS + ARM_GRAPHS)
 def test_a_graph_that_holds_the_benchmark_genomes_is_not_used(start, bundle, name):
     """The file of production must not take the place of a missing one."""
     document = json.loads(bundle.read_text())
     document["files"][name.removeprefix("loo_")] = document["files"].pop(name)
     bundle.write_text(json.dumps(document))
-    run = accepted(start(campaign(entry())))
+    run = accepted(start(campaign(entry(), arms=["A1", "A2"])))
     assert f"it has no {name}, only " in run.gwflow("status", check=False).stderr
 
 
@@ -249,7 +315,8 @@ PUBLIC_ID, PUBLIC = next((run_id, run) for run_id, run in PUBLIC_RUNS.items() if
     (lambda document: document["genomes"][0]["runs"][0].update(run_id=PUBLIC_ID), f"the publisher states the checksum {PUBLIC.checksum}"),
     (lambda document: document["genomes"][0]["runs"][0].update(run_id="another"), f"the file holds the run {RUN}, but the manifest says another"),
     (lambda document: document["genomes"][0]["runs"][0].update(path="missing.bam"), "missing.bam as a BAM file"),
-], ids=["no depth", "no seed", "no purpose", "depth 0", "genome twice", "run of another genome", "not the published checksum", "another run", "no file"])
+    (lambda document: document.update(arms=["A3", "A4"]), "arms[1] must be one of A1, A2, A3, not \"A4\""),
+], ids=["no depth", "no seed", "no purpose", "depth 0", "genome twice", "run of another genome", "not the published checksum", "another run", "no file", "unknown arm"])
 def test_a_wrong_campaign_is_refused_with_its_reason(start, changed, reason):
     document = campaign(entry())
     changed(document)
@@ -340,7 +407,7 @@ samtools reheader header.sam sorted.bam > published.bam""")
     return (directory / "published.bam").read_bytes()
 
 
-def test_a_campaign_from_the_published_alignment_to_the_scores_of_the_small_variants(start, runtime_image, stand_in, tmp_path):
+def test_a_campaign_from_the_published_alignment_to_the_comparison_of_its_scores(start, run_directory, runtime_image, stand_in, tmp_path):
     content = published(tmp_path, runtime_image("gwflow-ont-minimap2"))
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     images = {"deepvariant": deepvariant} | {stage: runtime_image(f"gwflow-ont-{name}") for stage, name in IMAGES.items()}
@@ -368,3 +435,23 @@ def test_a_campaign_from_the_published_alignment_to_the_scores_of_the_small_vari
     pair, = json.loads((run.results / "HG002/A3/errors/small/overlap.json").read_text())["pairs"]
     assert (pair["first"], pair["second"], pair["error_modes"]) == ("HG002.A3.deepvariant", "HG002.A3.longcalld", ["pileup", "phased_consensus"])
     assert [(row["truth"], row["found_both"]) for row in pair["rows"] if row["type"] == "SNP"] == [(number, number) for number in known["happy"].values()]
+
+    # Nobody can compare a single arm, so the same scores under another name are the second one. The comparison counts every variant again in the files of both scorers.
+    for name in ("scores.json", "annotated.vcf.gz"):
+        for path in (run.results / "HG002/A3/scores").glob(f"*/*/{name}"):
+            copy = run.results / "HG002/A1" / path.relative_to(run.results / "HG002/A3")
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(path.read_bytes().replace(b"HG002.A3", b"HG002.A1"))
+    run.write("campaign.json", json.loads((run.path / "campaign.json").read_text()) | {"arms": ["A1", "A3"]})
+    margins = [{"strata": ["all", "part"], "types": ["SNP", "INDEL"], "sizes": ["all"], "recall": 0.5, "precision": None}]
+    criteria = json.loads((EXAMPLE / "comparison/criteria.json").read_text()) | {
+        "scores": [{"stage": caller, "scorer": scorer, "margins": margins} for caller in SMALL for scorer in known]}
+    site = f'campaigns = ["{run.path}"]\n[workflow]\n[resources]\nmemory = "1g"\n[images]\narm_comparison = "{runtime_image("gwflow-ont-arm-comparison")}"\n'
+    comparison = run_directory(EXAMPLE / "comparison", files={"criteria.json": criteria, "site.toml": site})
+    comparison.run()
+    comparison.wait()
+    contrast, = json.loads((comparison.results / "comparison/comparison.json").read_text())["contrasts"]
+    assert {(line["scorer"], line["stratum"], line["first"]["right"], line["difference"]) for line in contrast["lines"] if (line["type"], line["metric"]) == ("SNP", "recall")} == {
+        (scorer, name, number, 0) for scorer, numbers in known.items() for name, number in numbers.items()}
+    # A few short chromosomes have too few places for any claim.
+    assert (contrast["verdict"], {line["outcome"] for line in contrast["lines"]}) == ("not_shown", {"too_few", "not_judged"})

@@ -1,0 +1,40 @@
+{
+ "schema_version": 1,
+ "genome": "HG002",
+ "purpose": "fit",
+ "callset": "HG002.A2.resolve_pass",
+ "truth": "invented",
+ "scorer": "truvari",
+ "rows": [
+  {
+   "stratum": "all",
+   "type": "DEL",
+   "size": "all",
+   "truth_tp": 100,
+   "truth_fn": 40,
+   "calls_tp": 100,
+   "calls_fp": 0
+  },
+  {
+   "stratum": "all",
+   "type": "DEL",
+   "size": "50-99",
+   "truth_tp": 40,
+   "truth_fn": 40,
+   "calls_tp": 40,
+   "calls_fp": 0
+  },
+  {
+   "stratum": "all",
+   "type": "DEL",
+   "size": "100+",
+   "truth_tp": 60,
+   "truth_fn": 0,
+   "calls_tp": 60,
+   "calls_fp": 0
+  }
+ ],
+ "limitations": [
+  "These scores are invented."
+ ]
+}

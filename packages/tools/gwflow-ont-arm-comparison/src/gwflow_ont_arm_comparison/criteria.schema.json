@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:arm-criteria:1",
+  "title": "Criteria for the comparison of the alignment arms",
+  "description": "What the laboratory accepts as non-inferior, fixed before the first result. Nothing here has a default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "fixed_on", "seed", "scores"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "name": {"description": "The document of the laboratory that holds the criteria", "type": "string", "minLength": 1},
+    "fixed_on": {"description": "The date on which the criteria were fixed, such as 2027-01-10", "type": "string", "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}"},
+    "seed": {"description": "Give any whole number from 0. The same seed gives the same intervals. It is fixed here, so nobody can try several", "type": "integer", "minimum": 0},
+    "scores": {
+      "description": "The callsets to compare, each with one scorer",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stage", "scorer", "margins"],
+        "properties": {
+          "stage": {"description": "The callset without the genome and the arm, such as resolve_pass", "type": "string", "minLength": 1},
+          "scorer": {"description": "The scorer as in the Task, such as happy or truvari", "type": "string", "minLength": 1},
+          "margins": {
+            "description": "How much worse than the arm of production an arm may be. Every row of the scores needs one entry. Null if none of the rows decides, so they are only shown.",
+            "type": ["array", "null"],
+            "minItems": 1,
+            "items": {
+              "description": "This is for all rows with one of the strata, one of the types, and one of the sizes",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["strata", "types", "sizes", "recall", "precision"],
+              "properties": {
+                "strata": {"$ref": "#/$defs/names", "description": "As in the scores, such as all"},
+                "types": {"$ref": "#/$defs/names", "description": "As in the scores, such as SNP"},
+                "sizes": {"$ref": "#/$defs/names", "description": "As in the scores of large variants, such as 1000-9999. Small variants have only the size all"},
+                "recall": {"$ref": "#/$defs/margin"},
+                "precision": {"$ref": "#/$defs/margin"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "names": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "margin": {"description": "A share, such as 0.001 for 0.1 percentage points. Null if this does not decide", "type": ["number", "null"]}
+  }
+}
