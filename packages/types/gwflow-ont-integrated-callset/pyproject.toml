@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-integrated-callset"
+version = "0.1.0"
+description = "The integrated callset of a sample: what was found, how sure it is, and where nobody looked"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gwflow_ont_integrated_callset = ["*.schema.json"]

@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "module": "repeats",
+  "sample": "S1",
+  "loci": [
+    {
+      "name": "HD_HTT",
+      "title": "The question HD_HTT",
+      "genes": [
+        "HTT"
+      ],
+      "regions": [
+        {
+          "chromosome": "chr1",
+          "start": 40000,
+          "end": 40060
+        }
+      ],
+      "decides": [
+        "small",
+        "structural"
+      ],
+      "state": "finding",
+      "not_assessed": null,
+      "findings": [
+        {
+          "kind": "repeat_length",
+          "summary": "The longest allele has about 41 repeats.",
+          "regions": [
+            {
+              "chromosome": "chr1",
+              "start": 40000,
+              "end": 40060
+            }
+          ],
+          "variants": [],
+          "details": {
+            "longest": 41
+          }
+        }
+      ]
+    }
+  ],
+  "measurements": [],
+  "limitations": [
+    "It is only an example."
+  ]
+}

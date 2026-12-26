@@ -1,0 +1,16 @@
+# Values for this small example. Those of a pipeline belong to its science profile.
+[integration]
+min_genotype_quality = 20
+
+[[integration.confirm]]
+name = "not_validated"
+reason = "No class of variant is validated in this pipeline yet."
+
+[[integration.confirm]]
+name = "check"
+reason = "There is only one kind of evidence, or something contradicts it."
+tiers = ["check"]
+
+[resources]
+memory = "1g"
+walltime = "00:10:00"

@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "module": "severus",
+  "sample": "S1",
+  "loci": [
+    {
+      "name": "inversions",
+      "title": "The question inversions",
+      "genes": [],
+      "regions": [
+        {
+          "chromosome": "chr1",
+          "start": 0,
+          "end": 60000
+        }
+      ],
+      "decides": [],
+      "state": "finding",
+      "not_assessed": null,
+      "findings": [
+        {
+          "kind": "inversion",
+          "summary": "Severus finds one junction.",
+          "regions": [
+            {
+              "chromosome": "chr1",
+              "start": 20000,
+              "end": 26000
+            }
+          ],
+          "variants": [
+            {
+              "chromosome": "chr1",
+              "position": 20000,
+              "reference": "N",
+              "alternative": "<INV>",
+              "type": "INV",
+              "end": 26000,
+              "share": null,
+              "records": []
+            }
+          ],
+          "details": {
+            "tier": "check"
+          }
+        }
+      ]
+    }
+  ],
+  "measurements": [],
+  "limitations": [
+    "Every rearrangement here is a call to check."
+  ]
+}

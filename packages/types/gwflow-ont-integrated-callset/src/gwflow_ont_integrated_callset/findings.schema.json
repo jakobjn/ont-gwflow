@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:integrated-findings:1",
+  "title": "Findings of one sample",
+  "description": "What every module says about each of its loci, and what the reader of the integrated callset must know about the sample. Positions start at 0 and exclude the end, as in BED.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "sample", "karyotype", "sex_chromosomes", "copies", "callers_not_run", "confirmation_rules", "modules", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "sample": {"description": "The Instance key of the sample.", "type": "string", "minLength": 1},
+    "karyotype": {"description": "Such as 46,XY, or not_confident.", "type": "string", "minLength": 1},
+    "sex_chromosomes": {"description": "Such as XX, or not_confident. It is what the reads show, and not a stated sex.", "type": "string", "minLength": 1},
+    "copies": {
+      "description": "The copies of each chromosome, and of the pseudoautosomal regions of chrX and chrY together. They decide about the genotypes.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "copies"],
+        "properties": {
+          "name": {"description": "A chromosome, or pseudoautosomal.", "type": "string", "minLength": 1},
+          "copies": {"description": "Null if they are unclear. Then nothing may be assumed.", "type": ["integer", "null"], "minimum": 0}
+        }
+      }
+    },
+    "callers_not_run": {
+      "description": "The callers of copy-number variants that gave no answer, and why. The other callers always run.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caller", "reason"],
+        "properties": {"caller": {"type": "string", "minLength": 1}, "reason": {"type": "string", "minLength": 1}}
+      }
+    },
+    "confirmation_rules": {
+      "description": "The rules of the laboratory by which another method has to confirm something, in the order of the science profile.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "reason", "records", "findings"],
+        "properties": {
+          "name": {"$ref": "#/$defs/name"},
+          "reason": {"description": "A sentence for the reader.", "type": "string", "minLength": 1},
+          "records": {"description": "The number of records in the callset with this mark.", "type": "integer", "minimum": 0},
+          "findings": {"description": "The number of findings here with this mark.", "type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "modules": {
+      "description": "Every module of the sample, whether it ran or not.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["module", "loci", "measurements", "limitations"],
+        "properties": {
+          "module": {"$ref": "#/$defs/name"},
+          "loci": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/locus"}},
+          "measurements": {"description": "What the module measured, as in its own result.", "type": "array", "items": {"type": "object"}},
+          "limitations": {
+            "description": "What the module can never tell, or tells wrongly. Whoever shows a finding of the module must show it too.",
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
+    "limitations": {
+      "description": "What the integrated callset can never tell. Whoever says that something was not found must show it too.",
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
+  },
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "locus": {
+      "description": "The locus as in the result of the module, whose README explains the fields that are not described here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "genes", "regions", "decides", "state", "not_assessed", "findings"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+        "title": {"type": "string", "minLength": 1},
+        "genes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "regions": {"type": "array", "items": {"$ref": "#/$defs/region"}},
+        "decides": {
+          "description": "The classes of variants about which the module decides in these regions, and not the callers of the whole genome. Empty if the module only adds information.",
+          "type": "array",
+          "items": {"enum": ["small", "structural", "copy_number"]}
+        },
+        "state": {"enum": ["finding", "no_finding", "not_assessed"]},
+        "not_assessed": {
+          "description": "Null unless the state is not_assessed.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["cause", "reason"],
+          "properties": {"cause": {"enum": ["switched_off", "gate_failed", "always"]}, "reason": {"type": "string", "minLength": 1}}
+        },
+        "findings": {"description": "Null if the locus was not assessed.", "type": ["array", "null"], "items": {"$ref": "#/$defs/finding"}}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "summary", "regions", "details", "records", "confirm"],
+      "properties": {
+        "id": {"description": "MODULE/LOCUS/NUMBER. The field FINDINGS of the callset has it.", "type": "string", "pattern": "^[a-z][a-z0-9_]*/[A-Za-z0-9][A-Za-z0-9_.-]*/[0-9]+$"},
+        "kind": {"$ref": "#/$defs/name"},
+        "summary": {"description": "A sentence for the reader. It says what was measured, and not what it means for the patient.", "type": "string", "minLength": 1},
+        "regions": {"description": "Empty if it is about the whole locus.", "type": "array", "items": {"$ref": "#/$defs/region"}},
+        "details": {"type": "object"},
+        "records": {
+          "description": "The records of the callset that the finding is about, by their ID. Empty if it is no variant, such as the length of a repeat, or if the module cannot write it as one.",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "confirm": {"description": "The names of the rules that apply to the finding.", "type": "array", "items": {"$ref": "#/$defs/name"}}
+      }
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chromosome", "start", "end"],
+      "properties": {
+        "chromosome": {"type": "string", "minLength": 1},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 1}
+      }
+    }
+  }
+}

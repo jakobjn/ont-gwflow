@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "module": "never_assessed",
+  "sample": "S1",
+  "loci": [
+    {
+      "name": "SMN1_SMN2",
+      "title": "The question SMN1_SMN2",
+      "genes": [
+        "SMN1",
+        "SMN2"
+      ],
+      "regions": [
+        {
+          "chromosome": "chr1",
+          "start": 50000,
+          "end": 56000
+        }
+      ],
+      "decides": [
+        "small",
+        "structural",
+        "copy_number"
+      ],
+      "state": "not_assessed",
+      "not_assessed": {
+        "cause": "always",
+        "reason": "This region of the genome is there more than once, and the copies are nearly the same."
+      },
+      "findings": null
+    }
+  ],
+  "measurements": [],
+  "limitations": []
+}

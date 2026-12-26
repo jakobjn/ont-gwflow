@@ -1,0 +1,82 @@
+{
+  "schema_version": 2,
+  "module": "mitoscope",
+  "sample": "S1",
+  "loci": [
+    {
+      "name": "small_variants",
+      "title": "The question small_variants",
+      "genes": [
+        "MT-TL1"
+      ],
+      "regions": [
+        {
+          "chromosome": "chrM",
+          "start": 9,
+          "end": 16560
+        }
+      ],
+      "decides": [
+        "small"
+      ],
+      "state": "finding",
+      "not_assessed": null,
+      "findings": [
+        {
+          "kind": "mitochondrial_variant",
+          "summary": "m.3243A>G is in about 21% of the mitochondrial molecules (120 reads).",
+          "regions": [
+            {
+              "chromosome": "chrM",
+              "start": 3242,
+              "end": 3243
+            }
+          ],
+          "variants": [
+            {
+              "chromosome": "chrM",
+              "position": 3243,
+              "reference": "A",
+              "alternative": "G",
+              "type": null,
+              "end": null,
+              "share": 0.21,
+              "records": []
+            }
+          ],
+          "details": {
+            "position": 3243,
+            "ref": "A",
+            "alt": "G",
+            "share": 0.21,
+            "reads": 120
+          }
+        }
+      ]
+    },
+    {
+      "name": "large_deletions",
+      "title": "The question large_deletions",
+      "genes": [
+        "MT-TL1"
+      ],
+      "regions": [
+        {
+          "chromosome": "chrM",
+          "start": 9,
+          "end": 16560
+        }
+      ],
+      "decides": [
+        "structural"
+      ],
+      "state": "no_finding",
+      "not_assessed": null,
+      "findings": []
+    }
+  ],
+  "measurements": [],
+  "limitations": [
+    "The share of changed molecules is that of the sequenced tissue."
+  ]
+}

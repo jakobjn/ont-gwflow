@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "error_mode": "read_depth",
+  "not_assessed": [
+    {
+      "caller": "spectre",
+      "reason": "It is switched off."
+    }
+  ],
+  "cnvs": [],
+  "regions": [
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chr1",
+      "start": 0,
+      "end": 50000,
+      "expected_copies": 2,
+      "reason": null
+    },
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chr1",
+      "start": 50000,
+      "end": 60000,
+      "expected_copies": 2,
+      "reason": "Too few bins."
+    },
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chrX",
+      "start": 0,
+      "end": 30000,
+      "expected_copies": 2,
+      "reason": null
+    },
+    {
+      "caller": "qdnaseq",
+      "chromosome": "chrY",
+      "start": 0,
+      "end": 20000,
+      "expected_copies": 2,
+      "reason": null
+    }
+  ]
+}
