@@ -1,0 +1,68 @@
+Bootstrap: docker
+From: mambaorg/micromamba@sha256:07f1a5db3a545a0b1b0b1c8835ba654b67a8479ec77513f2a236f45e6687629b
+Stage: download
+
+%files
+    download /opt/gwflow-download
+
+%post
+    set -eu
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    micromamba create --yes --prefix /opt/conda/envs/download --file /opt/gwflow-download/conda-linux-64.lock
+    # Parakit has no package. The commit is that of version 0.2.0. The commit is a checksum of all files.
+    cat > /opt/download.sh <<'SCRIPT'
+set -eu
+export GIT_SSL_CAINFO=$CONDA_PREFIX/ssl/cacert.pem
+git init --quiet /opt/source
+git -C /opt/source fetch --quiet --depth 1 https://github.com/jmonlong/parakit db7d7d5a77acef2663db8277c0882acf2d4202ac
+git -C /opt/source checkout --quiet FETCH_HEAD -- LICENSE src/parakit
+SCRIPT
+    micromamba run -p /opt/conda/envs/download bash /opt/download.sh
+    # The authors forgot this file in version 0.2.0, and Parakit does not start without it. Only the command plot uses it, and this package does not run that.
+    test ! -e /opt/source/src/parakit/parakit_plot.py
+    touch /opt/source/src/parakit/parakit_plot.py
+    # main.py has the commands, but nothing that starts it.
+    cat > /opt/source/parakit <<'SCRIPT'
+#!/opt/conda/envs/runtime/bin/python -I
+import sys
+
+sys.path.insert(0, "/opt/parakit")
+from parakit.main import main
+
+main()
+SCRIPT
+    chmod 755 /opt/source/parakit
+
+Bootstrap: docker
+From: mambaorg/micromamba@sha256:07f1a5db3a545a0b1b0b1c8835ba654b67a8479ec77513f2a236f45e6687629b
+Stage: final
+
+%files from download
+    /opt/source/LICENSE /opt/parakit/LICENSE
+    /opt/source/src/parakit /opt/parakit/parakit
+    /opt/source/parakit /usr/local/bin/parakit
+
+# Build from images/runtime. Each directory name in envs selects one prefix. The environment in download is only in the first stage.
+%files
+    envs /opt/gwflow-envs
+    download /opt/gwflow-download
+
+%post
+    set -eu
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    for env in /opt/gwflow-envs/*; do
+        micromamba create --yes --prefix "/opt/conda/envs/${env##*/}" --file "$env/conda-linux-64.lock"
+    done
+    micromamba clean --all --yes
+    # Micromamba leaves the unpacked packages behind, and they take space in the image.
+    rm -rf /opt/conda/pkgs
+
+%test
+    set -e
+    # The build test can have a read-only home. Micromamba writes process records.
+    XDG_CACHE_HOME=$(mktemp -d)
+    export XDG_CACHE_HOME
+    trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
+    for command in "GraphAligner --version" "samtools --version" "parakit --help"; do
+        micromamba run -p /opt/conda/envs/runtime $command
+    done

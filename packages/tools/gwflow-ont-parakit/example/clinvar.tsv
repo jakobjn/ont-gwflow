@@ -1,0 +1,4 @@
+chr	start	end	ref	alt	id	nuc.change	prot.change	clnsig
+6	32039426	32039426	T	A	27189	518T>A	Ile173Asn	Conflicting classifications of pathogenicity
+6	32040110	32040110	G	T	27190	844G>T	Val282Leu	Pathogenic/Likely pathogenic
+6	32040535	32040535	C	T	27191	1069C>T	Arg357Trp	Pathogenic

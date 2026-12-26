@@ -1,0 +1,7 @@
+name: download
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - ca-certificates
+  - git =2
