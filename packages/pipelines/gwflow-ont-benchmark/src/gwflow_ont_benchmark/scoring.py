@@ -43,23 +43,22 @@ class DepthStage:
     caller: str | None = None
 
 
-class Scores:
-    """The scores of one genome."""
+class Truths:
+    """The truth sets of one genome, which are the same in every arm, and what the scorers need beside the calls."""
 
-    def __init__(self, tasks, bundle, genome, arm):
-        self.tasks, self.bundle, self.genome, self.key, self.directory = tasks, bundle, genome, f"{genome}.{arm}", f"{genome}/{arm}"
+    def __init__(self, tasks, bundle, genome):
+        self.tasks, self.bundle, self.genome = tasks, bundle, genome
         self.strata = {name.removeprefix(STRATUM): file.path for name, file in bundle.files.items() if name.startswith(STRATUM)}
         if not self.strata:
             raise ValueError(f"The bundle {bundle.release} has no strata. Their names start with {STRATUM}")
         reference = bundle.path("fasta"), bundle.path("fai")
         self.min_sv_length = science_parameters("longcalld")["min_sv_length"]  # Where production splits small and structural variants
         self.small_options = {"reference": GenomeReference(*reference), "parameters": SizeLimit(self.min_sv_length)}
-        self.small_truth = self.truth("small")
-        self.prepared_truth = self.prepared(Callset(genome, self.small_truth.vcf, self.small_truth.tbi), "truth", f"{genome}/truth")
-        self.has_large_truth = f"benchmark_{genome}_sv_vcf" in bundle.files  # In the human release, only HG002 has one.
-        if self.has_large_truth:
+        self.small = self.truth("small")
+        self.prepared_small = self.prepared(Callset(genome, self.small.vcf, self.small.tbi), "truth", f"{genome}/truth")
+        self.has_large = f"benchmark_{genome}_sv_vcf" in bundle.files  # In the human release, only HG002 has one.
+        if self.has_large:
             self.large_options = {"benchmark": Benchmark(self.truth("sv"), self.strata), "reference": SvGenomeReference(*reference)}
-        self.outputs = {}
 
     def truth(self, kind):
         vcf, tbi, regions = (f"benchmark_{self.genome}_{kind}_{file}" for file in ("vcf", "tbi", "bed"))
@@ -70,30 +69,38 @@ class Scores:
         outputs = self.tasks.add("prepare", prepared_callset, callset.key, result_dir, callset=callset, role=role, **options, **self.small_options)
         return PreparedCallset(outputs["vcf"], outputs["tbi"], outputs["counts"])
 
+
+class Scores:
+    """The scores of one genome in one arm."""
+
+    def __init__(self, tasks, truths, arm):
+        self.tasks, self.truths, self.key, self.directory = tasks, truths, f"{truths.genome}.{arm}", f"{truths.genome}/{arm}"
+        self.outputs = {}
+
     def score(self, stage):
         """Score a callset with every scorer that fits its variants."""
         key = f"{self.key}.{stage.name}"
         if isinstance(stage, DepthStage):
-            if self.has_large_truth:
+            if self.truths.has_large:
                 self.score_overlap(stage.name, DepthCalls(key, stage.cnvs, stage.caller))
             return
         if stage.small:
             self.score_small(stage.name, Callset(key, stage.callset.vcf, stage.callset.tbi), stage.filters)
-        if stage.large and self.has_large_truth:
+        if stage.large and self.truths.has_large:
             calls = VariantCalls(key, stage.callset.vcf, stage.filters)
-            self.add("truvari", truvari_scores, stage.name, calls=calls, parameters=TruvariParameters(self.min_sv_length), **self.large_options)
+            self.add("truvari", truvari_scores, stage.name, calls=calls, parameters=TruvariParameters(self.truths.min_sv_length), **self.truths.large_options)
             self.score_overlap(stage.name, calls)
 
     def score_small(self, name, callset, filters):
-        calls = self.prepared(callset, "calls", f"{self.directory}/scores/{name}/calls", filters=filters)
-        scored = Scored(callset.key, calls, self.small_truth, self.prepared_truth, self.strata)
+        calls = self.truths.prepared(callset, "calls", f"{self.directory}/scores/{name}/calls", filters=filters)
+        scored = Scored(callset.key, calls, self.truths.small, self.truths.prepared_small, self.truths.strata)
         for scorer, template in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
-            self.add(scorer, template, name, scored=scored, **self.small_options)
+            self.add(scorer, template, name, scored=scored, **self.truths.small_options)
 
     def score_overlap(self, name, calls):
         # A variant shorter than one bin cannot show in the read depth.
         shortest = science_parameters("cnv")["cnvpytor"]["bin_size"]
-        self.add("overlap", overlap_scores, name, calls=calls, parameters=OverlapParameters(shortest), **self.large_options)
+        self.add("overlap", overlap_scores, name, calls=calls, parameters=OverlapParameters(shortest), **self.truths.large_options)
 
     def add(self, scorer, template, name, **inputs):
         self.outputs[scorer, name] = self.tasks.add(scorer, template, f"{self.key}.{name}", f"{self.directory}/scores/{name}/{scorer}", **inputs)

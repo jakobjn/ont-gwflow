@@ -21,7 +21,7 @@ STAGES = {
     "vcfdist": SmallScoreResources, "truvari": SvScoreResources, "overlap": SvScoreResources, "error_overlap": ErrorOverlapResources,
 }
 # These are Composite Tasks. Their resources and images are keyed by child, and they check them.
-COMPOSITES = "sv", "cnv", "backbone"
+COMPOSITES = "align_vg", "align_minigraph", "sv", "cnv", "backbone"
 # These run once more without their limit on the length, with the resources and the image that they have in `sv`.
 UNLIMITED = {"cutesv": CutesvResources, "svpg": SvpgResources}
 
@@ -41,6 +41,6 @@ class Tasks:
         self.options |= {f"{caller}_unlimited": {"resources": record(**resources["sv"][caller]), "image": images.get("sv", {}).get(caller)}
                          for caller, record in UNLIMITED.items()}
 
-    def add(self, stage, template, key, result_dir, **inputs):
-        """Add a Task, and return its outputs."""
-        return self.workflow.task(template(**inputs, **self.options[stage]), alias=stage, key=key, result_dir=result_dir).outputs
+    def add(self, stage, template, key, result_dir, *, alias=None, **inputs):
+        """Add a Task, and return its outputs. Its name starts with that of the stage, or with `alias`."""
+        return self.workflow.task(template(**inputs, **self.options[stage]), alias=alias or stage, key=key, result_dir=result_dir).outputs

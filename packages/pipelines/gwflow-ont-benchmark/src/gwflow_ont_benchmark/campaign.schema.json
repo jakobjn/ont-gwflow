@@ -18,6 +18,13 @@
       "type": "number"
     },
     "seed": {"description": "Give any whole number from 0. The same seed gives the same reads", "type": "integer", "minimum": 0},
+    "arms": {
+      "description": "Use A1 for the vg graph, A2 for the minigraph graph, and A3 for minimap2, the arm of production. Without this field, only A3 runs",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "enum": ["A1", "A2", "A3"]}
+    },
     "genomes": {
       "type": "array",
       "minItems": 1,

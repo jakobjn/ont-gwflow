@@ -26,6 +26,34 @@ cores = 16
 memory = "40g"
 walltime = "24:00:00"
 
+# The other two arms align the reads to a pangenome graph with vg, and to a graph of structural variants with minigraph. These are guesses: nobody has run
+# either on a human graph.
+[resources.align_vg.count]
+cores = 8
+memory = "40g"
+walltime = "08:00:00"
+kmc_memory = 32
+
+[resources.align_vg.sample]
+cores = 16
+memory = "100g"
+walltime = "04:00:00"
+
+[resources.align_vg.map]
+cores = 16
+memory = "100g"
+walltime = "48:00:00"
+
+[resources.align_minigraph.align]
+cores = 16
+memory = "64g"
+walltime = "48:00:00"
+
+[resources.align_minigraph.project]
+cores = 16
+memory = "100g"
+walltime = "24:00:00"
+
 [resources.depth]
 cores = 4
 memory = "4g"

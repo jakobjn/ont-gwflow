@@ -17,7 +17,6 @@ from gwflow_ont_karyotype import KaryotypeParameters, NotMeasured, WindowDepths,
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longcalld import Reference as LongcalldReference
 from gwflow_ont_longcalld import longcalld_call
-from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex, minimap2_align
 from gwflow_ont_mosdepth import DepthParameters, mosdepth_windows
 from gwflow_ont_read_intake import FilterParameters, PreparedRun, read_intake
 from gwflow_ont_samples import AlignedSample, Callset, SampleReads
@@ -26,39 +25,58 @@ from gwflow_ont_sv_evidence import SvParameters, SvReferences, sv_evidence
 from gwflow_ont_svpg import Reference as SvpgReference
 from gwflow_ont_svpg import svpg_call
 
+from .arms import ARMS
 from .models import ACCEPTED_MODELS
-from .scoring import DepthStage, Scores, Stage
+from .scoring import DepthStage, Scores, Stage, Truths
 from .tasks import Tasks
 
-ARM = "A3"  # Reads aligned with minimap2, as in production
 NO_LIMIT = 1_000_000_000  # Longer than any chromosome
 
 
 def register_benchmark(workflow, campaign, *, bundle, resources, images=None):
-    """Register the Tasks of every genome of a campaign.
+    """Register the Tasks of every genome of a campaign, in each of its alignment arms.
 
     `bundle` is the reference bundle, with the truth sets and strata. `resources` holds the cores, memory, and walltime of every stage, and
     `images` names local images by stage. For a stage that is a Composite Task, both are keyed by child too.
     """
     tasks = Tasks(workflow, resources, images or {})
     for genome in campaign.genomes:
-        scores = Scores(tasks, bundle, genome.key, ARM)
-        calls = Calls(tasks, bundle, genome, campaign)
-        calls.count()
-        for stage in calls.stages:
-            scores.score(stage)
-        if scores.has_large_truth:
-            for stage in calls.unlimited_stages:
+        reads, truths = campaign_reads(tasks, bundle, genome, campaign), Truths(tasks, bundle, genome.key)
+        for arm in campaign.arms:
+            scores = Scores(tasks, truths, arm)
+            calls = Calls(tasks, bundle, genome, reads, arm)
+            calls.count()
+            for stage in calls.stages:
                 scores.score(stage)
-        scores.compare_errors()
+            if truths.has_large:
+                for stage in calls.unlimited_stages:
+                    scores.score(stage)
+            scores.compare_errors()
+
+
+def campaign_reads(tasks, bundle, genome, campaign):
+    """The reads of a genome at the depth of the campaign, filtered as in production. All arms get the same files."""
+    key = genome.key
+    read_filter = FilterParameters(**science_parameters("intake"))
+    unaligned = tasks.add(
+        "reset", giab_reads, key, f"{key}/reset",
+        genome=GenomeRuns(key, {run.key: AlignedRun(run.run_id, run.path, run.checksum) for run in genome.runs}),
+        reference=SizeReference(bundle.path("fasta")), parameters=DownsampleParameters(campaign.depth, campaign.seed, read_filter.min_read_quality))
+    filtered = {run.key: tasks.add("intake", read_intake, f"{key}.{run.key}", f"{key}/intake/{run.key}", parameters=read_filter,
+                                   run=PreparedRun(run.run_id, *run.models, unaligned[f"reads_{run.key}"]))
+                for run in genome.runs}
+    return SampleReads(key, {run: outputs["reads"] for run, outputs in filtered.items()})
 
 
 class Calls:
-    """The callsets of one genome, from the Tasks of production. A Task is added when something reads its outputs."""
+    """The callsets of one genome in one arm, from the Tasks of production. A Task is added when something reads its outputs.
 
-    def __init__(self, tasks, bundle, genome, campaign):
-        self.tasks, self.bundle, self.genome, self.campaign = tasks, bundle, genome, campaign
-        self.key, self.directory = f"{genome.key}.{ARM}", f"{genome.key}/{ARM}"
+    Only the alignment depends on the arm. Whatever else does would make the comparison of the arms unfair.
+    """
+
+    def __init__(self, tasks, bundle, genome, reads, arm):
+        self.tasks, self.bundle, self.genome, self.reads, self.arm = tasks, bundle, genome, reads, arm
+        self.key, self.directory = f"{genome.key}.{arm}", f"{genome.key}/{arm}"
         self.fasta, self.fai = bundle.path("fasta"), bundle.path("fai")
         self.par_regions = self.optional("par_regions")  # Refused if the reference has chrX or chrY
 
@@ -100,23 +118,9 @@ class Calls:
         return [Stage("cutesv_unlimited", self.callset(cutesv), large=True), Stage("svpg_unlimited", self.callset(svpg), large=True)]
 
     @cached_property
-    def reads(self):
-        """The reads of the genome at the depth of the campaign, filtered as in production."""
-        genome, key = self.genome, self.genome.key
-        read_filter = FilterParameters(**science_parameters("intake"))
-        unaligned = self.tasks.add(
-            "reset", giab_reads, key, f"{key}/reset",
-            genome=GenomeRuns(key, {run.key: AlignedRun(run.run_id, run.path, run.checksum) for run in genome.runs}),
-            reference=SizeReference(self.fasta), parameters=DownsampleParameters(self.campaign.depth, self.campaign.seed, read_filter.min_read_quality))
-        filtered = {run.key: self.tasks.add("intake", read_intake, f"{key}.{run.key}", f"{key}/intake/{run.key}", parameters=read_filter,
-                                            run=PreparedRun(run.run_id, *run.models, unaligned[f"reads_{run.key}"]))
-                    for run in genome.runs}
-        return SampleReads(key, {run: outputs["reads"] for run, outputs in filtered.items()})
-
-    @cached_property
     def aligned(self):
-        index = ReferenceIndex(self.bundle.path("minimap2_index"), self.bundle.files["minimap2_index"].parameters.get("preset"))
-        outputs = self.add("align", minimap2_align, reads=self.reads, index=index, parameters=AlignParameters(**science_parameters("align")))
+        stage, template, inputs = ARMS[self.arm]
+        outputs = self.tasks.add(stage, template, self.key, f"{self.directory}/align", alias="align", reads=self.reads, **inputs(self.bundle))
         return AlignedSample(self.key, outputs["bam"], outputs["bai"])
 
     @cached_property

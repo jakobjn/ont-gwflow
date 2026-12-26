@@ -10,6 +10,7 @@ from pathlib import Path
 from gwflow_ont_samples import PUBLIC_RUNS, schema_problems
 from gwflow_ont_scores import purpose_problem
 
+from .arms import PRODUCTION_ARM
 from .models import model_problems
 
 CAMPAIGN_SCHEMA = json.loads(files(__package__).joinpath("campaign.schema.json").read_text())
@@ -54,6 +55,7 @@ class Campaign:
     purpose: str
     depth: float
     seed: int
+    arms: tuple[str, ...]
     genomes: tuple[Genome, ...]
 
 
@@ -67,7 +69,12 @@ def load_campaign(path):
         raise CampaignError([f"{', '.join(unread)}: not checked yet. Run `gwflow-ont-benchmark validate`"])
     if problems := [problem for genome in genomes for problem in model_problems(genome.key, {run.models for run in genome.runs})]:
         raise CampaignError(problems)
-    return Campaign(document["purpose"], document["depth"], document["seed"], genomes)
+    return Campaign(document["purpose"], document["depth"], document["seed"], tuple(campaign_arms(document)), genomes)
+
+
+def campaign_arms(document):
+    """The alignment arms of a campaign. Without a choice, only that of production runs."""
+    return document.get("arms", [PRODUCTION_ARM])
 
 
 def campaign_problems(document):
@@ -76,6 +83,10 @@ def campaign_problems(document):
         return found
     if not 0 < document["depth"] < math.inf:
         found.append(f"depth must be above 0, not {document['depth']}")
+    arms = campaign_arms(document)
+    if document["purpose"] == "test" and len(arms) > 1:
+        found.append(f"A campaign with the purpose test has one arm, the one that was chosen before, not {' and '.join(arms)}. The scores of the test genome "
+                     "in several arms would become a part of the choice")
     genomes = document["genomes"]
     found += [f"The genome {key} is there more than once" for key in repeated(genome["key"] for genome in genomes)]
     found += [f"The run {run_id} is there more than once" for run_id in repeated(run["run_id"] for genome in genomes for run in genome["runs"])]
