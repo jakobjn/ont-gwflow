@@ -25,6 +25,7 @@ class SvannaTests(unittest.TestCase):
 
     def test_java_gets_less_memory_than_the_job(self):
         self.assertIn("-Xmx24576m", build(resources=Resources(memory="32g")).targets["judge"].spec)
+        self.assertIn("-Xmx750m", build(resources=Resources(memory="1000m")).targets["judge"].spec)
         table = term_similarity(ontology=Ontology(**ONTOLOGY), resources=SimilarityResources(memory="4g"), image="/local/example.sif")
         self.assertIn("-Xmx3072m", table.targets["table"].spec)
         self.assertEqual({*table.retained}, {"table", "versions"})

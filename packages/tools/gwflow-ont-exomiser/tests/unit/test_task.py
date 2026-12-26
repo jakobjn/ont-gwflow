@@ -23,6 +23,7 @@ class ExomiserTests(unittest.TestCase):
 
     def test_java_gets_less_memory_than_the_job(self):
         self.assertIn("-Xmx24576m", build(resources=Resources(memory="32g")).targets["judge"].spec)
+        self.assertIn("-Xmx750m", build(resources=Resources(memory="1000m")).targets["judge"].spec)
 
     def test_the_command_is_closed_to_others(self):
         self.assertIn("umask o=", build().targets["judge"].spec)

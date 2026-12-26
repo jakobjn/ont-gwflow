@@ -6,13 +6,14 @@ class _JavaResources:
     @property
     def heap(self):
         """The limit for the objects of Java. It takes more memory than that, so a quarter stays free, and the scheduler does not stop the job."""
-        return f"{int(self.memory[:-1]) * 768}m"
+        megabytes = int(self.memory[:-1]) * (1024 if self.memory.endswith("g") else 1)
+        return f"{megabytes * 3 // 4}m"
 
     def __post_init__(self):
         if type(self.cores) is not int or self.cores < 1:
             raise ValueError("cores must be a positive integer")
-        if not re.fullmatch("[1-9][0-9]*g", self.memory):
-            raise ValueError("memory must be whole gigabytes, such as 32g")
+        if not re.fullmatch("[1-9][0-9]*[mg]", self.memory):
+            raise ValueError("memory must be whole gigabytes or megabytes, such as 32g")
 
 
 @dataclass(frozen=True)
