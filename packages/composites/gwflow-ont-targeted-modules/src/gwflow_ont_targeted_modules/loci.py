@@ -1,9 +1,14 @@
+from gwflow_ont_locityper import panel_loci
 from gwflow_ont_module_result import Locus
 
 NEVER_ASSESSED = (
     "This region of the genome is there more than once, and the copies are nearly the same. No way to tell them apart is validated in this pipeline. So neither a variant that a "
     "caller reports here nor its absence can be trusted. Only a test that is made for these genes can answer this."
 )
+
+
+# Until the laboratory has chosen its loci
+NO_PANEL = Locus("panel", "Genes with very different haplotypes, such as those of HLA, KIR, MUC, and FCGR")
 
 
 def never_assessed_loci() -> list[Locus]:
@@ -14,3 +19,19 @@ def never_assessed_loci() -> list[Locus]:
         Locus("PMS2", "PMS2 (Lynch syndrome)", ["PMS2", "RSPH10B", "RSPH10B2", "CCZ1", "CCZ1B"], [("chr7", 5893637, 6009130), ("chr7", 6735304, 6832887)]),
         Locus("GBA1", "GBA1 (Gaucher disease)", ["GBA1", "MTX1"], [("chr1", 155208694, 155220964), ("chr1", 155230975, 155245178)]),
     ]
+
+
+def locityper_loci(bed) -> list[Locus]:
+    """The loci in the BED file of the panel. Without this file, one locus stands for all of them."""
+    if not bed:
+        return [NO_PANEL]
+    loci = panel_loci(bed)
+    for locus in loci:
+        for never in never_assessed_loci():
+            if any(overlap(own, other) for own in locus.regions for other in never.regions):
+                raise ValueError(f"The panel of Locityper has the locus {locus.name}, but {never.title} is never assessed. Remove the locus from the panel")
+    return loci
+
+
+def overlap(first, second):
+    return first[0] == second[0] and first[1] < second[2] and second[1] < first[2]

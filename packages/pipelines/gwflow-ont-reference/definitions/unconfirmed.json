@@ -2,7 +2,7 @@
   "sources": {
     "locityper_loci": {
       "file": "locityper_loci.bed",
-      "unconfirmed": "The laboratory must choose the loci. The authors of Locityper publish a finished database, but no list of loci. Without this file no panel is built."
+      "unconfirmed": "The laboratory must choose the loci. The authors of Locityper publish a finished database, but no list of loci. Without this file no panel is built, and the module does not run. Choose loci of at least 10,000 bases, and none in the regions of SMN1, SMN2, PMS2, and GBA1, which production refuses."
     },
     "vep_cache": {
       "file": "homo_sapiens_vep_116_GRCh38.tar.gz",

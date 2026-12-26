@@ -46,6 +46,7 @@ BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  
 BACKBONE_TABLES = BACKBONE_CHILDREN[:4]  # Those with a table in the science profile. `resolve` has the values of `tiers`.
 MODULE_CHILDREN = *MODULES, "unassessed"  # The Tasks of the stage `modules`. The last one writes the result of each module that does not run.
 MODULE_FILES = [name for module in MODULES.values() for name in module.files]  # The bundle in fixtures/reference has none of them.
+READ_WHEN_PLANNING = {"locityper_loci": b"chr6\t29941259\t29949572\tHLA-A\n"}
 MODULES_WITHOUT_FILES = [*(name for name, module in MODULES.items() if not module.files), "unassessed"]
 
 
@@ -75,13 +76,14 @@ def deliver(run_directory):
 
 
 def write_bundle(run, names=NEEDED_FILES):
-    """Copy the bundle of the fixtures into the run directory, and add files with these names. Nothing reads their content here."""
+    """Copy the bundle of the fixtures into the run directory, and add files with these names. A plan reads only those in READ_WHEN_PLANNING."""
     shutil.copytree(REFERENCE, run.path / "reference", dirs_exist_ok=True)
     path = run.path / BUNDLE.relative_to(REFERENCE.parent)
     bundle = json.loads(BUNDLE.read_text())
     for name in names:
-        run.write(path.with_name(name), "x")
-        bundle["files"][name] = {"path": name, "size": 1, "sha256": hashlib.sha256(b"x").hexdigest(),
+        content = READ_WHEN_PLANNING.get(name, b"x")
+        run.write(path.with_name(name), content)
+        bundle["files"][name] = {"path": name, "size": len(content), "sha256": hashlib.sha256(content).hexdigest(),
                                  "source": bundle["files"]["fasta"]["source"]}
     run.write(path, bundle)
     return path
@@ -472,6 +474,7 @@ def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
     assert children <= dependencies[modules]
     later = {name for name in dependencies if children <= upstream(dependencies, name)} - {modules}
     assert later == {"review__S1.A3"}
+    assert dependencies[f"{modules}/locityper"] == {"align__S1.A3", "haplotag__S1.A3"}
     assert dependencies[f"{modules}/mitoscope"] == {"haplotag__S1.A3"}
     assert dependencies[f"{modules}/homozygosity"] == {"align__S1.A3", "calls__S1.A3", "phase__S1.A3"}
     assert dependencies[f"{modules}/unassessed"] == {"phase__S1.A3"}, "A stopped sample would get results that say what was not assessed"
@@ -595,7 +598,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("[resources.calls.counts]", "[resources.calls.count]", "Provide resources for exactly deepvariant, longcalld, sv, cnv, counts, verdict, gate"),
-    ("[resources.modules.mitoscope]", "[resources.modules.baldur]", "There are resources for baldur, but the children are mitoscope, homozygosity"),
+    ("[resources.modules.mitoscope]", "[resources.modules.baldur]", "There are resources for baldur, but the children are locityper, mitoscope, homozygosity"),
     ("[resources.backbone.tiers]", "[resources.backbone.tier]", "Provide resources for exactly merge, tiers, windows, graph, resolve, verdict, not merge, tier, windows"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),

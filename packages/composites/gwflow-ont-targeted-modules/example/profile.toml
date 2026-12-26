@@ -1,6 +1,10 @@
 [modules]
+with_locityper = true
 with_mitoscope = true
 with_homozygosity = true
+
+[modules.locityper]
+background_region = "chr17:72062001-76562000"
 
 [modules.mitoscope]
 min_kmers = 2500
@@ -34,4 +38,5 @@ memory = "500m"
 [resources.unassessed]
 memory = "200m"
 
+# The example has no panel for Locityper, so that module does not run and needs no resources here.
 # Development builds have no published images. Add an [images] table with a local image for each child.

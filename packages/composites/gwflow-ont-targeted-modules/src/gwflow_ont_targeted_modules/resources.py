@@ -1,9 +1,10 @@
 from gwflow_ont_homozygosity import Resources as HomozygosityResources
+from gwflow_ont_locityper import Resources as LocityperResources
 from gwflow_ont_mitoscope import Resources as MitoscopeResources
 from gwflow_ont_unassessed import Resources as UnassessedResources
 
 # The children by alias, with the record that holds the resources of each.
-CHILDREN = {"mitoscope": MitoscopeResources, "homozygosity": HomozygosityResources, "unassessed": UnassessedResources}
+CHILDREN = {"locityper": LocityperResources, "mitoscope": MitoscopeResources, "homozygosity": HomozygosityResources, "unassessed": UnassessedResources}
 
 
 def child_resources(resources, planned):

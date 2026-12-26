@@ -22,6 +22,7 @@ requirements:
     - python >=3.12,<3.13
     - gwflow >=1.2.0,<2
     - gwflow-ont-homozygosity ==0.1.0 py_0
+    - gwflow-ont-locityper ==0.1.0 py_0
     - gwflow-ont-mitoscope ==0.1.0 py_0
     - gwflow-ont-module-result ==0.1.0 py_0
     - gwflow-ont-samples ==0.1.0 py_0

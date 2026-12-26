@@ -13,6 +13,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "gwflow>=1.2.0,<2",
     "gwflow-ont-homozygosity==0.1.0",
+    "gwflow-ont-locityper==0.1.0",
     "gwflow-ont-mitoscope==0.1.0",
     "gwflow-ont-module-result==0.1.0",
     "gwflow-ont-samples==0.1.0",

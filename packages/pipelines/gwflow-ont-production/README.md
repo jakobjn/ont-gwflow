@@ -141,6 +141,7 @@ Every module writes [a document of the same form](../../types/gwflow-ont-module-
 
 | Result | File in `S1/A3/modules/` | What it judges |
 | --- | --- | --- |
+| `modules/locityper_result` | `locityper/result.json` | [Which haplotypes of a pangenome fit genes such as those of HLA best](../../tools/gwflow-ont-locityper#the-genotypes-of-a-sample). This is no diagnosis, and the haplotypes can identify a person. |
 | `modules/mitoscope_result` | `mitoscope/result.json` | [Small variants and large deletions of the mitochondrial genome](../../tools/gwflow-ont-mitoscope). No caller of the whole genome looks there. |
 | `modules/homozygosity_result` | `homozygosity/result.json` | [Long stretches in which both copies of a chromosome are the same](../../tools/gwflow-ont-homozygosity). **It can say something about the family**, so follow your rules for such findings. |
 | `modules/never_assessed_result` | `unassessed/never_assessed.json` | Nothing: SMN1 and SMN2, PMS2, GBA1, and the genes that share their regions |
@@ -246,7 +247,7 @@ avoids this, but then only as sure as these three. `./dev release` puts the SIF 
 | Table | Content |
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
-| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. The module `mitoscope` runs only with `mitoscope_fasta`, `mitoscope_kmers_pre`, and `mitoscope_kmers_suf`. |
+| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. The module `mitoscope` runs only with `mitoscope_fasta`, `mitoscope_kmers_pre`, and `mitoscope_kmers_suf`, and `locityper` only with a [panel](../gwflow-ont-reference/README.md#add-a-locus-panel). |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
 | `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, `backbone`, and `modules`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
 | `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, `backbone`, and `modules`, for development builds without published images |
@@ -268,7 +269,7 @@ They change only with a release, and a run directory cannot override them.
 - `with_spectre` in the table `cnv` switches Spectre on. It is off, because its license is not cleared for clinical use. The plan is complete without it, and the CNV callset says that Spectre did not run. If
   you switch it on, Spectre uses the small variants of DeepVariant.
 
-- `with_mitoscope` and `with_homozygosity` in the table `modules` switch a module on or off.
+- `with_locityper`, `with_mitoscope`, and `with_homozygosity` in the table `modules` switch a module on or off.
 
 ## Test a checkout
 

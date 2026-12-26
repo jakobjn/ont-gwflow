@@ -3,12 +3,13 @@ from dataclasses import dataclass
 
 from gwflow import CompositeTask, task_template
 from gwflow_ont_homozygosity import homozygosity, homozygosity_loci
+from gwflow_ont_locityper import Panel, locus_genotypes
 from gwflow_ont_mitoscope import MitoscopeReference, mitoscope, mitoscope_loci
 from gwflow_ont_samples import AlignedSample, Callset
 from gwflow_ont_unassessed import UnassessedModule, unassessed_modules
 
 from .inputs import ModuleReferences
-from .loci import NEVER_ASSESSED, never_assessed_loci
+from .loci import NEVER_ASSESSED, locityper_loci, never_assessed_loci
 from .parameters import ModuleParameters
 from .resources import check_children, child_resources
 
@@ -23,6 +24,7 @@ class Module:
 
 # The modules that can run
 MODULES = {
+    "locityper": Module("Genes with very different haplotypes, such as those of HLA", ("locityper_loci", "locityper_kmers", "locityper_db")),
     "mitoscope": Module("Small variants and large deletions of the mitochondrial genome", ("mitoscope_fasta", "mitoscope_kmers_pre", "mitoscope_kmers_suf")),
     "homozygosity": Module("Long stretches in which both copies of a chromosome are the same"),
 }
@@ -71,12 +73,15 @@ def targeted_modules(
                 retained = f"{alias}_{name}"
             modules.retain(retained, source=output)
 
+    loci = {"locityper": locityper_loci(references.locityper_loci), "mitoscope": mitoscope_loci(), "homozygosity": homozygosity_loci(contigs)}
+    if "locityper" in running:
+        add("locityper", locus_genotypes, sample=alignment, karyotype=karyotype, loci=loci["locityper"], parameters=parameters.locityper,
+            panel=Panel(references.fasta, references.fai, references.locityper_kmers, references.locityper_db))
     if "mitoscope" in running:
         add("mitoscope", mitoscope, sample=alignment, parameters=parameters.mitoscope,
             reference=MitoscopeReference(references.fasta, references.fai, references.mitoscope_fasta, references.mitoscope_kmers_pre, references.mitoscope_kmers_suf))
     if "homozygosity" in running:
         add("homozygosity", homozygosity, callset=callset, karyotype=karyotype, cnvs=cnvs, contigs=contigs, parameters=parameters.homozygosity)
-    loci = {"mitoscope": mitoscope_loci(), "homozygosity": homozygosity_loci(contigs)}
     # After the callset, because a sample that a quality gate stops must have no result.
     add("unassessed", unassessed_modules, sample=alignment.key.partition(".")[0], after=callset.tbi,
         modules={"never_assessed": UnassessedModule(never_assessed_loci(), "always", NEVER_ASSESSED)}

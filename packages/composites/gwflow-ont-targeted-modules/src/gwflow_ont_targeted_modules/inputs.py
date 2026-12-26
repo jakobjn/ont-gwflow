@@ -10,6 +10,9 @@ class ModuleReferences:
 
     fasta: object
     fai: object
+    locityper_loci: object = None
+    locityper_kmers: object = None
+    locityper_db: object = None
     mitoscope_fasta: object = None
     mitoscope_kmers_pre: object = None
     mitoscope_kmers_suf: object = None

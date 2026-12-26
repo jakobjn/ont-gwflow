@@ -1,6 +1,7 @@
 from dataclasses import dataclass, fields
 
 from gwflow_ont_homozygosity import HomozygosityParameters
+from gwflow_ont_locityper import GenotypeParameters
 from gwflow_ont_mitoscope import MitoscopeParameters
 
 
@@ -8,8 +9,10 @@ from gwflow_ont_mitoscope import MitoscopeParameters
 class ModuleParameters:
     """Which modules run, and the parameters of each. There are no defaults, because these belong to the science profile of a pipeline."""
 
+    with_locityper: bool
     with_mitoscope: bool
     with_homozygosity: bool
+    locityper: GenotypeParameters
     mitoscope: MitoscopeParameters
     homozygosity: HomozygosityParameters
 

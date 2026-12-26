@@ -221,8 +221,13 @@ use_methylation = true
 # The modules judge what the callers of the whole genome cannot. A module that is switched off has a result too, which says that it was not assessed. Limits that
 # depend on the depth are not validated yet, so no value here is one: a module measures its depth and only reports it.
 [modules]
+with_locityper = true
 with_mitoscope = true
 with_homozygosity = true
+
+[modules.provisional.locityper]
+# What Locityper 1.8.2 itself takes for GRCh38, from src/command/preproc.rs. It learns the depth and the errors of the reads there.
+background_region = "chr17:72062001-76562000"
 
 [modules.provisional.mitoscope]
 # These are the values of MitoScope 0.6.3 itself, from its nextflow.config at the tag v0.6.3. It gives no reason for them, and we found no measurement for nanopore

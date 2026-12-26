@@ -173,7 +173,13 @@ cores = 8
 memory = "32g"
 walltime = "12:00:00"
 
-# What judges the genes and regions that the callers cannot. Baldur, the caller of MitoScope, holds all reads of the mitochondrial genome in memory.
+# What judges the genes and regions that the callers cannot. Locityper compares the reads at each locus of its panel with all haplotypes there. All values are guesses.
+[resources.modules.locityper]
+cores = 8
+memory = "32g"
+walltime = "08:00:00"
+
+# Baldur, the caller of MitoScope, holds all reads of the mitochondrial genome in memory.
 [resources.modules.mitoscope]
 memory = "8g"
 walltime = "02:00:00"
@@ -237,6 +243,7 @@ walltime = "01:00:00"
 # resolve = "/shared/images/gwflow-ont-support-tiers.sif"
 # verdict = "/shared/images/gwflow-ont-quality-gate.sif"
 # [images.modules]
+# locityper = "/shared/images/gwflow-ont-locityper.sif"
 # mitoscope = "/shared/images/gwflow-ont-mitoscope.sif"
 # homozygosity = "/shared/images/gwflow-ont-homozygosity.sif"
 # unassessed = "/shared/images/gwflow-ont-unassessed.sif"
