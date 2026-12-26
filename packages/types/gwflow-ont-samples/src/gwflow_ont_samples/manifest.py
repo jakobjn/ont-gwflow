@@ -1,7 +1,7 @@
 """The run manifest: samples, families, sequencing runs, delivered files, and referral data."""
 
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from importlib.resources import files
 
@@ -172,6 +172,19 @@ def _contradictions(document):
             yield f"Family {name} needs a proband and at least one parent"
         yield from (f"Family {name} names {key}, which is not the key of a sample" for key in named if key not in keys)
         yield from (f"Family {name} names {key} twice" for key in {key for key in named if named.count(key) > 1})
+    places = {role: _families_by_member(families, role) for role in ("proband", "mother", "father")}
+    yield from (f"Sample {key} is the proband of {len(names)} families: {', '.join(names)}" for key, names in places["proband"].items() if len(names) > 1)
+    yield from (f"Sample {key} is a mother in one family and a father in another one: {', '.join(places['mother'][key] + places['father'][key])}"
+                for key in places["mother"].keys() & places["father"].keys())
+
+
+def _families_by_member(families, role):
+    """The keys of the families in which each sample has this role."""
+    found = defaultdict(list)
+    for family in families:
+        if isinstance(key := family.get(role), str):
+            found[key].append(str(family.get("key")))
+    return found
 
 
 def _repeated(what, items, field):

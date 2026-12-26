@@ -297,6 +297,8 @@ def changed(entry, **fields):
 ENTRY = sample({"reads.bam": GOOD})
 RUN_ENTRY = ENTRY["runs"][0]
 FILE_ENTRY = RUN_ENTRY["files"][0]
+RELATIVES = [changed(ENTRY, key=f"S{number}", sample_id=f"LAB-{number}", closed=True, runs=[changed(RUN_ENTRY, run_id=synthetic.run_id(number), files=[changed(FILE_ENTRY, path=f"{number}.bam")])])
+             for number in (2, 3)]
 
 
 @pytest.mark.parametrize("manifest, reason", [
@@ -325,10 +327,15 @@ FILE_ENTRY = RUN_ENTRY["files"][0]
      "Family F1 names S9, which is not the key of a sample"),
     ({"schema_version": 1, "samples": [ENTRY], "families": [{"key": "F1", "proband": "S1"}]},
      "Family F1 needs a proband and at least one parent"),
+    ({"schema_version": 1, "samples": [ENTRY, *RELATIVES], "families": [{"key": "F1", "proband": "S1", "mother": "S2"}, {"key": "F2", "proband": "S1", "father": "S3"}]},
+     "Sample S1 is the proband of 2 families: F1, F2"),
+    ({"schema_version": 1, "samples": [ENTRY, *RELATIVES], "families": [{"key": "F1", "proband": "S1", "mother": "S2"}, {"key": "F2", "proband": "S3", "father": "S2"}]},
+     "Sample S2 is a mother in one family and a father in another one: F1, F2"),
     ("{", "delivery.json is not valid JSON"),
 ], ids=["no version", "other version", "not an object", "no samples", "long key", "key with a dot", "key with a line break", "long run key",
         "closed", "unknown field", "sex", "affected status", "HPO term", "format", "sample key twice",
-        "sample ID twice", "run twice", "file twice", "mixed models", "unknown family member", "family without parents", "not JSON"])
+        "sample ID twice", "run twice", "file twice", "mixed models", "unknown family member", "family without parents",
+        "proband of two families", "mother and father", "not JSON"])
 def test_a_wrong_manifest_is_refused_with_its_reason(deliver, manifest, reason):
     run = deliver({"reads.bam": GOOD})
     is_samples = isinstance(manifest, list) and manifest

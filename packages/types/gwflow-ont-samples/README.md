@@ -54,6 +54,8 @@ writes it again with absolute paths and the `records` of each run. The workflow 
   MinKNOW writes both, together with the SHA-256 checksum of every BAM file, in its
   [output hash file](https://software-docs.nanoporetech.com/output-specifications/latest/protocol_formats/output_hash_file/).
 - `referral` asks for neither the sex nor the affected status of a person. The measured [karyotype](#karyotype) is the only source for the sex chromosomes.
+- A family has a child, the `proband`, and at least one parent. **The parents are samples of the same manifest.** A sample can be the proband of only one family. It can be a parent in any number of
+  them, such as those of two sisters, but only a mother or only a father. A sample without a family needs no entry in `families`.
 - `closed: true` keeps a sample in the manifest, but nothing is read or planned for it. You can set it in the manifest
   that `validate` wrote, without reading the other samples again.
 - `Run.identity` is the identity of the run's Logical input: run ID, both models, and the count, bases, and digest
