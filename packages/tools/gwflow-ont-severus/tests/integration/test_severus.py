@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -75,7 +76,9 @@ def test_each_rearrangement_is_told_together_with_what_the_merged_callset_says(j
     assert "The merged callset has it too: BND at chr1:40,000, check, from sniffles2." in translocation["summary"]
     assert {region["chromosome"] for region in other["regions"]} == {"chr2", "chrX"} and other["details"]["seen_by"] == ["svpg"]
     assert [variant["records"] for variant in translocation["variants"]] == [["sv4"], ["sv4"]] and [variant["records"] for variant in other["variants"]] == [["sv6"]]
-    assert all(variant["type"] == "BND" and "chr2:" in variant["alternative"] and variant["end"] is None for variant in translocation["variants"])
+    assert all(variant["type"] == "BND" and variant["end"] is None for variant in translocation["variants"])
+    # The alleles name the other side.
+    assert all({variant["chromosome"], re.search("[a-zA-Z0-9]+(?=:)", variant["alternative"])[0]} == {"chr1", "chr2"} for variant in translocation["variants"])
     # VCF writes the position 0 for a breakend at the very end of a chromosome.
     assert at_the_end["regions"] == [{"chromosome": "chr1", "start": 0, "end": 1}, {"chromosome": "chr4", "start": 79999, "end": 80000}]
 
