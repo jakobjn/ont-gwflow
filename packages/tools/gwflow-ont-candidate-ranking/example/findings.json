@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "sample": "S1.A3",
+  "karyotype": "46,XX",
+  "sex_chromosomes": "XX",
+  "copies": [],
+  "callers_not_run": [],
+  "confirmation_rules": [
+    {
+      "name": "not_validated",
+      "reason": "Nothing is validated yet.",
+      "records": 0,
+      "findings": 0
+    }
+  ],
+  "modules": [
+    {
+      "module": "repeats",
+      "loci": [
+        {
+          "name": "GENE_B",
+          "title": "The question GENE_B",
+          "genes": [
+            "GENE_B"
+          ],
+          "regions": [
+            {
+              "chromosome": "chr1",
+              "start": 48000,
+              "end": 48060
+            }
+          ],
+          "decides": [],
+          "state": "finding",
+          "not_assessed": null,
+          "findings": [
+            {
+              "id": "repeats/GENE_B/1",
+              "kind": "pathogenic_motif",
+              "summary": "Both tools find a motif that is known from patients.",
+              "regions": [
+                {
+                  "chromosome": "chr1",
+                  "start": 48000,
+                  "end": 48060
+                }
+              ],
+              "details": {},
+              "records": [],
+              "confirm": []
+            }
+          ]
+        }
+      ],
+      "measurements": [],
+      "limitations": [
+        "It is only an example."
+      ]
+    }
+  ],
+  "limitations": [
+    "It is only an example."
+  ]
+}

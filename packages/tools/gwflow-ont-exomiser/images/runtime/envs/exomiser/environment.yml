@@ -1,0 +1,6 @@
+name: exomiser
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - openjdk =21

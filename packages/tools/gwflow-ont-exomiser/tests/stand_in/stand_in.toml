@@ -1,0 +1,5 @@
+# The data of Exomiser have 37 GB. This image has the same Python and bgzip as the real one, and `java` starts a program that stands in for Exomiser.
+image = "gwflow-ont-integration"
+
+[programs]
+"/opt/conda/envs/exomiser/bin/java" = "java"

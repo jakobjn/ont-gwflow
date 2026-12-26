@@ -1,0 +1,3 @@
+hpo_id	hpo_name	ncbi_gene_id	gene_symbol	disease_id
+HP:9999991	An invented sign	1	GENE_A	OMIM:000001
+HP:0000007	Autosomal recessive inheritance	1	GENE_A	OMIM:000001

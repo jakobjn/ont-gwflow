@@ -8,7 +8,7 @@ from pathlib import Path, PurePath
 from gwflow_ont_minimap2 import INDEX_FILES, PRESETS
 from gwflow_ont_reference_bundle import BUNDLE_SCHEMA, BundleError, schema_problems
 
-from . import depth_windows, leave_one_out, locityper, minigraph, vg
+from . import depth_windows, leave_one_out, locityper, minigraph, svanna, vg
 
 BUNDLE = BUNDLE_SCHEMA["properties"]
 SOURCE = BUNDLE["files"]["additionalProperties"]["properties"]["source"]
@@ -110,7 +110,7 @@ def load_definition(path):
                             {key: value for key, value in entry.items() if key not in ("file", "decompress")})
                for name, entry in document["sources"].items()}
     problems = [f"sources.{name}: {source.problem}" for name, source in sources.items() if source.problem]
-    built = {*INDEX_FILES, locityper.KMERS, depth_windows.BUILT}
+    built = {*INDEX_FILES, locityper.KMERS, depth_windows.BUILT, svanna.BUILT}
     for prefix in leave_one_out.PREFIXES:
         built |= {prefix + name for name in (*minigraph.BUILT, *vg.BUILT, *locityper.BUILT)}
     problems += [f"sources.{name}: the pipeline builds this file itself" for name in sorted(sources.keys() & built)]
@@ -120,6 +120,7 @@ def load_definition(path):
         if present and not sources.keys() & set(needed):
             problems.append(f"{part}: needs the source {' or '.join(needed)}")
     problems += leave_one_out.problems(sources, document.get("leave_one_out"))
+    problems += svanna.problems(sources)
     problems += depth_windows.problems(sources, document.get("depth_windows"))
     if PurePath(sources["fasta"].filename).suffix in (".gz", ".bgz"):
         problems.append("sources.fasta: needs decompress, because the callers read an uncompressed reference")

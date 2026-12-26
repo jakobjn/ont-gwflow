@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:candidate:1",
+  "title": "One line of the ranked candidates",
+  "description": "A variant or a finding, its place, and every reason for it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "rank", "points", "gene", "reasons", "variant", "finding", "genes", "frequencies", "clinvar", "tools"],
+  "properties": {
+    "id": {"description": "The ID of the record in the integrated callset, or that of the finding in findings.json.", "type": "string", "minLength": 1},
+    "kind": {"enum": ["variant", "finding"]},
+    "rank": {"description": "1 and the number of candidates with more points. Candidates with the same points have the same rank.", "type": "integer", "minimum": 1},
+    "points": {"description": "The sum of the points in reasons. It can be negative.", "type": "integer"},
+    "gene": {"description": "The gene_id of the gene whose reasons count: the one with the most points. Null if no gene is known.", "type": ["string", "null"], "minLength": 1},
+    "reasons": {"description": "Why it has this place, with the most points first. Reasons for other genes are only in genes.", "type": "array", "items": {"$ref": "#/$defs/reason"}},
+    "variant": {
+      "description": "The record of the integrated callset. Null for a finding.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["contig", "position", "end", "reference", "alternative", "class", "type", "length", "tier", "why_check", "zygosity", "expected_copies", "share", "genotype", "phase_set",
+                   "in_deletion", "in_duplication", "same_event", "modules", "findings", "confirm"],
+      "properties": {
+        "contig": {"type": "string", "minLength": 1},
+        "position": {"description": "As in the VCF file, so it starts at 1.", "type": "integer", "minimum": 0},
+        "end": {"description": "The last base.", "type": "integer", "minimum": 0},
+        "reference": {"description": "Null if it has more than 100 bases. The callset has them.", "type": ["string", "null"]},
+        "alternative": {"description": "As reference.", "type": ["string", "null"]},
+        "class": {"enum": ["small", "structural", "copy_number"]},
+        "type": {"description": "Such as DEL. Null for a small variant.", "type": ["string", "null"]},
+        "length": {"description": "The bases that change. Null for a breakend, and if nobody knows it.", "type": ["integer", "null"], "minimum": 0},
+        "tier": {"description": "FILTER of the callset: PASS, check, or MOSAIC;check.", "type": "string", "minLength": 1},
+        "why_check": {"description": "The reasons for the tier check. The callset can have reasons that this version does not know.", "$ref": "#/$defs/names"},
+        "zygosity": {"type": "string", "minLength": 1},
+        "expected_copies": {"type": "string", "minLength": 1},
+        "share": {"description": "Of the molecules of chrM. Null for other contigs.", "type": ["number", "null"]},
+        "genotype": {"description": "As in the callset. Use zygosity instead.", "type": "string", "minLength": 1},
+        "phase_set": {"type": ["string", "null"]},
+        "in_deletion": {"$ref": "#/$defs/names"},
+        "in_duplication": {"$ref": "#/$defs/names"},
+        "same_event": {"description": "Other records of the same event. Count or report such an event once.", "$ref": "#/$defs/names"},
+        "modules": {"$ref": "#/$defs/names"},
+        "findings": {"description": "The findings of modules about it, by their ID in findings.json.", "$ref": "#/$defs/names"},
+        "confirm": {"description": "The rules by which another method has to confirm it.", "$ref": "#/$defs/names"}
+      }
+    },
+    "finding": {
+      "description": "Null for a variant. findings.json has all of it.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["module", "locus", "title", "kind", "summary", "regions", "confirm", "limitations"],
+      "properties": {
+        "module": {"type": "string", "minLength": 1},
+        "locus": {"type": "string", "minLength": 1},
+        "title": {"type": "string", "minLength": 1},
+        "kind": {"type": "string", "minLength": 1},
+        "summary": {"description": "What was measured, and not what it means for the patient.", "type": "string", "minLength": 1},
+        "regions": {"type": "array", "items": {"type": "object"}},
+        "confirm": {"$ref": "#/$defs/names"},
+        "limitations": {"description": "What the module can never tell. Whoever shows the finding must show it too.", "$ref": "#/$defs/names"}
+      }
+    },
+    "genes": {"description": "Every gene that it touches, with the most points first.", "type": "array", "items": {"$ref": "#/$defs/gene"}},
+    "frequencies": {
+      "description": "One entry for each database, also for one without an answer. Empty for a finding.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["database", "reads", "state", "count", "number", "unit", "share", "homozygous", "hemizygous", "match", "text"],
+        "properties": {
+          "database": {"description": "The name of its file in the reference bundle, such as colorsdb_small_vcf.", "type": "string", "minLength": 1},
+          "reads": {"description": "The kind of reads behind it.", "enum": ["long", "short"]},
+          "state": {"enum": ["found", "doubtful", "not_found", "not_judged", "not_used"]},
+          "count": {"description": "How many have the variant. Null unless the state is found or doubtful.", "type": ["integer", "null"], "minimum": 0},
+          "number": {"description": "How many were judged. Null if the database does not say.", "type": ["integer", "null"], "minimum": 0},
+          "unit": {"description": "What count and number count.", "enum": ["alleles", "people", null]},
+          "share": {"description": "count / number.", "type": ["number", "null"], "minimum": 0},
+          "homozygous": {"description": "The people with the variant on both copies. Null if the database does not say.", "type": ["integer", "null"], "minimum": 0},
+          "hemizygous": {"description": "The people with the variant on their only copy, such as men for chrX. Null if the database does not say.", "type": ["integer", "null"], "minimum": 0},
+          "match": {
+            "description": "Which record of the database it is. Null without one.",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["id", "rule", "contig", "position", "end", "length", "others"],
+            "properties": {
+              "id": {"type": ["string", "null"]},
+              "rule": {"enum": ["same_alleles", "similar"]},
+              "contig": {"type": "string", "minLength": 1},
+              "position": {"type": "integer", "minimum": 0},
+              "end": {"type": "integer", "minimum": 0},
+              "length": {"type": ["integer", "null"], "minimum": 0},
+              "others": {"description": "How many other records are similar too. The most similar one is given here.", "type": "integer", "minimum": 0}
+            }
+          },
+          "text": {"description": "A sentence for the reader, such as why the database could not judge it.", "type": "string", "minLength": 1}
+        }
+      }
+    },
+    "clinvar": {
+      "description": "The records of ClinVar for the variant. Empty if there is none, or if ClinVar was not used.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "classification", "conflicting", "review", "conditions", "rule"],
+        "properties": {
+          "id": {"description": "The Variation ID.", "type": "string", "minLength": 1},
+          "classification": {"type": "string", "minLength": 1},
+          "conflicting": {"description": "The classifications of the submitters if they conflict, as ClinVar has them.", "type": ["string", "null"]},
+          "review": {"description": "The review status, such as criteria provided, single submitter.", "type": "string", "minLength": 1},
+          "conditions": {"$ref": "#/$defs/names"},
+          "rule": {"enum": ["same_alleles", "similar"]}
+        }
+      }
+    },
+    "tools": {
+      "description": "One entry for each tool, whether it looked at the variant or not. Empty for a finding, because no tool can read one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "state", "reason", "genotype", "genotype_is_assumed"],
+        "properties": {
+          "tool": {"type": "string", "minLength": 1},
+          "state": {"enum": ["annotated", "nothing", "not_given", "no_answer", "not_run"]},
+          "reason": {"description": "Why the tool has no answer, as a sentence. Null if it looked at the variant.", "type": ["string", "null"], "minLength": 1},
+          "genotype": {"description": "The genotype that the tool was given. Null if the tool reads none.", "type": ["string", "null"], "minLength": 1},
+          "genotype_is_assumed": {"description": "The callset does not state how many copies have the variant, so the genotype that the tool was given is a guess.", "type": "boolean"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "names": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "points", "source", "gene", "text"],
+      "properties": {
+        "rule": {"description": "A name of RULES.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "points": {"type": "integer"},
+        "source": {"description": "Who says so: a tool, a file of the reference bundle, a module, or integration for the callset.", "type": "string", "minLength": 1},
+        "gene": {"description": "The gene_id if it is about a gene.", "type": ["string", "null"], "minLength": 1},
+        "text": {"description": "A sentence for the reader.", "type": "string", "minLength": 1}
+      }
+    },
+    "gene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gene_id", "gene_name", "points", "reasons", "in_panel", "hpo_terms", "inheritance", "transcripts", "same_codon", "partners", "partners_left_out", "one_hit",
+                   "other_calls", "looked_at"],
+      "properties": {
+        "gene_id": {"description": "As in genes.tsv. A tool can have another version of it. For a gene that genes.tsv does not have, it is as the tool states it.", "type": "string", "minLength": 1},
+        "gene_name": {"type": "string", "minLength": 1},
+        "points": {"description": "The sum of the points of the reasons for this gene.", "type": "integer"},
+        "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "in_panel": {"description": "Null if the ranking has no gene panel.", "type": ["boolean", "null"]},
+        "hpo_terms": {"description": "The terms of the referral with a known link to this gene. Null if the ranking has no terms.", "type": ["array", "null"], "items": {"type": "string", "minLength": 1}},
+        "inheritance": {"description": "How the known diseases of the gene are inherited, by the annotations of HPO. Null if the ranking has no such file.", "type": ["array", "null"], "items": {"type": "string", "minLength": 1}},
+        "transcripts": {
+          "description": "The chosen transcripts with the effect of the variant in each, in the order of TRANSCRIPT_CHOICES. Empty if VEP says nothing about the gene.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["transcript_id", "choice", "consequences", "hgvsc", "hgvsp", "hgvs_offset", "exon", "intron", "protein_position"],
+            "properties": {
+              "transcript_id": {"description": "With its version. The names of the change belong to this transcript, and to no other one.", "type": "string", "minLength": 1},
+              "choice": {"description": "A name of TRANSCRIPT_CHOICES.", "enum": ["mane_select", "mane_plus_clinical", "canonical", "most_severe"]},
+              "consequences": {"$ref": "#/$defs/names"},
+              "hgvsc": {"description": "Such as c.123A>G, without the transcript. Null if VEP states none, as for a structural variant with approximate ends.", "type": ["string", "null"], "minLength": 1},
+              "hgvsp": {"type": ["string", "null"], "minLength": 1},
+              "hgvs_offset": {"description": "How many bases HGVS moves the change toward the end of the transcript. The position in the callset is then a different one.", "type": "integer"},
+              "exon": {"description": "Such as 3/12.", "type": ["string", "null"], "minLength": 1},
+              "intron": {"type": ["string", "null"], "minLength": 1},
+              "protein_position": {"description": "The amino acids that it changes, such as 34 or 34-36. Null outside of the coding sequence.", "type": ["string", "null"], "minLength": 1}
+            }
+          }
+        },
+        "same_codon": {
+          "description": "The other candidates that change the same codon, and are or can be on the same copy. VEP judged each of them alone.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "phase", "text"],
+            "properties": {"id": {"type": "string", "minLength": 1}, "phase": {"enum": ["same_copy", "unknown"]}, "text": {"type": "string", "minLength": 1}}
+          }
+        },
+        "partners": {
+          "description": "The other candidates in the gene that could hit its other copy, and what is known about the copies.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "phase", "text"],
+            "properties": {
+              "id": {"description": "The id of the other candidate.", "type": "string", "minLength": 1},
+              "phase": {"enum": ["other_copy", "same_copy", "unknown"]},
+              "text": {"description": "Who says so, or why nobody knows it.", "type": "string", "minLength": 1}
+            }
+          }
+        },
+        "partners_left_out": {
+          "description": "The other candidates in the gene that were not compared, because one of the two is frequent or common, and neither ClinVar nor a module says that it matters.",
+          "$ref": "#/$defs/names"
+        },
+        "one_hit": {
+          "description": "For a recessive gene with a hit on one copy, and without a candidate that can be on the other one: where the second hit could be, as text for the reader. Otherwise null.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "other_calls": {
+          "description": "The calls in this gene that are no candidates. annotated.vcf.gz has them, with the gene in GENE. Null if VEP did not run.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["calls", "not_frequent"],
+          "properties": {
+            "calls": {"type": "integer", "minimum": 0},
+            "not_frequent": {"description": "Those that no database has more often than the limit for a frequent variant. Null if no database was used.", "type": ["integer", "null"], "minimum": 0}
+          }
+        },
+        "looked_at": {
+          "description": "Whether the gene was looked at, from genes.tsv. Null if the callset has no such gene.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["small", "structural", "copy_number", "phase", "phase_weakest_link"],
+          "properties": {
+            "small": {"enum": ["yes", "partly", "no"]},
+            "structural": {"enum": ["yes", "partly", "no"]},
+            "copy_number": {"enum": ["yes", "partly", "no"]},
+            "phase": {"type": "string", "minLength": 1},
+            "phase_weakest_link": {"description": "The weakest link of the phase in the gene. A partner on the other copy is only as sure as this link.", "type": ["string", "null"]}
+          }
+        }
+      }
+    }
+  }
+}

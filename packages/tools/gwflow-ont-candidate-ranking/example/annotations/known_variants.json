@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "tool": "known_variants",
+  "version": "1.0",
+  "databases": [],
+  "reads_genotypes": false,
+  "unless_stated": {
+    "small": [
+      {
+        "database": "colorsdb_small_vcf",
+        "reads": "long",
+        "state": "not_found",
+        "count": null,
+        "number": null,
+        "unit": null,
+        "share": null,
+        "homozygous": null,
+        "hemizygous": null,
+        "match": null,
+        "text": "As the test says."
+      },
+      {
+        "database": "gnomad_small_vcf",
+        "reads": "short",
+        "state": "not_used",
+        "count": null,
+        "number": null,
+        "unit": null,
+        "share": null,
+        "homozygous": null,
+        "hemizygous": null,
+        "match": null,
+        "text": "As the test says."
+      }
+    ],
+    "structural": [
+      {
+        "database": "colorsdb_sv_vcf",
+        "reads": "long",
+        "state": "not_found",
+        "count": null,
+        "number": null,
+        "unit": null,
+        "share": null,
+        "homozygous": null,
+        "hemizygous": null,
+        "match": null,
+        "text": "As the test says."
+      },
+      {
+        "database": "gnomad_sv_vcf",
+        "reads": "short",
+        "state": "not_found",
+        "count": null,
+        "number": null,
+        "unit": null,
+        "share": null,
+        "homozygous": null,
+        "hemizygous": null,
+        "match": null,
+        "text": "As the test says."
+      }
+    ]
+  },
+  "limitations": [],
+  "left_out": [],
+  "annotated": 1,
+  "records": 6,
+  "given": 6,
+  "nothing": 5
+}

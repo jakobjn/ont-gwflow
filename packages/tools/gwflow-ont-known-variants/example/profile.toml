@@ -1,0 +1,10 @@
+# Values for this small example. Those of a pipeline belong to its science profile.
+[known_variants]
+max_distance = 100
+min_size_ratio = 0.7
+min_overlap = 0.8
+
+[resources]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"

@@ -1,0 +1,6 @@
+contig	start	end	gene_id	gene_name	gene_type	copies	small	small_share	small_exon_share	small_reasons	structural	structural_share	structural_reasons	copy_number	copy_number_share	copy_number_reasons	phase	phase_weakest_link	phase_no_genotype	modules
+chr1	10000	20000	ENSG_GENE_A.1	GENE_A	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.
+chr1	40000	50000	ENSG_GENE_B.1	GENE_B	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.
+chr1	81000	84000	ENSG_GENE_C.1	GENE_C	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.
+chrX	20000	30000	ENSG_GENE_X.1	GENE_X	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.
+chrM	100	1000	ENSG_MT-A.1	MT-A	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.

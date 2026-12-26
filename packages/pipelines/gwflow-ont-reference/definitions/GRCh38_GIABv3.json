@@ -295,7 +295,7 @@
       "version": "Exomiser data 2512",
       "license": "Not stated",
       "clinical_use": "unclear",
-      "note": "The checksum is the MD5 that Google Cloud Storage states. The publisher states no license for the data, which come from several databases."
+      "note": "The checksum is the MD5 that Google Cloud Storage states. The publisher states no license for the data as a whole. The documentation of Exomiser says that the scores REVEL, AlphaMissense, and SpliceAI among them are for non-commercial or research use only."
     },
     "exomiser_phenotype": {
       "file": "2512_phenotype.zip",
@@ -304,7 +304,7 @@
       "version": "Exomiser data 2512",
       "license": "Not stated",
       "clinical_use": "unclear",
-      "note": "The checksum is the MD5 that Google Cloud Storage states. The publisher states no license for the data, which come from several databases."
+      "note": "The checksum is the MD5 that Google Cloud Storage states. The publisher states no license for the data as a whole. The documentation of Exomiser says that the scores REVEL, AlphaMissense, and SpliceAI among them are for non-commercial or research use only."
     },
     "svanna_db": {
       "file": "2605_hg38.svanna.zip",
@@ -312,6 +312,48 @@
       "checksum": "md5:25638026f7b33b7c19bf0fd5fa9a5ef2",
       "version": "SvAnna data 2605",
       "license": "CC BY 4.0"
+    },
+    "hpo_terms": {
+      "file": "hp.obo",
+      "url": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-12-09/hp.obo",
+      "checksum": "sha256:af1b95a96840e915d9560005d736443c106d3fc6274f1e88b4536e8089ea53b4",
+      "version": "HPO v2026-12-09",
+      "license": "HPO license (https://hpo.jax.org/license)",
+      "note": "This product uses the Human Phenotype Ontology (v2026-12-09). Find out more at http://www.human-phenotype-ontology.org. Its license asks for this sentence, for the version, and for unchanged files."
+    },
+    "hpo_genes": {
+      "file": "phenotype_to_genes.txt",
+      "url": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-12-09/phenotype_to_genes.txt",
+      "checksum": "sha256:b49683b6cd3e89660367dc83367cee6fa32c55ce681dfbcc96f4b666f70463ab",
+      "version": "HPO v2026-12-09",
+      "license": "HPO license (https://hpo.jax.org/license)",
+      "clinical_use": "unclear",
+      "note": "The genes of each symptom, for the ranking. HPO makes it from phenotype.hpoa. It has annotations that HPO took from the texts of OMIM, and HPO says: 'you need to contact OMIM in order to reuse these annotations in other software products'. This product uses the Human Phenotype Ontology (v2026-12-09). Find out more at http://www.human-phenotype-ontology.org. Its license asks for this sentence, for the version, and for unchanged files."
+    },
+    "hpo_json": {
+      "file": "hp.json",
+      "url": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-12-09/hp.json",
+      "checksum": "sha256:2f2b06e78020bb00dc85bc14427f3a4412448e3a90438ffd180a628b8368553f",
+      "version": "HPO v2026-12-09",
+      "license": "HPO license (https://hpo.jax.org/license)",
+      "note": "For SvAnna. This product uses the Human Phenotype Ontology (v2026-12-09). Find out more at http://www.human-phenotype-ontology.org. Its license asks for this sentence, for the version, and for unchanged files."
+    },
+    "hpo_annotations": {
+      "file": "phenotype.hpoa",
+      "url": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-12-09/phenotype.hpoa",
+      "checksum": "sha256:ea804e729c3560e095bfe88b475911006c4abc9150bd64eedb7a0cb0d84e9f74",
+      "version": "HPO v2026-12-09",
+      "license": "HPO license (https://hpo.jax.org/license)",
+      "clinical_use": "unclear",
+      "note": "The symptoms of each disease, for SvAnna. It has annotations that HPO took from the texts of OMIM, and HPO says: 'you need to contact OMIM in order to reuse these annotations in other software products'. Its entries from Orphanet have the license CC BY 4.0. This product uses the Human Phenotype Ontology (v2026-12-09). Find out more at http://www.human-phenotype-ontology.org. Its license asks for this sentence, for the version, and for unchanged files."
+    },
+    "gene_names": {
+      "file": "hgnc_complete_set_2026-12-01.txt",
+      "url": "https://storage.googleapis.com/public-download-files/hgnc/archive/archive/monthly/tsv/hgnc_complete_set_2026-12-01.txt",
+      "checksum": "md5:85dc565196c99c0326337db6a590c6e0",
+      "version": "HGNC 2026-12-01",
+      "license": "CC0 1.0",
+      "note": "The names and numbers of the genes, for the ranking and for SvAnna. The checksum is the MD5 that Google Cloud Storage states."
     },
     "contamination_ud": {
       "file": "1000g.phase3.10k.b38.vcf.gz.dat.UD",

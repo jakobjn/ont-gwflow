@@ -1,0 +1,4 @@
+hgnc_id	symbol	name	locus_group	locus_type	status	location	alias_symbol	alias_name	prev_symbol	prev_name	gene_group	gene_group_id	date_approved_reserved	date_symbol_changed	date_name_changed	date_modified	entrez_id	ensembl_gene_id
+HGNC:101	GENE_A	invented	protein-coding gene	gene with protein product	Approved												101	ENSG_GENE_A
+HGNC:102	GENE_B	invented	protein-coding gene	gene with protein product	Approved												102	ENSG_GENE_B
+HGNC:103	GENE_X	invented	protein-coding gene	gene with protein product	Approved												103	ENSG_GENE_X

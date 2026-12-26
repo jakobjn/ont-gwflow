@@ -220,6 +220,38 @@ walltime = "00:10:00"
 memory = "4g"
 walltime = "04:00:00"
 
+# The annotation and the ranking of the candidates. The science profile switches AnnotSV, Exomiser, and SvAnna off, because of their licenses. Nobody has run any of these with a real sample.
+[resources.annotation.vep]
+cores = 4
+memory = "8g"
+walltime = "08:00:00"
+small_memory = "2g"
+small_walltime = "01:00:00"
+
+[resources.annotation.known_variants]
+cores = 2
+memory = "2g"
+walltime = "04:00:00"
+
+[resources.annotation.annotsv]
+memory = "16g"
+walltime = "08:00:00"
+
+# Exomiser and SvAnna each unpack their data into the work directory of every sample: about 80 GB for Exomiser, and 1.4 GB for SvAnna.
+[resources.annotation.exomiser]
+cores = 2
+memory = "32g"
+walltime = "12:00:00"
+
+[resources.annotation.svanna]
+cores = 2
+memory = "32g"
+walltime = "04:00:00"
+
+[resources.annotation.candidate_ranking]
+memory = "2g"
+walltime = "01:00:00"
+
 # This reads every result of a sample once for its checksum, also both alignments.
 [resources.review]
 memory = "1g"
@@ -230,7 +262,7 @@ memory = "1g"
 walltime = "01:00:00"
 
 # Development builds have no published images. Name local ones by stage, and by Task within the stages `align`, `sv`, `cnv`, `calls`,
-# `backbone`, and `modules`.
+# `backbone`, `modules`, and `annotation`.
 # [images]
 # intake = "/shared/images/gwflow-ont-read-intake.sif"
 # deepvariant = "/shared/images/gwflow-ont-deepvariant.sif"
@@ -279,3 +311,10 @@ walltime = "01:00:00"
 # severus = "/shared/images/gwflow-ont-severus.sif"
 # modkit = "/shared/images/gwflow-ont-modkit.sif"
 # unassessed = "/shared/images/gwflow-ont-unassessed.sif"
+# [images.annotation]
+# vep = "/shared/images/gwflow-ont-vep.sif"
+# known_variants = "/shared/images/gwflow-ont-known-variants.sif"
+# annotsv = "/shared/images/gwflow-ont-annotsv.sif"
+# exomiser = "/shared/images/gwflow-ont-exomiser.sif"
+# svanna = "/shared/images/gwflow-ont-svanna.sif"
+# candidate_ranking = "/shared/images/gwflow-ont-candidate-ranking.sif"

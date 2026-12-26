@@ -5,6 +5,8 @@ from pathlib import Path
 
 from gwflow_ont_samples import ManifestError, RunManifest
 
+from . import closed_files
+
 
 def load_run(path):
     """Load the normalised manifest that `validate` wrote. gwflow does this on every command, so no reads are opened."""
@@ -12,6 +14,23 @@ def load_run(path):
     if unread := [sample.run_key(run) for sample in manifest.open_samples for run in sample.runs if run.records is None]:
         raise ManifestError([f"{', '.join(unread)}: not checked yet. Run `gwflow-ont-production validate`"])
     return manifest
+
+
+def referral_file(directory, sample):
+    """The file with what the annotation reads of a referral. It is an input of a Task and in no command, because other users can read those.
+
+    It is written only if its content changed, or gwflow would repeat the annotation. So a correction in the run manifest always counts, and no other sample is annotated again.
+    """
+    path = directory / f"{sample.key}.json"
+    document = {"hpo_terms": list(sample.referral.hpo_terms), "gene_panel": sample.referral.gene_panel}
+    try:
+        current = json.loads(path.read_text())
+    except (FileNotFoundError, ValueError):
+        current = None
+    if current != document:
+        directory.mkdir(exist_ok=True)
+        closed_files.write(path, document)
+    return path
 
 
 def accepted_models(bundle):

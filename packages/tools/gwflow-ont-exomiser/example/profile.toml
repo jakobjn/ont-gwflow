@@ -1,0 +1,13 @@
+# Values for this small example. Those of a pipeline belong to its science profile.
+[exomiser]
+dominant_share = 0.001
+homozygous_share = 0.001
+compound_share = 0.02
+mitochondrial_share = 0.002
+min_gene_score = 0.501
+predictors = ["MVP"]
+
+[resources]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
