@@ -6,7 +6,8 @@ from pathlib import Path
 
 import integrated_files as files
 import pytest
-from evidence_files import compressed
+from evidence_files import CONTIGS, compressed
+from family_files import family_files
 from gwflow_ont_annotation_result import ANNOTATION_SCHEMA, LINE_SCHEMA
 from gwflow_ont_integrated_callset import FINDINGS_SCHEMA
 from gwflow_ont_ranked_candidates import CANDIDATE_SCHEMA, INFO, RANKING_SCHEMA, RULES
@@ -15,7 +16,7 @@ from integrated_files import deletion, depth_deletion, module, record
 
 PARAMETERS = {
     "points": {"effect_unknown": 1, "structural_in_gene": 0, "clinvar_pathogenic": 6, "clinvar_conflicting": 2, "clinvar_benign": -4, "panel_gene": 3, "hpo_gene": 4, "never_seen": 1, "frequent": -3,
-               "common": -8, "every_copy": 2, "other_copy": 3, "maybe_other_copy": 1, "check": -1, "same_codon": 1, "annotsv_pathogenic": 5, "annotsv_benign": -2, "exomiser_top": 2, "svanna_top": 2},
+               "common": -8, "every_copy": 2, "other_copy": 3, "maybe_other_copy": 1, "new": 4, "check": -1, "same_codon": 1, "annotsv_pathogenic": 5, "annotsv_benign": -2, "exomiser_top": 2, "svanna_top": 2},
     "consequences": {"transcript_ablation": 5, "stop_gained": 5, "missense_variant": 3, "splice_region_variant": 1}, "findings": {"pathogenic_motif": 5, "same_copies": 0, "other": 1},
     "frequent_share": 0.01, "common_share": 0.05, "min_number": 200, "top_places": 10}
 DATABASES = [{"name": "colorsdb_small_vcf", "used_by": "known_variants", "version": "v1.2.0"}, {"name": "gnomad_small_vcf", "used_by": "known_variants"},
@@ -93,10 +94,10 @@ def rank(run_directory, runtime_image):
         request = {"parameters": parameters, "databases": databases, "samples": {}}
         for sample, parts in samples.items():
             assert schema_problems(parts["findings"], FINDINGS_SCHEMA) == []
-            tools = parts.get("tools", {})
-            request["samples"][sample] = {"tools": [name.removesuffix(".json") for name in tools if name.endswith(".json")], "knowledge": [*bundle]}
+            tools, family = parts.get("tools", {}), parts.get("family", {})
+            request["samples"][sample] = {"tools": [name.removesuffix(".json") for name in tools if name.endswith(".json")], "knowledge": [*bundle], "family": [*family]}
             given |= {f"{sample}/{name}": content for name, content in {"integrated.vcf.gz": parts["vcf"], "findings.json": parts["findings"], "genes.tsv": parts["genes"], "unused": "unused",
-                                                                        "referral.json": NOTHING | parts.get("referral", {}), **tools}.items()}
+                                                                        "referral.json": NOTHING | parts.get("referral", {}), **tools, **family}.items()}
         given["samples.json"] = request
         run = run_directory(Path(__file__).with_name("samples.py"), files=given, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-candidate-ranking")}, cores=2, memory="16g")
         run.run()
@@ -537,9 +538,12 @@ def test_a_wrong_result_of_a_tool_stops_the_ranking_and_the_job_log_names_nobody
     sample = referred({"hpo_terms": ["HP:0001250"], "gene_panel": "epilepsy 3.1"})
     line = {"id": "in_G9", "transcripts": [effect("G1", "stop_gained")]}
     turned = [{"id": name, "transcripts": [effect("G1", "stop_gained")]} for name in ("in_G2", "in_G1")]
+    records = [record("chr1", number * 1000 + 500, name=f"in_G{number}") for number in (1, 2, 3)]
+    others = {"family": family_of(records[:2], {})}, {"family": family_of([*records, record("chr1", 9000, name="in_G9")], {})}, {"family": family_of([records[0], record("chr1", 2400, name="in_G9"), records[2]], {})}
     broken = LINKS.replace("hpo_id\thpo_name", "gene\tterm")
     for change, bundle, reason in (({"tools": says("vep", [line], 3)}, BUNDLE, "The result of vep has records that the callset does not have, or has them in another order"),
                                    ({"tools": says("vep", turned, 3)}, BUNDLE, "The result of vep has records"),
+                                   *((other, BUNDLE, "The result about the parents has other records than the callset") for other in others),
                                    ({"vcf": sample["vcf"][:-28]}, BUNDLE, "integrated.vcf.gz is incomplete: it has no end marker"),
                                    ({"referral": {"hpo_terms": 7}}, BUNDLE, "A file could not be read. The messages are in rank.log"),
                                    ({}, BUNDLE | {"hpo_genes": broken}, "phenotype_to_genes.txt has other columns than expected")):
@@ -556,3 +560,92 @@ def test_other_users_can_read_neither_the_files_nor_the_referral_in_the_command(
     assert {secret: files.open_to_others(run, secret) for secret in ("HP:0001250", "epilepsy", "in_G1")} == {"HP:0001250": [], "epilepsy": [], "in_G1": []}
     commands = [path.read_text() for path in run.path.glob(".gwf*/**/*") if path.is_file() and b"\0" not in path.read_bytes()[:1000] and "rank.log" in path.read_text()]
     assert commands and not any(text in command for command in commands for text in ("HP:0001250", "epilepsy", "in_G1"))
+
+
+def family_of(records, says, state="compared"):
+    """The two files of the family result that the ranking reads. Unless `says` has another answer for a record, both parents have it, and nobody knows on which copy it is."""
+    order = [*CONTIGS]
+    rows = [(contig, position, name, ref, alt, tier, info["CLASS"], info["ZYGOSITY"], {"ORIGIN": "inherited", "MOTHER": "some_copies", "FATHER": "some_copies"} | says.get(name, {}))
+            for contig, position, name, ref, alt, _, tier, info, *_ in sorted(records, key=lambda record: (order.index(record[0]), record[1]))]
+    content = family_files(state, records=rows, joint=[])
+    return {name: json.loads(content[name]) if name == "family.json" else content[name] for name in ("family.json", "origins.vcf.gz") if name in content}
+
+
+def copy_of(parent, by="genotypes"):
+    return {"COPY": parent, "COPY_BY": by}
+
+
+def test_the_parents_say_what_the_reads_leave_open_and_both_are_shown(rank):
+    pairs = {  # The genotype with its phase set, and the parent who gave the copy
+        "G1": [("a1", "0|1:900", "mother"), ("a2", "1|0:1150", "father")], "G2": [("b1", "0|1:900", "mother"), ("b2", "1|0:2150", "mother")],
+        "G3": [("c1", "0|1:900", None), ("c2", "0/1", "father")], "G4": [("d1", "0|1:900", "mother"), ("d2", "1|0:900", "mother")], "G5": [("e1", "0|1:900", "mother"), ("e2", "1|0:900", "father")]}
+    records = [record("chr1", int(gene[1:]) * 1000 + 100 * place, name=name, genotype=genotype) for gene, pair in pairs.items() for place, (name, genotype, _) in enumerate(pair, 1)]
+    records += [deletion("chr1", 6100, 6900, name="f_del"), record("chr1", 6500, name="f_in", genotype="1/1", zygosity="hemizygous", IN_DELETION="f_del"), record("chr1", 7100, name="g1")]
+    copies = {name: parent for pair in pairs.values() for name, _, parent in pair} | {"f_del": "father", "f_in": "mother", "g1": "mother"}
+    genes = {name: gene for gene, pair in pairs.items() for name, _, _ in pair} | {"f_del": "G6", "f_in": "G6", "g1": "G7"}
+    lines = [{"id": name, "transcripts": [effect(gene, "missense_variant", protein="7" if gene in ("G1", "G2") else None)]} for name, gene in genes.items()]
+    repeat = module("repeats", "G7", ("pathogenic_motif", "It is long."), genes=["G7"], regions=[("chr1", 7500, 7600)])
+    alone = {"vcf": files.callset(records), "findings": files.findings(repeat), "genes": genes_of(*range(1, 8)), "tools": says("vep", lines, len(records))}
+    answers = {name: copy_of(parent) for name, parent in copies.items() if parent}
+    states = {"S1": "compared", "S3": "withheld", "S4": "not_compared"}
+    _, found = rank(S2=alone, **{sample: alone | {"family": family_of(records, answers, state)} for sample, state in states.items()})
+
+    def partners(sample):
+        return {name: [(partner["phase"], partner["reads_say"], partner["parents_say"]) for partner in candidate["genes"][0]["partners"]] for name, candidate in found[sample].by_id.items()}
+
+    expected = {"a": ("other_copy", "unknown", "other_copy"), "b": ("same_copy", "unknown", "same_copy"), "c": ("unknown", "unknown", "unknown"), "d": ("unknown", "other_copy", "same_copy"),
+                "e": ("other_copy", "other_copy", "other_copy")}
+    expected = {f"{name}{number}": [says] for name, says in expected.items() for number in (1, 2)} | {
+        "f_del": [("other_copy", "other_copy", "other_copy")], "f_in": [("other_copy", "other_copy", "other_copy")], "g1": [("unknown", "unknown", "unknown")], "repeats/G7/1": [("unknown", "unknown", "unknown")]}
+    assert partners("S1") == expected
+    text = {name: found["S1"].by_id[name]["genes"][0]["partners"][0]["text"] for name in ("a1", "b1", "c1", "d1")}
+    assert text == {
+        "a1": "They are in different phase sets, 900 and 1150. By the parents, a1 is on the copy from the mother, and a2 is on the copy from the father.",
+        "b1": "They are in different phase sets, 900 and 2150. By the parents, b1 is on the copy from the mother, and b2 is on the copy from the mother.", "c1": "c2 has no phase.",
+        "d1": "The reads and the parents contradict each other. Both are in the phase set 900, as 0|1 and 1|0. By the parents, d1 is on the copy from the mother, and d2 is on the copy from the mother."}
+    # Whoever says that there is a second hit is named as the source.
+    reasons = {name: {reason["rule"]: reason["source"] for reason in found["S1"].by_id[name]["reasons"] if "copy" in reason["rule"]} for name in ("a1", "b1", "c1", "d1", "e1")}
+    assert reasons == {"a1": {"other_copy": "inheritance"}, "b1": {}, "c1": {"maybe_other_copy": "integration"}, "d1": {"maybe_other_copy": "integration"}, "e1": {"other_copy": "integration"}}
+    # Two changes of one codon on different copies have no effect together.
+    codons = {name: [(entry["id"], entry["phase"], entry["parents_say"]) for entry in found["S1"].by_id[name]["genes"][0]["same_codon"]] for name in ("a1", "b1")}
+    assert codons == {"a1": [], "b1": [("b2", "same_copy", "same_copy")]}
+
+    # Without the parents, only the reads speak. A result that the laboratory withholds looks like that of a sample whose parents were not compared.
+    assert partners("S2") == {name: [(reads, reads, None)] for name, [(_, reads, _)] in expected.items()}
+    for sample in ("S3", "S4"):
+        assert found[sample].candidates == found["S2"].candidates and found[sample].records == found["S2"].records
+    without = {sample: found[sample].ranking | {"not_used": [entry for entry in found[sample].ranking["not_used"] if entry["what"] != "parents"], "sample": None} for sample in ("S2", "S3", "S4")}
+    assert without["S2"] == without["S3"] == without["S4"]
+    told = {sample: [entry["text"] for entry in found[sample].ranking["not_used"] if entry["what"] == "parents"] for sample in found}
+    assert told == {"S1": [], "S2": [], "S3": ["The comparison is not shown, because the laboratory has to settle a question about the samples first."],
+                    "S4": ["A quality gate stopped the sample of the mother. The family has no father in the run manifest."]}
+
+
+def test_a_variant_that_can_be_new_has_points_and_never_becomes_a_candidate_for_that_alone(rank):
+    answers = {
+        "new": {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "absent", "MOTHER_READS": "0,20,1", "FATHER_READS": "0,1,0", "PARENT_NOTES": "mother/deletion"} | copy_of("father", "reads"),
+        "maybe": {"ORIGIN": "maybe_parent", "MOTHER": "reads", "FATHER": "absent", "MOTHER_READS": "1,20,0", "FATHER_READS": "0,18,0"},
+        "nobody": {"ORIGIN": "not_known", "MOTHER": "not_known", "FATHER": "absent"}, "deep": {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "absent"},
+        "on_X": {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "no_copy"} | copy_of("mother", "karyotype")}
+    records = [record("chr1", number * 1000 + 500, name=name) for number, name in enumerate(("new", "maybe", "nobody", "deep"), 1)] + [record("chrX", 25_000, name="on_X", genotype="1", zygosity="hemizygous", copies="1")]
+    lines = [{"id": name, "transcripts": [effect(gene, "intron_variant" if name == "deep" else "missense_variant")]} for name, gene in (("new", "G1"), ("maybe", "G2"), ("nobody", "G3"), ("deep", "G4"), ("on_X", "GX"))]
+    sample = {"vcf": files.callset(records), "findings": files.findings(module("homozygosity", "chr1", ("same_copies", "Both copies are the same."))), "genes": genes_of(1, 2, 3, 4), "tools": says("vep", lines, 5)}
+    family = family_of(records, answers)
+    one_parent = json.loads(json.dumps(family["family.json"]))
+    one_parent["parents"][1] |= {"compared": False, "consent": None, "reason": {"cause": "closed", "text": "The sample of the father is closed in the run manifest, so it was not compared."}}
+    _, found = rank(S1=sample | {"family": family}, S2=sample | {"family": family | {"family.json": one_parent}}, S3=sample)
+    result = found["S1"]
+    assert result.why("new") == {"consequence": 3, "new": 4} and result.why("on_X") == {"consequence": 3, "every_copy": 2, "new": 4} and result.why("maybe") == result.why("nobody") == {"consequence": 3}
+    assert result.records["deep"]["NOT_RANKED"] == "no_effect"
+    texts = {name: (reason["source"], reason["text"]) for name in ("new", "on_X") for reason in result.by_id[name]["reasons"] if reason["rule"] == "new"}
+    assert texts == {
+        "new": ("inheritance", "It can be new: the mother has 20 reads like the reference and none that shows it, and the father has 1 read like the reference and none that shows it. This is no proof"),
+        "on_X": ("inheritance", "It can be new: the mother does not have it, and the father gives no copy of this place. This is no proof")}
+    assert result.by_id["new"]["parents"] == {"origin": "new", "mother": "absent", "father": "absent", "notes": ["mother/deletion"], "copy": "father", "copy_by": "reads"}
+    assert result.by_id["nobody"]["parents"] == {"origin": "not_known", "mother": "not_known", "father": "absent", "notes": [], "copy": None, "copy_by": None}
+    assert result.by_id["homozygosity/chr1/1"]["parents"] is None and all(candidate["parents"] is None for candidate in found["S3"].candidates)
+    # Whoever reads this has to know what the comparison cannot tell, and which parent is missing.
+    assert result.ranking["parents"] == {"compared": ["mother", "father"], "limitations": family["family.json"]["limitations"]} and found["S3"].ranking["parents"] is None
+    assert found["S2"].ranking["parents"]["compared"] == ["mother"]
+    assert [entry["text"] for entry in found["S2"].ranking["not_used"] if entry["what"] == "parents"] == ["The sample of the father is closed in the run manifest, so it was not compared."]
+    assert {sample: any("does not know the parents" in text for text in found[sample].ranking["limitations"]) for sample in found} == {"S1": False, "S2": False, "S3": True}

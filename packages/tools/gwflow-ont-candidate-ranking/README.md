@@ -4,23 +4,25 @@ Puts the variants and findings of one sample into the order in which a person sh
 
 [gwflow-ont-ranked-candidates](../../types/gwflow-ont-ranked-candidates) explains every file and every name in them, and what a reader may conclude. This page says how the files are made.
 
-`candidate_ranking(annotations=, referral=, knowledge=, databases=, parameters=RankingParameters(...), resources=, image=)` retains the files of `RankedCandidates` under the names of its fields, and `versions`.
+`candidate_ranking(annotations=, referral=, knowledge=, databases=, parameters=RankingParameters(...), family=None, resources=, image=)` retains the files of `RankedCandidates` under the names of its fields, and `versions`.
 
 | Input | Content |
 | --- | --- |
 | `annotations` | `Annotations(callset, tools)`: the [integrated callset](../../types/gwflow-ont-integrated-callset), and for **every** name in `TOOLS` either its [two files](../../types/gwflow-ont-annotation-result) or a sentence for the reader that says why it did not run |
 | `referral` | A JSON file with `hpo_terms`, a list, and `gene_panel`, a name or null. It is a file because other users can read a command. |
 | `knowledge` | `GeneKnowledge(hpo_terms=, hpo_genes=, gene_names=, gene_panels=)`: `hp.obo` and `phenotype_to_genes.txt` of the Human Phenotype Ontology, the complete set of HGNC, and a table of the laboratory with the columns `panel` and `gene`. Each can be missing. |
+| `family` | For the proband of a family, the [`FamilyResult`](../../types/gwflow-ont-family-result). The ranking reads `family.json` and `origins.vcf.gz`. |
 | `databases` | A `Database` for each file of the reference bundle that a tool reads, also for those that the bundle does not have. They are only for the list of versions. |
 
 ## How the order is made
 
 1. It goes through the callset and the results of all tools once, in the order of the callset. **A tool that answers about a record that is not there, or in another order, stops the Task.**
 2. A record is a candidate if there is a reason to look at it: a consequence with points, an effect that nobody knows, a structural variant in a gene, a classification in ClinVar, a finding of a module, an opinion of AnnotSV, Exomiser, or SvAnna, or another call in the same codon.
-   A gene of the panel, a rare variant, or a second hit is no reason alone. **Every other record stays in `annotated.vcf.gz` and says why it is no candidate.**
+   A gene of the panel, a rare variant, a second hit, or a variant that can be new is no reason alone. **Every other record stays in `annotated.vcf.gz` and says why it is no candidate.**
 3. The findings of modules without a record become candidates too. No tool has seen them, so they only have the points of their kind and of their gene.
 4. Two candidates in one gene can be a hit on both copies. The phase, or a deletion around the other variant, says whether they are on different copies. If nobody knows, the candidate says so and gets fewer points. That is always so with three copies or in a duplication, because a phase knows only two sides. Where the sample has only one copy of the gene,
    there is no other one to hit, unless a duplication adds one.
+   **If the parents were compared, they also say on which copy each of the two is.** This settles most pairs that the reads leave open. If the reads and the parents contradict each other, nobody knows it, and the candidate shows both statements.
 5. The points of all reasons are added up. **If a variant touches several genes, only the gene with the most points counts**, or a long deletion would always be the first one.
 
 Four things that this order does on purpose:
@@ -33,6 +35,9 @@ Four things that this order does on purpose:
 
 **Genes are compared by their ID without its version**, because VEP and the annotation of the callset can have different versions. HPO names genes by their NCBI number and symbol, and a panel can have an earlier name. `gene_names` translates both. An earlier name that two genes had
 says nothing. Without this file, only the symbols of the annotation count. Every name that stays unknown is in the result. In HPO 2026-12-09, all 5,283 genes have the current symbol of HGNC 2026-12-01, and 3 of them have no Ensembl ID there.
+
+**The parents change nothing else.** A variant from a healthy parent keeps its points, because it can still cause a recessive disease, and a parent can have a disease without knowing it. `parents` of each candidate says where it is from. If the laboratory withholds the comparison, the ranking is the same as without parents,
+and only a sentence in `not_used` says so. Findings of modules are not compared here. `findings` of `family.json` says whether a parent has a finding at the same place.
 
 A term of HPO that was merged or replaced counts as its successor. The points for HPO are the share of the usable terms of the referral to which the gene is linked, rounded, and at least 1. `phenotype_to_genes.txt` already has the more general terms, so a general term of the
 referral finds the genes of the special ones below it, and not the other way round.

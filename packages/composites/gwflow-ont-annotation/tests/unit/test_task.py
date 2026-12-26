@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from gwflow_ont_annotation import AnnotationParameters, AnnotationReferences, annotation, not_run
+from gwflow_ont_family_result import FamilyResult
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_ranked_candidates import RankedCandidates
 
@@ -26,7 +27,7 @@ class AnnotationTests(unittest.TestCase):
                               lambda: build(images={"ranking": "/local/a.sif"}), lambda: build({"vep": {"distance": -1}})):
             with self.subTest(), self.assertRaises(ValueError):
                 build_invalid()
-        for build_invalid in (lambda: build({"with_vep": "off"}), lambda: build(callset="integrated.vcf.gz"), lambda: AnnotationParameters.from_profile({})):
+        for build_invalid in (lambda: build({"with_vep": "off"}), lambda: build(callset="integrated.vcf.gz"), lambda: build(family="family.json"), lambda: AnnotationParameters.from_profile({})):
             with self.subTest(), self.assertRaises(TypeError):
                 build_invalid()
 
@@ -38,6 +39,11 @@ class AnnotationTests(unittest.TestCase):
                     self.assertLessEqual({"candidates", "ranking", "variants", "variants_tbi"}, outputs.keys())
                     RankedCandidates("S1.A3", **{name: outputs[name] for name in ("candidates", "ranking", "variants", "variants_tbi")})
         self.assertLessEqual({"vep_summary", "vep_lines", "known_variants_versions", "candidate_ranking_versions"}, build().retained.keys())
+
+    def test_what_the_parents_say_is_an_input_only_for_the_child_of_a_family(self):
+        files = {name: f"/results/{name}" for name in ("family", "origins", "origins_tbi", "new_variants", "joint_calls")}
+        alone, none_compared, compared = ({*build(family=family).inputs} for family in (None, FamilyResult("S1.A3", files["family"]), FamilyResult("S1.A3", **files)))
+        self.assertEqual((none_compared - alone, compared - alone), ({"/results/family"}, {"/results/family", "/results/origins"}))
 
     def test_nothing_needs_the_resources_of_a_tool_that_does_not_run(self):
         build(references=GENOME, resources={"candidate_ranking": ONE})

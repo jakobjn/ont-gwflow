@@ -50,6 +50,7 @@ common = -6
 every_copy = 2
 other_copy = 3
 maybe_other_copy = 1
+new = 3
 check = -1
 same_codon = 1
 annotsv_pathogenic = 4

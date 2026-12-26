@@ -452,6 +452,9 @@ common = -6
 every_copy = 2
 other_copy = 3
 maybe_other_copy = 1
+# Both parents were looked at, and neither has it. A child has about one new variant that changes a protein, so this says as much as a second hit. But most of the calls that seem to be new are
+# errors, so it never makes a candidate alone.
+new = 3
 # Two calls in one codon can have another effect together.
 same_codon = 1
 # Less sure, but never hidden.
