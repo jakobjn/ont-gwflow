@@ -29,6 +29,30 @@
     "methylation_controls": {
       "file": "methylation_controls",
       "unconfirmed": "The laboratory must make this panel from its own runs, with the accepted basecall models."
+    },
+    "mitoscope_mitomap": {
+      "file": "disease_and_polymorphisms.mitomap.noheader.tsv.gz",
+      "url": "https://raw.githubusercontent.com/czakarian/mitoscope/v0.6.3/resources/annotations/mitomap/disease_and_polymorphisms.mitomap.noheader.tsv.gz",
+      "version": "MitoScope v0.6.3",
+      "clinical_use": "unclear",
+      "note": "Diseases and frequencies from MITOMAP (https://www.mitomap.org)",
+      "unconfirmed": "The license of the data was not found. MitoScope passes the file on under its own MIT license. No module reads it: annotation is a step of its own."
+    },
+    "mitoscope_helixmtdb": {
+      "file": "HelixMTdb_20200327.formatted.noheader.tsv.gz",
+      "url": "https://raw.githubusercontent.com/czakarian/mitoscope/v0.6.3/resources/annotations/helix/HelixMTdb_20200327.formatted.noheader.tsv.gz",
+      "version": "HelixMTdb 2020-03-27",
+      "clinical_use": "unclear",
+      "note": "Frequencies from HelixMTdb",
+      "unconfirmed": "The license of the data was not found. MitoScope passes the file on under its own MIT license. No module reads it: annotation is a step of its own."
+    },
+    "mitoscope_gnomad": {
+      "file": "gnomad.genomes.v3.1.sites.chrM.vcf.bgz",
+      "url": "https://raw.githubusercontent.com/czakarian/mitoscope/v0.6.3/resources/annotations/gnomad/gnomad.genomes.v3.1.sites.chrM.vcf.bgz",
+      "version": "gnomAD v3.1",
+      "clinical_use": "unclear",
+      "note": "Frequencies from gnomAD",
+      "unconfirmed": "MitoScope publishes a copy. The publisher's own file, checksum, and terms still have to be found. No module reads it: annotation is a step of its own."
     }
   }
 }
