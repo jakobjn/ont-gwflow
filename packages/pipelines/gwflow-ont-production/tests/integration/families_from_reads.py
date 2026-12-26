@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 
 from gwflow import Workflow
+from gwflow_ont_annotation import AnnotationParameters, AnnotationReferences, annotation
+from gwflow_ont_family_result import FamilyResult
 from gwflow_ont_inheritance import Person, Reference
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_integration import Evidence, IntegrationParameters, integration
@@ -54,4 +56,10 @@ samples = {key: Sample(key, f"LAB-{key[1:]}", Referral("blood", (), None, Consen
 families = Families.prepare(
     Path("referrals").absolute(), reference=Reference("genome.fa", "genome.fa.fai", "repeats.bed", "par.bed"), min_genotype_quality=20, parameters=science_parameters("family"),
     resources={"joint": SMALL, "check": {"memory": "1g"}, "compare": SMALL}, images={"joint": images["sniffles2"], "check": images["inheritance"], "compare": images["inheritance"]})
-families.register(gwf, Family("F1", "S1", "S2", "S3"), "A3", samples, {sample: finish(sample) for sample in samples})
+finished = {sample: finish(sample) for sample in samples}
+compared = families.register(gwf, Family("F1", "S1", "S2", "S3"), "A3", samples, finished)
+# Without the files of a bundle, no other tool of the annotation runs, and the ranking only has the large variants in genes.
+gwf.task(annotation(callset=finished["S1"].person.calls, referral="referral.json", references=AnnotationReferences("genome.fa", "genome.fa.fai"),
+                    parameters=AnnotationParameters.from_profile(science_parameters("annotation")), resources={"candidate_ranking": {"memory": "1g", "walltime": "00:10:00"}},
+                    family=FamilyResult("S1.A3", **{name: output for name, output in compared.items() if name != "versions"}), images={"candidate_ranking": images["candidate-ranking"]}),
+         alias="annotation", key="S1.A3", result_dir="S1/A3/annotation")

@@ -11,7 +11,7 @@ from in_image import in_image
 from invented_reads import CONTIGS, GENOME, PAR, REPEATS, Family
 from synthetic_sample import delivery
 
-IMAGES = "minimap2", "sniffles2", "longphase", "integration", "inheritance"
+IMAGES = "minimap2", "sniffles2", "longphase", "integration", "inheritance", "candidate-ranking"
 PEOPLE = {"S1": "child", "S2": "mother", "S3": "father"}
 NEVER = files.locus("GENE_C", ("chrY", 15_000, 16_000), decides=("small", "structural", "copy_number"), genes=("GENE_C",))
 
@@ -33,7 +33,8 @@ def write_inputs(family, directory, images):
     (directory / "genome.fa").write_text("".join(f">{name}\n{bases}\n" for name, bases in GENOME.items()))
     for name, content in {"repeats.bed": REPEATS, "par.bed": PAR}.items():
         (directory / name).write_text(content)
-    (directory / "genes.gff3.gz").write_bytes(files.annotation([("chr1", 5000, 15_000, "GENE_A"), ("chrY", 15_000, 16_000, "GENE_C")]))
+    (directory / "genes.gff3.gz").write_bytes(files.annotation([("chr1", 5000, 15_000, "GENE_A"), ("chr2", 5000, 25_000, "GENE_B"), ("chrY", 15_000, 16_000, "GENE_C")]))
+    (directory / "referral.json").write_text(json.dumps({"hpo_terms": [], "gene_panel": None}))
     in_image(images["minimap2"], directory, "samtools faidx genome.fa; minimap2 -x lr:hq -d genome.mmi genome.fa 2> /dev/null")
     for number, (sample, person) in enumerate(PEOPLE.items(), 1):
         folder = directory / sample
@@ -105,6 +106,12 @@ def test_from_the_reads_to_the_answers_of_the_parents(boy, run_directory, runtim
     with (results / "joint_calls.tsv").open(newline="") as rows:
         joint = {row["records"]: (row["type"], row["child_genotype"], row["mother_reads_with"], int(row["father_reads_with"]) > 5) for row in csv.DictReader(rows, delimiter="\t")}
     assert joint == {"deletion": ("DEL", "0/1", "0", True), "insertion": ("INS", "0/1", "0", False)}
+
+    # The ranking reads the same answers. Both large variants are in one gene, and nobody knows on which copy the new one is.
+    ranked = {candidate["id"]: candidate for candidate in map(json.loads, (run.results / "S1/A3/annotation/candidate_ranking/candidates.jsonl").read_text().splitlines())}
+    assert {name: (candidate["parents"]["origin"], candidate["parents"]["copy"], "new" in {reason["rule"] for reason in candidate["reasons"]}) for name, candidate in ranked.items()} == {
+        "deletion": ("father", "father", False), "insertion": ("new", None, True)}
+    assert [(partner["id"], partner["phase"], partner["parents_say"]) for partner in ranked["insertion"]["genes"][0]["partners"]] == [("deletion", "unknown", "unknown")]
 
     family = json.loads((results / "family.json").read_text())
     assert family["state"] == "compared" and [parent["consent"] for parent in family["parents"]] == [{"secondary_findings": True}, {"secondary_findings": False}]
