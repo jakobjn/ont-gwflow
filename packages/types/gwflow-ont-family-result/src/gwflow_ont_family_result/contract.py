@@ -39,7 +39,7 @@ NOTES = {
     "check": "The call of this parent has the tier check",
     "other_form": "The callers wrote the variant of this parent in another way, and the sequence is the same",
     "similar": "This parent has a variant of the same type at about the same place with about the same length. It can be another one",
-    "joint": "The answer is from the joint call of the family, and the reads are those that Sniffles2 counted",
+    "joint": "Only the joint call of the family shows that this parent can have it, and the reads are those that Sniffles2 counted",
     "not_callable": "DeepVariant could not judge the place in this parent, or something else is not settled there",
     "no_reads": "No read of this parent goes across the whole place and is like the reference. The others, if any, say nothing about the variant",
     "not_judged": "No caller of copy-number variants judged the place in this parent",
@@ -67,7 +67,7 @@ def _values(meanings):
     return "; ".join(f"{name}: {meaning}" for name, meaning in meanings.items())
 
 
-_READS = "Reads of the {} across the whole place: those that show the variant, those that are like the reference, and the others"
+_READS = "Reads of the {} across the whole place, or across one end of a structural variant: those that show the variant, those that are like the reference, and the others"
 
 # The fields of a record in origins.vcf.gz: number, type, and description, as in the header.
 INFO = {

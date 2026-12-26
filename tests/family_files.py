@@ -39,7 +39,7 @@ RECORDS = [
     ("chr1", 20_000, "sv1", "N", "<DEL>", "PASS", "structural", "heterozygous",
      {"ORIGIN": "father", "MOTHER": "absent", "FATHER": "some_copies", "PARENT_NOTES": "father/similar", "COPY": "father", "COPY_BY": "genotypes", "JOINT": "joint_1"}),
     ("chr1", 30_000, "sv2", "N", "<INV>", "check", "structural", "unknown",
-     {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "absent", "PARENT_NOTES": "mother/joint,father/joint", "CHILD_READS": "9,11,0", "MOTHER_READS": "0,30,0", "FATHER_READS": "0,28,0", "JOINT": "joint_2"}),
+     {"ORIGIN": "maybe_parent", "MOTHER": "absent", "FATHER": "reads", "PARENT_NOTES": "father/joint", "CHILD_READS": "9,11,0", "MOTHER_READS": "0,30,0", "FATHER_READS": "2,26,0", "JOINT": "joint_2"}),
     ("chr2", 10_000, "depth_DUP_chr2_10000_40000", "N", "<DUP>", "check", "copy_number", "unknown",
      {"ORIGIN": "not_known", "MOTHER": "not_known", "FATHER": "absent", "PARENT_NOTES": "mother/not_judged", "SEGMENT": "segment_1"}),
     ("chrX", 20_000, "v10", "A", "C", "PASS", "small", "hemizygous", {"ORIGIN": "mother", "MOTHER": "some_copies", "FATHER": "no_copy", "COPY": "mother", "COPY_BY": "karyotype"}),
@@ -50,7 +50,7 @@ RECORDS = [
 ]
 JOINT = [
     ("joint_1", "chr1", 20_000, 23_000, "DEL", -3000, "PASS", "0/1", 12, 14, "0/0", 0, 30, "0/1", 13, 15, "sv1"),
-    ("joint_2", "chr1", 30_000, 34_000, "INV", 4000, "PASS", "0/1", 9, 11, "0/0", 0, 30, "0/0", 0, 28, "sv2"),
+    ("joint_2", "chr1", 30_000, 34_000, "INV", 4000, "PASS", "0/1", 9, 11, "0/0", 0, 30, "0/0", 2, 26, "sv2"),
     # Too weak in the sample alone, so no callset has it.
     ("joint_3", "chr2", 5000, 5000, "INS", 310, "PASS", "0/1", 2, 16, "0/1", 14, 15, "0/0", 0, 27, "."),
 ]
@@ -107,7 +107,7 @@ def kind_of(variant_class, reference, alternative):
 
 
 def order(row):
-    return ["PASS", "check", "mosaic"].index(row["tier"]), row["repeat"] == "yes", row["origin"] != "new", max(doubt(row, parent) for parent in ("mother", "father") if row[parent] != "no_copy")
+    return ["PASS", "check", "mosaic"].index(row["tier"]), row["repeat"] == "yes", row["origin"] != "new", max(doubt(row, parent) for parent in ("mother", "father") if row[parent] not in ("no_copy", "not_compared"))
 
 
 def doubt(row, parent):

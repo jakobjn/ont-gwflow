@@ -27,7 +27,7 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 - **`new` is a candidate, and no proof.** It keeps its tier. **Nothing here changes a tier**, in either direction.
 - **`new`, `maybe_parent`, and `not_known` are three different answers.** In the first one, each parent has reads that are like the reference there, and none that shows the variant. In the second one, at least one read of a parent shows it. In the third one, nobody can tell.
 - **A parent with a few reads can have the variant in a part of the cells**, and then the next child can get it too. A few reads can also be errors, above all in a long run of one base. The numbers are always there, and no limit hides them.
-- **Few reads can miss a variant.** One read like the reference is enough for `absent`, and no greater depth is required, so look at the numbers. `mother_chance_missed` is the chance that a mother with the variant on one of two copies shows it in none of these reads: 0.5 with one read, and 0.001 with ten.
+- **Few reads can miss a variant.** One read like the reference is enough for `absent`, and no greater depth is required, so look at the numbers. `mother_chance_missed` is the chance that a mother with the variant on one of two copies shows it in none of these reads: 0.5 with one read, and 0.001 with ten. For a deletion or a duplication that is longer than the reads, it is higher, because more of the reads at its ends look normal.
 - **A read that shows neither the variant nor the reference says nothing.** In a long run of one base, this can be most of them. They have a number of their own, and count for nothing.
 - **`mother` and `father` rest on the calls of both parents.** A wrong call of the same kind in the sample and in a parent looks inherited. `PARENT_NOTES` says if the call of the parent has the tier `check`.
 - **Two variants of one gene are on different copies if `COPY` differs**, and on the same copy if it is the same. This also holds across phase blocks. `COPY` is left out wherever this would not be true. See [below](#two-variants-in-one-gene).
@@ -44,7 +44,7 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 | --- | --- |
 | `mother`, `father` | It is from this parent. The other one does not have it or gives no copy of this place, or this one has it on every copy. |
 | `both` | The sample has it on both copies, and each parent has it. |
-| `inherited` | At least one parent has it. Nobody can say from which of them it is, or whether both gave it: both have it, or the other one could not be judged. |
+| `inherited` | At least one parent has it. Nobody can say from which of them it is, or whether both gave it: both have it, the other one could not be judged, or a few reads of the other one show it. |
 | `half_explained` | The sample seems to have it on both copies, and only one parent has it. The other one was looked at. The second copy can be deleted, come from the same parent, be new, or be an error. |
 | `new` | No parent who gives this place has it: each has reads that are like the reference there, and none that shows the variant. |
 | `maybe_parent` | No parent was called with it, but at least one read of a parent shows it. |
@@ -62,7 +62,7 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 | Other `INFO` | Content |
 | --- | --- |
 | `PARENT_NOTES` | What to know about an answer, as `mother/check` |
-| `CHILD_READS`, `MOTHER_READS`, `FATHER_READS` | Three numbers of reads that go across the whole place: those that show the variant, those that are like the reference, and the others. They are there if the reads were counted: for `new`, `maybe_parent`, and `not_known`, for a parent who does not explain the second copy of `half_explained`, and for structural variants. |
+| `CHILD_READS`, `MOTHER_READS`, `FATHER_READS` | Three numbers of reads that go across the whole place: those that show the variant, those that are like the reference, and the others. For a structural variant, a read can also go across only one end. They are there if the reads were counted: for `new`, `maybe_parent`, and `not_known`, for a parent who does not explain the second copy of `half_explained`, and for structural variants. |
 | `MOTHER_SHARE` | On chrM, the share of the mother's molecules with the variant. `SHARE` of the integrated callset has that of the sample. The share can differ much between a mother and a child. |
 | `COPY` | [The copy of the sample that has it](#two-variants-in-one-gene), by the parent who gave that copy: `mother`, `father`, or `both`. It is left out if nobody knows, and where the same value would not mean the same copy. |
 | `COPY_BY`, `COPY_VOTES` | How we know: `genotypes`, `inside`, `karyotype`, `phase`, or `reads`. The votes are the variants beside it, or inside of a deletion, that speak for and against. |
@@ -76,11 +76,11 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 | `check` | The call of this parent has the tier `check`. |
 | `other_form` | The callers wrote it in another way in this parent, and the sequence is the same. |
 | `similar` | A structural or copy-number variant of the same type at about the same place with about the same length. It can be another one. |
-| `joint` | The answer is from the joint call, and the reads are those that Sniffles2 counted. |
+| `joint` | Only the joint call shows that this parent can have it, and the reads are those that Sniffles2 counted. If Sniffles2 has no such read, this proves nothing, so it is never the reason for `absent`. |
 | `not_callable` | DeepVariant could not judge the place in this parent, or something else is not settled there. |
 | `no_reads` | No read of this parent goes across the whole place and is like the reference. If there are others, they say nothing about the variant. |
 | `not_judged` | No caller of copy-number variants judged the place in this parent. |
-| `no_method` | No method here shows that a parent lacks such a variant. This is so for a translocation, and for a long variant that the joint call does not have. |
+| `no_method` | No method here shows that a parent lacks such a variant. This is so if its record has neither bases nor a type that reads can show. |
 | `deletion` | This parent has a deletion there. If the sample got that copy, its other copy looks like two, and a normal family looks like an error. |
 
 - **The number of copies decides who gives a copy.** The only chrX of a son is from his mother, chrY from the father, and chrM from the mother. A pseudoautosomal region has a copy of each. If the karyotype of the sample is another one, or not clear, both parents count.
@@ -100,7 +100,7 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 - `mother_chance_missed`, `father_chance_missed`: the chance that this parent has the variant on one of two copies, and that all reads like the reference are from the other copy. Reads that show neither do not count. It is a dot if a read shows the variant, because then nothing was missed.
 
 **A child has about 80 new small variants outside of repeats, and this file can have thousands.** The others are errors of the reads or of the callers. They are not removed, because nobody can tell them apart. Instead, the file has groups in this order, and `new_variants.groups` of `family.json`
-has the number in each: first `PASS` before `check` and `mosaic`, outside of repeats before inside, and `new` before `maybe_parent`. Inside of a group, those come first that a parent can hardly have. Each parent has a value for this, `chance_missed` or the share of the reads that show the variant, and the larger one decides. A parent with `no_copy` has none, so a father says nothing about the chrX of his son. **This is only an order. No limit removes a variant.** **Read the groups at the top one by one, and look at the others only if they are in a gene that fits the referral.** `new_variants.expected` has the numbers from publications.
+has the number in each: first `PASS` before `check` and `mosaic`, outside of repeats before inside, and `new` before `maybe_parent`. Inside of a group, those come first that a parent can hardly have. Each parent has a value for this, `chance_missed` or the share of the reads that show the variant, and the larger one decides. A parent with `no_copy` has none, so a father says nothing about the chrX of his son. Neither has one who was not compared. **This is only an order. No limit removes a variant.** **Read the groups at the top one by one, and look at the others only if they are in a gene that fits the referral.** `new_variants.expected` has the numbers from publications.
 
 "Inside" is a tandem repeat, or a long run of one base. A real new variant can be there too, and in repeats this is frequent.
 
