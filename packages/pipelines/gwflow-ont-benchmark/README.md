@@ -224,8 +224,10 @@ scores with the purpose `fit`.
 - One test runs the pipeline from `validate` to the scores of DeepVariant and longcallD and their common errors, on the alignment of an invented man with 288 known SNPs in the confident regions. All tools are the
   real ones, except for DeepVariant, which has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). Both scorers must count all of them as found for both callers, and no call as false.
   Then it compares these scores with a copy of them that has the name of another arm.
-- **The arms A1 and A2 are only planned here.** Their composites run on invented graphs. By hand, once, mosdepth, longcallD, Sniffles2, and cuteSV read the alignments of both, and by hand, once, the comparison read
-  the output of all four real scorers.
+- **The arms A1 and A2 are only planned here.** Their composites have run on invented graphs, but no caller has run on their alignments in a test. By hand, once, mosdepth, longcallD, Sniffles2, and cuteSV
+  opened both without an error, with plain commands and not as Tasks. The alignment of A2 had three reads, so this says nothing about its calls. DeepVariant, SVPG, and the CNV callers were not tried.
+- By hand, once, the comparison read the output of all four real scorers.
+- **No arm has run on a real genome.** The numbers of Tasks and jobs above were counted from the plan with the tiny reference. Those with "about" were calculated from it.
 - **The Tasks of the large variants, the merge, and the tiers are only planned here.** The tests check which file and which filter every scorer gets. By hand, once, all four scorers read the final callset of the example of
   [gwflow-ont-support-tiers](../../tools/gwflow-ont-support-tiers), and that of [gwflow-ont-backbone](../../composites/gwflow-ont-backbone) after its second look, and every count was as worked out before.
 - [gwflow-ont-score-svs](../../tools/gwflow-ont-score-svs) and [gwflow-ont-error-overlap](../../tools/gwflow-ont-error-overlap) run on constructed callsets, and compare every count with values that were worked out by hand.
