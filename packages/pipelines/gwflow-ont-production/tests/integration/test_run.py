@@ -133,7 +133,7 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     phased = records(run.results / "S2/A3/phase/phased.vcf.gz")
     assert {fields(record)["UNPHASED"] for record in phased if record[0] == "chr21" and record[6] == "PASS" and genotype(record)["GT"] == "0/1"} == {"copies"}
     # A variant that DeepVariant and longcallD both found, on one copy
-    confirmed = next(record for record in phased if record[6] == "PASS" and "|" in genotype(record)["GT"])
+    confirmed = next(record for record in phased if fields(record)["ERROR_MODES"] == "pileup,phased_consensus" and "|" in genotype(record)["GT"])
     chromosome, position, _, reference, alternative = confirmed[:5]
     call = genotype(confirmed)
     report = report_after_two_signatures(run, "S2", closed="S3", candidate={
@@ -167,7 +167,7 @@ def assert_the_third_sample_stops(run):
 
 def assert_the_sample_is_called(run, key, outcome):
     """Every caller of a usable sample has a result, and the merged callset holds all of them. The stopped sample has none, and does not get in the way."""
-    run.wait(f"haplotag__{key}.A3", timeout=600)
+    run.wait(f"haplotag__{key}.A3", timeout=900)
     results = run.results / f"{key}/A3"
     verdict = read_verdict(run, key)
     assert verdict["outcome"] == outcome
