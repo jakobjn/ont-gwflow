@@ -1,15 +1,23 @@
 import json
 import shlex
+from collections.abc import Sequence
+from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
+from gwflow_ont_module_result import RESULT_PROGRAM, Locus
+from gwflow_ont_samples import AlignedSample
 
-from .inputs import Pangenome
+from .inputs import Panel, Pangenome
+from .parameters import GenotypeParameters
 from .resources import Resources
 
 # The length that the Locityper documentation recommends. Locityper reads it from the counts, also when it genotypes.
 KMER_LENGTH = 25
+# Locityper tries random starting points. With the same seed, it finds the same result. Any number does, but it warns if the number is small.
+SEED = 6_148_914_691_236_517_205
+GENOTYPES = {"result": "result.json", "genotypes": "genotypes.json", "versions": "versions.json"}
 # The commands that print the version of a tool.
 VERSIONS = {
     "jellyfish": "jellyfish --version | sed 's/^jellyfish //'",
@@ -78,4 +86,47 @@ def locus_database(
                                  "counts.jf": pangenome.counts, "loci.bed": loci},
                          output="database.tar", resources=resources, image=image)
     task.retain("database", source=target.output("database.tar"), path="database.tar")
+    return task
+
+
+@task_template
+def locus_genotypes(
+    *,
+    sample: AlignedSample,
+    karyotype: object,
+    panel: Panel,
+    loci: Sequence[Locus],
+    parameters: GenotypeParameters,
+    resources: Resources = Resources(8, "32g", "08:00:00"),
+    image: str | Path | None = None,
+) -> Task:
+    """Retain the module result with the haplotypes of the panel that fit each locus of a sample best, and what Locityper wrote for each.
+
+    `karyotype` is the document of the sample. `loci` are those of the panel, from `panel_loci`.
+    """
+    for value, kind in ((sample, AlignedSample), (panel, Panel), (parameters, GenotypeParameters), (resources, Resources)):
+        if not isinstance(value, kind):
+            raise TypeError(f"Expected {kind.__name__}, not {type(value).__name__}")
+    if not karyotype or not loci:
+        raise ValueError("Provide the karyotype of the sample, and at least one locus")
+    staged = {"sample.bam": sample.bam, "sample.bam.bai": sample.bai, "karyotype.json": karyotype, "genome.fa": panel.fasta, "genome.fa.fai": panel.fai,
+              "counts.jf": panel.counts, "database.tar": panel.database}
+    task = Task(inputs=[*staged.values()])
+    target = task.target("genotype", inputs=task.inputs, stage_as=staged, outputs=[*GENOTYPES.values()], cores=resources.cores, memory=resources.memory,
+                         walltime=resources.walltime, image=_image(image))
+    request = asdict(parameters) | {"sample": sample.key.partition(".")[0], "loci": [locus.record() for locus in loci], "seed": SEED, "cores": resources.cores}
+    # gwflow tracks only the command, so it holds the text of the program.
+    program = RESULT_PROGRAM + files(__package__).joinpath("genotype.py").read_text()
+    # The haplotypes of these loci can identify a person. So other users get no access to the files, and the messages do not go to the job log, which is open to them.
+    script = f"""umask o=
+if ! python -Ic {shlex.quote(program)} {shlex.quote(json.dumps(request))} > locityper.log 2>&1; then
+    if [ -e failed_loci ]; then
+        echo "Locityper failed at these loci: $(cat failed_loci)" >&2
+    fi
+    echo "The genotyping failed. Its messages can hold findings, so they are in locityper.log in the work directory of this job." >&2
+    exit 1
+fi"""
+    target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
+    for name, path in GENOTYPES.items():
+        task.retain(name, source=target.output(path), path=path)
     return task

@@ -7,4 +7,5 @@ dependencies:
   - htslib =1.25
   - kmer-jellyfish =2.3.1
   - locityper =1.8.2
+  - python >=3.12.12,<3.13
   - samtools =1.25
