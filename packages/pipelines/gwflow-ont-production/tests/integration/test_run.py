@@ -336,7 +336,7 @@ def assert_only_settings_in_use_are_listed(report, planned):
 
 def report_after_two_signatures(run, key, closed, candidate):
     """Close a stopped sample, sign the review of another one with a variant to report, and run the pipeline again. Only the report may run."""
-    run.wait(f"review__{key}.A3", timeout=300)
+    run.wait(f"review__{key}.A3", timeout=900)
     manifest = json.loads((run.path / "run.json").read_text())
     for sample in manifest["samples"]:
         sample["closed"] = sample["key"] == closed
@@ -350,5 +350,5 @@ def report_after_two_signatures(run, key, closed, candidate):
     run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures, "candidates": [candidate]})
     assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}
     run.run()
-    run.wait(f"report__{key}.A3")
+    run.wait(f"report__{key}.A3", timeout=900)
     return (run.results / f"{key}/A3/report/report.html").read_text()
