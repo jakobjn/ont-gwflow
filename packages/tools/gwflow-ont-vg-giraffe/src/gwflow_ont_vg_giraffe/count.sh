@@ -5,6 +5,8 @@ shift 3
 fasta=$TMPDIR/fasta kmc=$TMPDIR/kmc
 mkdir "$fasta" "$kmc"
 for run in "$@"; do
+    # With threads, `samtools fasta` 1.25 can wait forever for the rest of a file that was cut off.
+    samtools quickcheck -u "$run.bam"
     samtools fasta -@ "$cores" -c 1 -0 "$fasta/$run.fa.gz" "$run.bam"
     echo "$fasta/$run.fa.gz"
 done > runs.txt

@@ -126,6 +126,15 @@ def test_reads_go_through_the_graph_to_their_positions_on_grch38_with_their_tags
         assert record.tags["MN"] == f"i:{len(record.bases)}"
 
 
+def test_a_file_that_was_cut_off_is_refused(example):
+    """Samtools can wait forever for the rest of such a file."""
+    whole = (EXAMPLE / "reads_1.bam").read_bytes()
+    run = example(**{"reads_1.bam": whole[:len(whole) // 2]})
+    run.run()
+    with pytest.raises(AssertionError, match="was missing EOF block"):
+        run.wait()
+
+
 def test_runs_without_reads_give_an_empty_alignment(align):
     empty = [filtered(number) for number in (1, 2)]
     header, records = align(*(file for _, _, file in empty))
