@@ -147,9 +147,10 @@
     "gene": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["gene_id", "gene_name", "points", "reasons", "in_panel", "hpo_terms", "inheritance", "transcripts", "partners", "looked_at"],
+      "required": ["gene_id", "gene_name", "points", "reasons", "in_panel", "hpo_terms", "inheritance", "transcripts", "same_codon", "partners", "partners_left_out", "one_hit",
+                   "other_calls", "looked_at"],
       "properties": {
-        "gene_id": {"description": "As in genes.tsv.", "type": "string", "minLength": 1},
+        "gene_id": {"description": "As in genes.tsv. A tool can have another version of it. For a gene that genes.tsv does not have, it is as the tool states it.", "type": "string", "minLength": 1},
         "gene_name": {"type": "string", "minLength": 1},
         "points": {"description": "The sum of the points of the reasons for this gene.", "type": "integer"},
         "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
@@ -162,7 +163,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["transcript_id", "choice", "consequences", "hgvsc", "hgvsp", "hgvs_offset", "exon", "intron"],
+            "required": ["transcript_id", "choice", "consequences", "hgvsc", "hgvsp", "hgvs_offset", "exon", "intron", "protein_position"],
             "properties": {
               "transcript_id": {"description": "With its version. The names of the change belong to this transcript, and to no other one.", "type": "string", "minLength": 1},
               "choice": {"description": "A name of TRANSCRIPT_CHOICES.", "enum": ["mane_select", "mane_plus_clinical", "canonical", "most_severe"]},
@@ -171,8 +172,19 @@
               "hgvsp": {"type": ["string", "null"], "minLength": 1},
               "hgvs_offset": {"description": "How many bases HGVS moves the change toward the end of the transcript. The position in the callset is then a different one.", "type": "integer"},
               "exon": {"description": "Such as 3/12.", "type": ["string", "null"], "minLength": 1},
-              "intron": {"type": ["string", "null"], "minLength": 1}
+              "intron": {"type": ["string", "null"], "minLength": 1},
+              "protein_position": {"description": "The amino acids that it changes, such as 34 or 34-36. Null outside of the coding sequence.", "type": ["string", "null"], "minLength": 1}
             }
+          }
+        },
+        "same_codon": {
+          "description": "The other candidates that change the same codon, and are or can be on the same copy. VEP judged each of them alone.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "phase", "text"],
+            "properties": {"id": {"type": "string", "minLength": 1}, "phase": {"enum": ["same_copy", "unknown"]}, "text": {"type": "string", "minLength": 1}}
           }
         },
         "partners": {
@@ -187,6 +199,25 @@
               "phase": {"enum": ["other_copy", "same_copy", "unknown"]},
               "text": {"description": "Who says so, or why nobody knows it.", "type": "string", "minLength": 1}
             }
+          }
+        },
+        "partners_left_out": {
+          "description": "The other candidates in the gene that were not compared, because one of the two is frequent or common, and neither ClinVar nor a module says that it matters.",
+          "$ref": "#/$defs/names"
+        },
+        "one_hit": {
+          "description": "For a recessive gene with a hit on one copy, and without a candidate that can be on the other one: where the second hit could be, as text for the reader. Otherwise null.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "other_calls": {
+          "description": "The calls in this gene that are no candidates. annotated.vcf.gz has them, with the gene in GENE. Null if VEP did not run.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["calls", "not_frequent"],
+          "properties": {
+            "calls": {"type": "integer", "minimum": 0},
+            "not_frequent": {"description": "Those that no database has more often than the limit for a frequent variant. Null if no database was used.", "type": ["integer", "null"], "minimum": 0}
           }
         },
         "looked_at": {

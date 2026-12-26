@@ -15,7 +15,7 @@ from integrated_files import deletion, depth_deletion, module, record
 
 PARAMETERS = {
     "points": {"effect_unknown": 1, "structural_in_gene": 0, "clinvar_pathogenic": 6, "clinvar_conflicting": 2, "clinvar_benign": -4, "panel_gene": 3, "hpo_gene": 4, "never_seen": 1, "frequent": -3,
-               "common": -8, "every_copy": 2, "other_copy": 3, "maybe_other_copy": 1, "check": -1, "annotsv_pathogenic": 5, "annotsv_benign": -2, "exomiser_top": 2, "svanna_top": 2},
+               "common": -8, "every_copy": 2, "other_copy": 3, "maybe_other_copy": 1, "check": -1, "same_codon": 1, "annotsv_pathogenic": 5, "annotsv_benign": -2, "exomiser_top": 2, "svanna_top": 2},
     "consequences": {"transcript_ablation": 5, "stop_gained": 5, "missense_variant": 3, "splice_region_variant": 1}, "findings": {"pathogenic_motif": 5, "same_copies": 0, "other": 1},
     "frequent_share": 0.01, "common_share": 0.05, "min_number": 200, "top_places": 10}
 DATABASES = [{"name": "colorsdb_small_vcf", "used_by": "known_variants", "version": "v1.2.0"}, {"name": "gnomad_small_vcf", "used_by": "known_variants"},
@@ -23,14 +23,18 @@ DATABASES = [{"name": "colorsdb_small_vcf", "used_by": "known_variants", "versio
 NOTHING = {"specimen_type": "blood", "hpo_terms": [], "gene_panel": None}
 
 
-def effect(gene, *consequences, transcript=None, choice="mane_select", hgvsc=None, hgvsp=None, offset=0):
-    return {"gene_id": f"ENSG_{gene}.1", "gene_name": gene, "transcript_id": transcript or f"ENST_{gene}.1", "choice": choice, "consequences": [*consequences], "hgvsc": hgvsc, "hgvsp": hgvsp,
-            "hgvs_offset": offset, "exon": None, "intron": None}
+def effect(gene, *consequences, transcript=None, choice="mane_select", hgvsc=None, hgvsp=None, offset=0, protein=None, version=1):
+    return {"gene_id": f"ENSG_{gene}.{version}", "gene_name": gene, "transcript_id": transcript or f"ENST_{gene}.1", "choice": choice, "consequences": [*consequences], "hgvsc": hgvsc, "hgvsp": hgvsp,
+            "hgvs_offset": offset, "exon": None, "intron": None, "protein_position": protein}
 
 
 def frequency(database, state, count=None, number=None, reads="long", **options):
     return {"database": database, "reads": reads, "state": state, "count": count, "number": number, "unit": "alleles" if count is not None else None, "share": count / number if number else None,
             "homozygous": None, "hemizygous": None, "match": None, "text": "As the test says."} | options
+
+
+def clinvar(classification, conflicting=None, review="criteria_provided,_single_submitter"):
+    return [{"id": "77", "classification": classification, "conflicting": conflicting, "review": review, "conditions": [], "rule": "same_alleles"}]
 
 
 UNLESS_STATED = {"small": [frequency("colorsdb_small_vcf", "not_found"), frequency("gnomad_small_vcf", "not_used", reads="short")], "structural": [frequency("colorsdb_sv_vcf", "not_found")],
@@ -169,9 +173,6 @@ def test_the_tools_decide_the_order_and_a_frequent_variant_only_moves_down(rank)
                 {"state": "not_given", "reason": "It is too long for VEP.", "class": None, "records": 1, "ids": ["long"]}]
     counts = {"frequent": ("found", 30, 2854), "common": ("found", 500, 2854), "few_people": ("found", 50, 100), "doubtful": ("doubtful", 500, 2854), "known": ("found", 1, 2854)}
 
-    def clinvar(classification, conflicting=None):
-        return [{"id": "77", "classification": classification, "conflicting": conflicting, "review": "criteria_provided,_single_submitter", "conditions": [], "rule": "same_alleles"}]
-
     known = {name: {"frequencies": [frequency("colorsdb_small_vcf", *count)]} for name, count in counts.items()}
     known["doubtful"]["frequencies"].append(frequency("ont1000g_small_vcf", "not_found"))  # Nobody can say that it was never seen.
     known["known"]["clinvar"] = clinvar("Pathogenic/Likely_pathogenic")
@@ -270,6 +271,105 @@ def test_two_hits_in_one_gene_count_if_they_are_on_different_copies(rank):
     assert result.by_id["a1"]["genes"][0]["looked_at"]["phase_weakest_link"] == "42"
 
 
+def test_what_clinvar_or_a_module_says_counts_more_than_the_frequency(rank):
+    """A recessive disease can come from a rare severe variant and a frequent weak one. So the frequency alone may only leave out a variant about which nobody says anything."""
+    says_so = {
+        1: {"clinvar": clinvar("Pathogenic", review="reviewed_by_expert_panel")}, 2: {"clinvar": clinvar("Pathogenic", review="no_assertion_criteria_provided")},
+        3: {"clinvar": clinvar("Conflicting_classifications_of_pathogenicity", "Pathogenic(1)|Benign(2)")}, 4: {"clinvar": clinvar("Pathogenic,_low_penetrance|risk_factor")},
+        5: {"clinvar": clinvar("Established_risk_allele")}, 6: {}, 7: {"clinvar": clinvar("Uncertain_significance")}, 8: {}}
+    records = [entry for number in says_so for entry in (
+        record("chr1", number * 1000 + 100, name=f"rare_{number}", genotype="0|1:900"),
+        record("chr1", number * 1000 + 200, name=f"weak_{number}", genotype="1|0:900", **({"FINDINGS": "parakit/G8/1"} if number == 8 else {})))]
+    lines = [{"id": entry[2], "transcripts": [effect(f"G{entry[2][-1]}", "stop_gained" if entry[2].startswith("rare") else "missense_variant")]} for entry in records]
+    known = [{"id": f"weak_{number}", "frequencies": [frequency("gnomad_small_vcf", "found", 6000, 100_000, reads="short")], **said} for number, said in says_so.items()]
+    parakit = module("parakit", "G8", ("known_variant", "It is a known variant of the gene.", "weak_8"), genes=["G8"], regions=[("chr1", 8000, 9000)])
+    tools = says("vep", lines, len(records)) | says("known_variants", known, len(records))
+    _, found = rank(S1={"vcf": files.callset(records), "findings": files.findings(parakit), "genes": genes_of(*says_so), "tools": tools})
+    result = found["S1"]
+    gene = {name: candidate["genes"][0] for name, candidate in result.by_id.items()}
+    partners = {number: [partner["phase"] for partner in gene[f"rare_{number}"]["partners"]] for number in says_so}
+    assert partners == {1: ["other_copy"], 2: ["other_copy"], 3: ["other_copy"], 4: ["other_copy"], 5: ["other_copy"], 6: [], 7: [], 8: ["other_copy"]}
+    assert all([partner["id"] for partner in gene[f"weak_{number}"]["partners"]] == [f"rare_{number}"] * len(phases) for number, phases in partners.items())
+    # Whoever was left out is named on both sides.
+    assert {name: entry["partners_left_out"] for name, entry in gene.items() if entry["partners_left_out"]} == {"rare_6": ["weak_6"], "weak_6": ["rare_6"], "rare_7": ["weak_7"], "weak_7": ["rare_7"]}
+    # A frequent variant with a stated reason to call it pathogenic keeps its points. Old entries without criteria do not.
+    assert {number: (result.why(f"weak_{number}")["common"], result.by_id[f"weak_{number}"]["points"]) for number in says_so} == {
+        1: (0, 12), 2: (-8, 4), 3: (-8, 0), 4: (0, 12), 5: (0, 12), 6: (-8, -5), 7: (-8, -5), 8: (-8, -1)}
+    text, = (reason["text"] for reason in result.by_id["weak_1"]["reasons"] if reason["rule"] == "common")
+    assert text == "gnomad_small_vcf (short reads) has it in 6,000 of 100,000 alleles (6.00%). It takes no points, because ClinVar has criteria for calling it pathogenic"
+
+
+def test_where_there_is_no_other_copy_nobody_speaks_of_one(rank):
+    """A man has one copy of a gene on chrX, and a variant on every copy needs no second hit. That also holds beside a finding, whose copy nobody knows."""
+    records = [record("chrX", 25_000, name="man", genotype="1", zygosity="hemizygous", copies="1"), record("chrX", 25_100, name="mosaic", zygosity="mosaic", copies="1"),
+               record("chr1", 1100, name="both", genotype="1/1"), record("chr1", 2100, name="one")]
+    lines = [{"id": name, "transcripts": [effect(gene, "missense_variant")]} for name, gene in (("both", "G1"), ("one", "G2"), ("man", "GX"), ("mosaic", "GX"))]
+    repeats = [module("repeats", gene, ("pathogenic_motif", "It is long."), genes=[gene], regions=[region]) | {"module": f"repeats_{gene.lower()}"}
+               for gene, region in (("GX", ("chrX", 21_000, 21_100)), ("G1", ("chr1", 1500, 1600)), ("G2", ("chr1", 2500, 2600)))]
+    # Two findings in one gene are not two hits either. The length of the repeat in FMR1 and its methylation are an example.
+    repeats.append(module("modkit", "GX", ("methylation", "It is methylated."), genes=["GX"], regions=[("chrX", 21_000, 21_500)]))
+    _, found = rank(S1={"vcf": files.callset(records), "findings": files.findings(*repeats), "genes": genes_of(1, 2, GX={"copies": "1"}), "tools": says("vep", lines, 4)})
+    partners = {name: [partner["id"] for partner in candidate["genes"][0]["partners"]] for name, candidate in found["S1"].by_id.items()}
+    assert partners == {"man": [], "mosaic": [], "both": [], "one": ["repeats/G2/1"], "repeats/GX/1": [], "modkit/GX/1": [], "repeats/G1/1": [], "repeats/G2/1": ["one"]}
+    assert "maybe_other_copy" not in found["S1"].why("man") and found["S1"].why("one") == {"consequence": 3, "maybe_other_copy": 1}
+
+
+def test_a_place_that_is_hard_to_judge_gets_no_points_for_being_in_no_database(rank):
+    """A file of variants does not say where its makers could look. The callset knows some of the places where nobody can."""
+    reasons = {"plain": "one_error_mode", "hard": "never_assessed", "module": "one_error_mode,module"}
+    records = [record("chr1", number * 1000 + 500, name=name, tier="check", WHY_CHECK=why) for number, (name, why) in enumerate(reasons.items(), 1)]
+    lines = [{"id": name, "transcripts": [effect(f"G{number}", "missense_variant")]} for number, name in enumerate(reasons, 1)]
+    _, found = rank(S1={"vcf": files.callset(records), "findings": files.findings(), "genes": genes_of(1, 2, 3), "tools": says("vep", lines, 3) | says("known_variants", [], 3, unless_stated=UNLESS_STATED)})
+    result = found["S1"]
+    assert {name: result.why(name).get("never_seen") for name in reasons} == {"plain": 1, "hard": None, "module": None}
+    text, = (reason["text"] for reason in result.by_id["plain"]["reasons"] if reason["rule"] == "never_seen")
+    assert text == "colorsdb_small_vcf does not have it. Nobody says whether it could look at this place"
+
+
+def test_two_variants_in_one_codon_are_told_because_vep_judges_each_alone(rank):
+    pairs = {
+        "G1": [("a1", "synonymous_variant", "0|1:900", "34"), ("a2", "synonymous_variant", "0|1:900", "34")],  # Together they can be a stop.
+        "G2": [("b1", "missense_variant", "0|1:900", "34"), ("b2", "synonymous_variant", "1|0:900", "34")],  # On different copies
+        "G3": [("c1", "stop_gained", "0|1:900", "34"), ("c2", "missense_variant", "0/1", "33-34")],
+        "G4": [("d1", "synonymous_variant", "0|1:900", "34"), ("d2", "synonymous_variant", "0|1:900", "35")],  # In the codon beside it
+        "G5": [("e1", "synonymous_variant", "1/1", "34"), ("e2", "synonymous_variant", "0/1", "34")],
+        "G6": [("f1", "missense_variant", "0|1:900", "?-3"), ("f2", "intron_variant", "0|1:900", None)]}
+    records = [record("chr1", number * 1000 + 100 + place, name=name, genotype=genotype) for number, pair in enumerate(pairs.values(), 1) for place, (name, _, genotype, _) in enumerate(pair)]
+    lines = [{"id": name, "transcripts": [effect(gene, term, protein=protein), effect(gene, term, transcript=f"ENST_{gene}_other.1", choice=None, protein=protein)]} for gene, pair in pairs.items() for name, term, _, protein in pair]
+    _, found = rank(S1={"vcf": files.callset(records), "findings": files.findings(), "genes": genes_of(*range(1, 7)), "tools": says("vep", lines, len(records))})
+    result = found["S1"]
+    assert {name: [(other["id"], other["phase"]) for other in candidate["genes"][0]["same_codon"]] for name, candidate in result.by_id.items()} == {
+        "a1": [("a2", "same_copy")], "a2": [("a1", "same_copy")], "b1": [], "c1": [("c2", "unknown")], "c2": [("c1", "unknown")], "e1": [("e2", "same_copy")], "e2": [("e1", "same_copy")], "f1": []}
+    assert result.why("a1") == {"same_codon": 1} and result.why("c1") == {"consequence": 5, "same_codon": 1, "maybe_other_copy": 1}
+    assert {name for name, fields in result.records.items() if fields.get("NOT_RANKED") == "no_effect"} == {"b2", "d1", "d2", "f2"}
+    assert result.by_id["c2"]["genes"][0]["transcripts"][0]["protein_position"] == "33-34"
+    text, = (reason["text"] for reason in result.by_id["a1"]["reasons"])
+    assert text == "a2 changes the same codon of G1. VEP judged each of them alone, and together they can have another effect"
+
+
+def test_a_single_hit_in_a_recessive_gene_says_where_the_second_one_could_be(rank):
+    recessive = "hpo_id\thpo_name\tncbi_gene_id\tgene_symbol\tdisease_id\n" + "".join(
+        f"HP:0000007\t{kind} inheritance\t{number}\tG{number}\tOMIM:{number}\n" for number, kind in ((1, "Autosomal recessive"), (2, "Autosomal dominant"), (3, "Autosomal recessive"), (4, "Autosomal recessive"), (5, "Autosomal recessive")))
+    records = [record("chr1", number * 1000 + 100, name=f"hit_{number}", genotype="1/1" if number == 3 else "0/1") for number in (1, 2, 3, 4)]
+    records += [record("chr1", 1200 + place, name=f"deep_{place}") for place in range(4)] + [record("chr1", 4200, name="second")]
+    lines = [{"id": entry[2], "transcripts": [effect(f"G{entry[1] // 1000}", "intron_variant" if entry[2].startswith("deep") else "missense_variant")]} for entry in sorted(records, key=lambda entry: entry[1])]
+    known = [{"id": "deep_0", "frequencies": [frequency("colorsdb_small_vcf", "found", 1000, 2854)]}, {"id": "deep_1", "frequencies": [frequency("colorsdb_small_vcf", "found", 2, 2854)]}]
+    gaps = {"G1": {"small": "partly", "small_share": "0.875", "copy_number": "no", "copy_number_share": "0"}}
+    repeat = module("repeats", "G5", ("pathogenic_motif", "It is long."), genes=["G5"], regions=[("chr1", 5500, 5600)])
+    sample = {"vcf": files.callset(records), "findings": files.findings(repeat), "genes": genes_of(1, 2, 3, 4, 5, **gaps)}
+    _, found = rank(bundle={"hpo_genes": recessive}, S1=sample | {"tools": says("vep", lines, 9) | says("known_variants", known, 9, unless_stated=UNLESS_STATED)}, S2=sample | {"tools": says("vep", lines, 9)}, S3=sample)
+    genes = {name: candidate["genes"][0] for name, candidate in found["S1"].by_id.items()}
+    assert genes["hit_1"]["other_calls"] == {"calls": 4, "not_frequent": 3} and genes["hit_2"]["other_calls"] == {"calls": 0, "not_frequent": 0}
+    assert {name: gene["one_hit"] for name, gene in genes.items()} == {
+        "hit_1": "A disease of G1 is recessive, and no other candidate can be on the other copy. 4 more calls in the gene are no candidates, and 3 of them are not frequent. "
+                 "Nobody could judge 12.5% of its bases for small variants, and 100% for copy-number variants.",
+        "repeats/G5/1": "A disease of G5 is recessive, and no other candidate can be on the other copy. No other call is in the gene. All of its bases were judged.",
+        "hit_2": None, "hit_3": None, "hit_4": None, "second": None}
+    # Without a database nobody knows what is frequent, and without VEP nobody knows which small variants are in the gene.
+    assert found["S2"].by_id["hit_1"]["genes"][0]["other_calls"] == {"calls": 4, "not_frequent": None} and found["S3"].by_id["repeats/G5/1"]["genes"][0]["other_calls"] is None
+    assert "Nobody knows which other calls are in the gene" in found["S3"].by_id["repeats/G5/1"]["genes"][0]["one_hit"]
+
+
 OBO = """format-version: 1.2
 
 [Term]
@@ -344,6 +444,41 @@ def test_the_terms_and_the_panel_of_the_referral_count_and_what_they_cannot_do_i
         assert result.order() == [("in_G1", 1, 3), ("in_G2", 1, 3)] and result.by_id["in_G1"]["genes"][0]["hpo_terms"] is None and result.by_id["in_G1"]["genes"][0]["in_panel"] is None
         told = [entry["text"] for entry in result.ranking["not_used"] if entry["what"] in ("hpo_terms", "gene_panel")]
         assert len(told) == 2 and all(part in text for part, text in zip(what, told)), told
+
+
+NAMES = """hgnc_id\tsymbol\tprev_symbol\tentrez_id\tensembl_gene_id
+HGNC:1\tNEW_1\tG1\t1\tENSG_G1
+HGNC:2\tG2\t"VERY_OLD|OLD_2"\t2\tENSG_G2
+HGNC:3\tG3\tTWICE\t3\tENSG_G3
+HGNC:4\tG4\tTWICE\t4\tENSG_G4
+HGNC:9\tLOST\tOLD_LOST\t9\t
+"""
+
+
+def test_a_gene_is_found_by_its_id_and_by_an_earlier_name(rank):
+    """The annotation, VEP, HPO, and the panel are of different dates. A gene that one of them names in another way must not lose its points in silence."""
+    links = "hpo_id\thpo_name\tncbi_gene_id\tgene_symbol\tdisease_id\n" + "".join(f"HP:0001250\tSeizure\t{number}\t{name}\tOMIM:{number}\n" for number, name in ((1, "NEW_1"), (2, "G2"), (3, "NEWER_THAN_HGNC"), (9, "LOST"), (77, "NOWHERE")))
+    panels = "panel\tgene\nP\tOLD_2\nP\tNEW_1\nP\tTWICE\nP\tENSG_G3.7\nP\tG5_PAR\n"
+    records = [record("chr1", number * 1000 + 500, name=f"in_G{number}") for number in (1, 2, 3, 4)] + [record("chrX", 21_000, name="in_par"), record("chrX", 22_000, name="deep")]
+    lines = [{"id": f"in_G{number}", "transcripts": [effect(f"G{number}", "missense_variant", version=2)]} for number in (1, 2, 3)]
+    lines += [{"id": "in_G4", "transcripts": [effect("ELSEWHERE", "missense_variant")]}, {"id": "in_par", "transcripts": [effect("G5", "missense_variant")]}, {"id": "deep", "transcripts": [effect("OTHER", "intron_variant")]}]
+    places = [("chr1", number * 1000, number * 1000 + 1000, f"G{number}") for number in (1, 2, 3, 4)] + [("chrX", 20_000, 30_000, "G5"), ("chrY", 20_000, 30_000, "G5")]
+    genes = files.genes(places).replace("chrY\t20000\t30000\tENSG_G5.1\tG5", "chrY\t20000\t30000\tENSG_G5.1_PAR_Y\tG5")
+    sample = {"vcf": files.callset(records), "findings": files.findings(), "genes": genes, "tools": says("vep", lines, 6), "referral": {"hpo_terms": ["HP:0001250"], "gene_panel": "P"}}
+    _, found = rank(bundle={"hpo_genes": links, "gene_panels": panels, "gene_names": NAMES}, S1=sample)
+    result = found["S1"]
+    genes = {name: candidate["genes"][0] for name, candidate in result.by_id.items()}
+    # The ID in the result is that of the annotation of the callset, whatever version VEP has.
+    assert {name: (gene["gene_id"], gene["in_panel"], bool(gene["hpo_terms"]), bool(gene["looked_at"])) for name, gene in genes.items()} == {
+        "in_G1": ("ENSG_G1.1", True, True, True), "in_G2": ("ENSG_G2.1", True, True, True), "in_G3": ("ENSG_G3.1", True, True, True), "in_G4": ("ENSG_ELSEWHERE.1", False, False, False),
+        "in_par": ("ENSG_G5.1", False, False, True)}
+    panel = result.ranking["gene_panel"]
+    assert [(gene["given"], gene["gene_name"]) for gene in panel["genes"]] == [("NEW_1", "G1"), ("OLD_2", "G2"), ("ENSG_G3.7", "G3")] and panel["genes_not_found"] == ["G5_PAR", "TWICE"]
+    term, = result.ranking["hpo_terms"]
+    assert (term["genes"], term["genes_not_found"]) == (3, ["LOST", "NOWHERE"])
+    assert result.ranking["genes_not_found"] == [{"gene_id": "ENSG_ELSEWHERE.1", "gene_name": "ELSEWHERE"}, {"gene_id": "ENSG_OTHER.1", "gene_name": "OTHER"}]
+    told = {entry["what"]: entry["text"] for entry in result.ranking["not_used"] if entry["what"] != "tool" and entry["what"] != "database"}
+    assert {*told} == {"hpo_terms", "gene_panel", "genes"} and "LOST, NOWHERE" in told["hpo_terms"] and "G5_PAR, TWICE" in told["gene_panel"] and "ELSEWHERE, OTHER" in told["genes"]
 
 
 def test_the_opinions_of_the_other_tools_count_by_their_class_or_their_place(rank):

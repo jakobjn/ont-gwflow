@@ -10,18 +10,19 @@ RULES = {
     "consequence": "What the variant does to a transcript. The points depend on the consequence",
     "effect_unknown": "VEP did not judge this variant, so nobody knows whether it has an effect",
     "structural_in_gene": "A structural or copy-number variant touches the gene, and VEP states no consequence with points",
-    "clinvar_pathogenic": "ClinVar has this variant as pathogenic or likely pathogenic",
+    "clinvar_pathogenic": "ClinVar has this variant as pathogenic, likely pathogenic, or an established risk allele",
     "clinvar_conflicting": "The classifications in ClinVar conflict, and at least one is pathogenic or likely pathogenic",
     "clinvar_benign": "ClinVar has this variant as benign or likely benign",
     "panel_gene": "The gene is in the gene panel of the referral",
     "hpo_gene": "The gene has a known link to HPO terms of the referral. The points depend on the share of the terms",
-    "never_seen": "At least one database judged the place, and none of them has the variant",
-    "frequent": "A database has it more often than the limit for a frequent variant",
-    "common": "A database has it more often than the limit for a common variant",
+    "never_seen": "No database has it, and the callset does not say that this place is hard to judge. Nobody says whether the databases could look there",
+    "frequent": "A database has it more often than the limit for a frequent variant. It takes no points if ClinVar has criteria for calling it pathogenic",
+    "common": "A database has it more often than the limit for a common variant. It takes no points if ClinVar has criteria for calling it pathogenic",
     "every_copy": "Every copy of the gene has the variant",
     "other_copy": "The other copy of the gene has a candidate too",
     "maybe_other_copy": "The gene has another candidate, and nobody knows whether it is on the other copy",
     "check": "The integrated callset is not sure about this variant",
+    "same_codon": "Another call changes the same codon, and can be on the same copy. Together they can have another effect than each of them alone",
     "module_finding": "A module that looks at this place found something. The points depend on the kind of the finding",
     "annotsv_pathogenic": "AnnotSV puts it into ACMG class 4 or 5",
     "annotsv_benign": "AnnotSV puts it into ACMG class 1 or 2",
@@ -41,7 +42,7 @@ TOOL_STATES = {
 FREQUENCY_STATES = {
     "found": "The database has it, with these numbers",
     "doubtful": "The database has it, but marks the record as unreliable. The numbers do not count for the rank",
-    "not_found": "The database looked at the place, and does not have it",
+    "not_found": "The database does not have it. Nobody says whether its makers could look at this place",
     "not_judged": "The database cannot say anything about the place, or about such a variant. That is not a frequency of 0",
     "not_used": "The reference bundle does not have the database",
 }
@@ -84,6 +85,7 @@ NOT_USED = {
     "gene_panel": "The gene panel of the referral",
     "tool": "A tool",
     "database": "A database",
+    "genes": "Genes that a tool or a module names, and that the annotation of the callset does not have",
 }
 
 

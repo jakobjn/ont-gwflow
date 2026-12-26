@@ -5,7 +5,7 @@
   "description": "What the ranking used, what it could not use, and what became of every record.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "sample", "records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "not_used", "rules", "limits", "limitations"],
+  "required": ["schema_version", "sample", "records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "genes_not_found", "not_used", "rules", "limits", "limitations"],
   "properties": {
     "schema_version": {"const": 1},
     "sample": {"description": "The sample, without the arm.", "type": "string", "minLength": 1},
@@ -75,12 +75,13 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["given", "used", "name", "genes", "problem"],
+        "required": ["given", "used", "name", "genes", "genes_not_found", "problem"],
         "properties": {
           "given": {"type": "string", "minLength": 1},
           "used": {"description": "The current ID, if the given one was replaced. Null if the term could not be used.", "type": ["string", "null"], "minLength": 1},
           "name": {"type": ["string", "null"], "minLength": 1},
           "genes": {"description": "The genes with a known link to the term or to a more precise one. A term with thousands of genes tells almost nothing.", "type": "integer", "minimum": 0},
+          "genes_not_found": {"description": "Further genes with a link, as HPO names them. The annotation of the callset does not know them, so no candidate has points for them.", "$ref": "#/$defs/sentences"},
           "problem": {"description": "Why the term could not be used. Null if it was.", "type": ["string", "null"], "minLength": 1}
         }
       }
@@ -100,8 +101,9 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["gene_id", "gene_name", "candidates", "looked_at", "not_looked_at"],
+            "required": ["given", "gene_id", "gene_name", "candidates", "looked_at", "not_looked_at"],
             "properties": {
+              "given": {"description": "The gene as the panel names it. It can be an earlier name.", "type": "string", "minLength": 1},
               "gene_id": {"type": "string", "minLength": 1},
               "gene_name": {"type": "string", "minLength": 1},
               "candidates": {"description": "The candidates in this gene.", "type": "integer", "minimum": 0},
@@ -125,6 +127,16 @@
         "genes_not_found": {"description": "The genes of the panel that the annotation does not have. Nobody looked for candidates there.", "$ref": "#/$defs/sentences"}
       }
     },
+    "genes_not_found": {
+      "description": "The genes that a tool or a module names, and that the annotation of the callset does not have. Their candidates have no answer in looked_at, and no points for the panel or for HPO.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gene_id", "gene_name"],
+        "properties": {"gene_id": {"type": "string", "minLength": 1}, "gene_name": {"type": "string", "minLength": 1}}
+      }
+    },
     "not_used": {
       "description": "What the ranking had to do without. Whoever shows the ranking must show it too.",
       "type": "array",
@@ -133,7 +145,7 @@
         "additionalProperties": false,
         "required": ["what", "name", "text"],
         "properties": {
-          "what": {"enum": ["hpo_terms", "gene_panel", "tool", "database"]},
+          "what": {"enum": ["hpo_terms", "gene_panel", "tool", "database", "genes"]},
           "name": {"description": "Of the tool, or of the database. Null for the others.", "type": ["string", "null"], "minLength": 1},
           "text": {"type": "string", "minLength": 1}
         }

@@ -15,7 +15,7 @@ from .parameters import RankingParameters
 from .resources import Resources
 
 RETAINED = {"candidates": "candidates.jsonl", "ranking": "ranking.json", "variants": "annotated.vcf.gz", "variants_tbi": "annotated.vcf.gz.tbi", "versions": "versions.json"}
-KNOWLEDGE = {"hpo_terms": "hp.obo", "hpo_genes": "phenotype_to_genes.txt", "gene_panels": "gene_panels.tsv"}
+KNOWLEDGE = {"hpo_terms": "hp.obo", "hpo_genes": "phenotype_to_genes.txt", "gene_names": "gene_names.txt", "gene_panels": "gene_panels.tsv"}
 
 
 def _image(path):

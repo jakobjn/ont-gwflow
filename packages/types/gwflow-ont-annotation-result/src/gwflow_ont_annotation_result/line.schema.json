@@ -15,7 +15,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["gene_id", "gene_name", "transcript_id", "choice", "consequences", "hgvsc", "hgvsp", "hgvs_offset", "exon", "intron"],
+        "required": ["gene_id", "gene_name", "transcript_id", "choice", "consequences", "hgvsc", "hgvsp", "hgvs_offset", "exon", "intron", "protein_position"],
         "properties": {
           "gene_id": {"type": "string", "minLength": 1},
           "gene_name": {"type": "string", "minLength": 1},
@@ -26,7 +26,8 @@
           "hgvsp": {"type": ["string", "null"], "minLength": 1},
           "hgvs_offset": {"type": "integer"},
           "exon": {"type": ["string", "null"], "minLength": 1},
-          "intron": {"type": ["string", "null"], "minLength": 1}
+          "intron": {"type": ["string", "null"], "minLength": 1},
+          "protein_position": {"description": "Such as 34 or 34-36.", "type": ["string", "null"], "minLength": 1}
         }
       }
     },

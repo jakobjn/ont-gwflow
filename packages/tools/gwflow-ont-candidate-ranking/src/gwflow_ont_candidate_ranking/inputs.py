@@ -31,11 +31,12 @@ class Annotations:
 class GeneKnowledge:
     """The files of the reference bundle that say something about genes. Without one, the result says so.
 
-    `hpo_terms` is hp.obo, `hpo_genes` is phenotype_to_genes.txt, and `gene_panels` is the table of the laboratory with the columns `panel` and `gene`.
+    `hpo_terms` is hp.obo, `hpo_genes` is phenotype_to_genes.txt, `gene_names` is the complete set of HGNC, and `gene_panels` is the table of the laboratory with the columns `panel` and `gene`.
     """
 
     hpo_terms: object | None = None
     hpo_genes: object | None = None
+    gene_names: object | None = None
     gene_panels: object | None = None
 
 
