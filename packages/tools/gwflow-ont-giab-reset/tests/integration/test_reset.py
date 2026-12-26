@@ -78,8 +78,8 @@ def test_a_wrong_setting_is_refused(reset, changed, reason):
 
 
 def test_a_damaged_file_with_the_right_checksum_is_refused(reset):
-    """This cannot happen with the publisher's checksum, but samtools must not turn half a file into a smaller genome."""
+    """This cannot happen with the publisher's checksum, but samtools must neither turn half a file into a smaller genome nor wait forever for the rest."""
     half = (EXAMPLE / "calls.sorted.bam").read_bytes()[:12000]
     run = reset(files={"calls.sorted.bam": half}, checksum=f'"sha256:{hashlib.sha256(half).hexdigest()}"', depth=0.5)
-    with pytest.raises(AssertionError, match="truncated|EOF"):
+    with pytest.raises(AssertionError, match="was missing EOF block"):
         run.wait()

@@ -62,6 +62,8 @@ if [[ ${{found%% *}} != {digits} ]]; then
     echo "Run {key} has the checksum {algorithm}:${{found%% *}}, but the published file has {run.checksum}." >&2
     exit 1
 fi
+# With threads, `samtools reset` 1.25 can wait forever for the rest of a file that was cut off.
+samtools quickcheck "$published"
 reset() {{ samtools reset --threads {threads} --remove-tag {ALIGNMENT_TAGS} --output-fmt BAM "$1"; }}
 samtools view --header-only --bam "$published" > header.bam
 {{ reset header.bam | samtools view --header-only --no-PG -; echo {shlex.quote(MARK)}; }} > header.sam
