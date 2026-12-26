@@ -1,6 +1,7 @@
 """From the evidence for a release to a report without its mark. Several packages take part, so the test is here."""
 
 import json
+from dataclasses import asdict
 
 import pytest
 from acceptance_evidence import EXAMPLE, RELEASE, confirmed, criterion, documents, start
@@ -10,6 +11,10 @@ from gwflow_ont_reference_bundle import schema_problems as release_problems
 from gwflow_ont_release_manifest import ACCEPTANCE_SCHEMA, RELEASE_SCHEMA, content_sha256
 from gwflow_ont_samples import schema_problems
 from gwflow_ont_scores import SCORES_SCHEMA, SV_SCORES_SCHEMA
+from workspace import ROOT
+
+REPORT = "gwflow-ont-clinical-report"
+MARK = "Not validated for clinical use"
 
 ATTACH = "gwflow-ont-acceptance", "attach", "release.json", "--evaluation", "results/acceptance/evaluation.json"
 SIGNED = "--record", "ACC-7", "--accepted-on", "2027-03-01"
@@ -30,23 +35,52 @@ def released(run):
     return json.loads((run.path / "release.json").read_text())
 
 
-def test_an_accepted_release_takes_the_mark_off(evaluated, monkeypatch):
+@pytest.fixture
+def written_report(run_directory, runtime_image):
+    """Sign the review in the example of the report package, and return the report for an acceptance."""
+    def written_report(acceptance):
+        example = ROOT / "packages/tools" / REPORT / "example"
+        read_profile = 'profile = tomllib.loads((here / "profile.toml").read_text())'
+        workflow = (example / "workflow.py").read_text()
+        assert read_profile in workflow
+        workflow = workflow.replace(read_profile, f'{read_profile}\nimport json\nprofile["acceptance"] = json.loads((here / "acceptance.json").read_text())')
+        run = run_directory(example, files={"workflow.py": workflow, "acceptance.json": asdict(acceptance)}, env={"WORKFLOW_SIF": runtime_image(REPORT)})
+        run.run()
+        run.wait()
+        record = json.loads((run.results / "S1/review/unsigned.json").read_text())
+        signatures = [{"name": f"Person {number}", "staff_id": f"P{number}", "signed_on": "2027-03-02", "comment": ""} for number in (1, 2)]
+        run.write("signed.json", record | {"sample_id": "LAB-1", "signatures": signatures})
+        run.run()
+        run.wait()
+        return (run.results / "S1/report/report.html").read_text()
+    return written_report
+
+
+@pytest.mark.parametrize("found, unclaimed", [({"snv": 59}, None), ({"snv": 59, "cnv": 58}, "Class cnv")])
+def test_an_accepted_release_takes_the_mark_off_the_report(evaluated, written_report, monkeypatch, found, unclaimed):
+    """59 of 59 shows 95%, and 58 of 58 does not. So the mark then stays for that class, and names it."""
     # The installation cannot be that of an invented release. tests/test_release.py tests its check in real Conda environments.
     monkeypatch.setattr("gwflow_ont_production.release.installation_problem", lambda manifest: None)
     release = Release(**RELEASE["release"])
-    run = evaluated(snv=59, cnv=58)
+    run = evaluated(**found)
     assert read_acceptance(released(run), release, local_images=False) == "The release manifest has no acceptance record."
 
     run.command(*ATTACH, *SIGNED)
     manifest = released(run)
     assert schema_problems(manifest["acceptance"], ACCEPTANCE_SCHEMA) == []
     assert content_sha256(manifest) == content_sha256(RELEASE), "The acceptance is not a part of the content"
-    found = read_acceptance(manifest, release, local_images=False)
-    assert (found.record, found.accepted_on) == ("ACC-7", "2027-03-01")
-    assert {entry["key"]: entry["claimable"] for entry in found.classes} == {"snv": True, "cnv": False}
     # The evaluation belongs to this release only.
     changed = manifest | {"source": {"commit": "b" * 40}}
     assert read_acceptance(changed, release, local_images=False) == "The release manifest changed after the acceptance."
+
+    report = written_report(read_acceptance(manifest, release, local_images=False))
+    assert "ACC-7, 2027-03-01" in report and "at least 95.04% (target 95%), 59 of 59 in 12 people" in report
+    assert "validated for these classes of variants: Class snv." in report
+    if unclaimed:
+        assert report.count(MARK) == report.count(f"{MARK}: {unclaimed}") > 4
+        assert "58 known variants are too few to show the target. 1 more is needed" in report
+    else:
+        assert MARK not in report
 
 
 def test_what_cannot_be_accepted_leaves_the_manifest_as_it_was(evaluated):
