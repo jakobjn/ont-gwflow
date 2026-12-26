@@ -1,0 +1,33 @@
+{
+  "fasta": "genome.fa",
+  "fai": "genome.fa.fai",
+  "genes_gff3": "genes.gff3.gz",
+  "colorsdb_small_vcf": "colorsdb_small.vcf.gz",
+  "gnomad_small_vcf": "gnomad_small.vcf.gz",
+  "clinvar_vcf": "clinvar.vcf.gz",
+  "hpo_terms": "hp.obo",
+  "hpo_genes": "phenotype_to_genes.txt",
+  "sources": {
+    "fasta": {
+      "version": "Invented for this example"
+    },
+    "genes_gff3": {
+      "version": "Invented for this example"
+    },
+    "colorsdb_small_vcf": {
+      "version": "Invented for this example"
+    },
+    "gnomad_small_vcf": {
+      "version": "Invented for this example"
+    },
+    "clinvar_vcf": {
+      "version": "Invented for this example"
+    },
+    "hpo_terms": {
+      "version": "Invented for this example"
+    },
+    "hpo_genes": {
+      "version": "Invented for this example"
+    }
+  }
+}

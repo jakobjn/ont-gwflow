@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-annotation"
+version = "0.1.0"
+description = "Annotate the integrated callset of one sample offline, and rank its candidates"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gwflow>=1.2.0,<2",
+    "gwflow-ont-annotation-result==0.1.0",
+    "gwflow-ont-annotsv==0.1.0",
+    "gwflow-ont-candidate-ranking==0.1.0",
+    "gwflow-ont-exomiser==0.1.0",
+    "gwflow-ont-integrated-callset==0.1.0",
+    "gwflow-ont-known-variants==0.1.0",
+    "gwflow-ont-ranked-candidates==0.1.0",
+    "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-svanna==0.1.0",
+    "gwflow-ont-vep==0.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

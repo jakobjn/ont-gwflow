@@ -1,0 +1,9 @@
+format-version: 1.2
+
+[Term]
+id: HP:0001250
+name: Seizure
+
+[Term]
+id: HP:0001627
+name: Abnormal heart morphology

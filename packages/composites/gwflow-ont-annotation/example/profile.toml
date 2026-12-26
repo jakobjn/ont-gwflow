@@ -1,0 +1,83 @@
+# Values for this small example. Those of a pipeline belong to its science profile, which explains them.
+[annotation]
+with_vep = true
+with_known_variants = true
+with_annotsv = false
+with_exomiser = false
+with_svanna = false
+
+[annotation.vep]
+distance = 0
+
+[annotation.known_variants]
+max_distance = 100
+min_size_ratio = 0.7
+min_overlap = 0.8
+
+[annotation.annotsv]
+genes = "RefSeq"
+benign_share = 0.01
+
+[annotation.exomiser]
+dominant_share = 0.001
+homozygous_share = 0.001
+compound_share = 0.02
+mitochondrial_share = 0.002
+min_gene_score = 0.501
+predictors = ["MVP"]
+
+[annotation.svanna]
+frequent_share = 0.01
+min_overlap = 0.8
+
+[annotation.candidate_ranking]
+frequent_share = 0.01
+common_share = 0.05
+min_number = 200
+top_places = 10
+
+[annotation.candidate_ranking.points]
+effect_unknown = 1
+structural_in_gene = 0
+clinvar_pathogenic = 6
+clinvar_conflicting = 2
+clinvar_benign = -4
+panel_gene = 3
+hpo_gene = 3
+never_seen = 1
+frequent = -3
+common = -6
+every_copy = 2
+other_copy = 3
+maybe_other_copy = 1
+check = -1
+same_codon = 1
+annotsv_pathogenic = 4
+annotsv_benign = -2
+exomiser_top = 2
+svanna_top = 2
+
+[annotation.candidate_ranking.consequences]
+transcript_ablation = 6
+frameshift_variant = 6
+feature_truncation = 4
+missense_variant = 3
+
+[annotation.candidate_ranking.findings]
+other = 1
+
+[resources.vep]
+cores = 2
+memory = "2g"
+walltime = "00:10:00"
+small_memory = "1g"
+small_walltime = "00:10:00"
+
+[resources.known_variants]
+cores = 1
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.candidate_ranking]
+memory = "1g"
+walltime = "00:10:00"

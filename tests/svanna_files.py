@@ -20,6 +20,7 @@ TERMS = {"HP:0000001": ("All", None), "HP:0000005": ("Mode of inheritance", "HP:
 # Seizures come from GENE_A, and changes of the heart from GENE_B and GENE_X.
 DISEASES = [("600001", "An invented disease", 101, SEIZURE), ("600002", "Another invented disease", 102, HEART), ("600003", "A third invented disease", 103, HEART)]
 VERSION = "2026-12-09"
+JAR = "/opt/conda/envs/svanna/share/svanna-1.2.1-0/svanna-cli.jar"
 # The tables as SvAnna's own database 2605 has them. More than a fifth of the alleles have the region of GENE_B deleted.
 TABLES = """
 CREATE SCHEMA SVANNA;
@@ -43,13 +44,30 @@ def files(image):
     return {"database": _database(image), "terms": _terms(), "diseases": _diseases(), "disease_genes": _disease_genes(), "gene_names": _gene_names()}
 
 
+@functools.cache
+def similarity(image):
+    """The table of related symptoms that the real SvAnna makes from these files."""
+    names = {"terms": "hp.json", "diseases": "phenotype.hpoa", "disease_genes": "mim2gene_medgen", "gene_names": "hgnc_complete_set.txt"}
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as work:
+        directory = Path(work, "phenotype")
+        directory.mkdir()
+        for field, name in names.items():
+            (directory / name).write_bytes(files(image)[field])
+        subprocess.run([*_inside(image, work), "/opt/conda/envs/svanna", "java", "-Xmx512m", "-jar", JAR, "setup-phenotype", "--data-directory", "."], check=True, capture_output=True)
+        return (directory / "term-pair-similarity.csv.gz").read_bytes()
+
+
+def _inside(image, work):
+    """The start of a command in the image, without a network. The name of an environment follows."""
+    return [shutil.which("apptainer"), "exec", "--net", "--network", "none", "--containall", "--bind", f"{work}:/work", "--pwd", "/work", str(image), "micromamba", "run", "-p"]
+
+
 def _database(image):
     with tempfile.TemporaryDirectory(dir="/dev/shm") as work:
         Path(work, "tables.sql").write_text(TABLES)
-        jar = "/opt/conda/envs/svanna/share/svanna-1.2.1-0/svanna-cli.jar"
         library = "import sys, zipfile; from pathlib import Path; jar = zipfile.ZipFile(sys.argv[1]); Path('h2.jar').write_bytes(jar.read(next(name for name in jar.namelist() if name.startswith('BOOT-INF/lib/h2-'))))"
-        inside = [shutil.which("apptainer"), "exec", "--net", "--network", "none", "--containall", "--bind", f"{work}:/work", "--pwd", "/work", str(image), "micromamba", "run", "-p"]
-        subprocess.run([*inside, "/opt/conda/envs/runtime", "python", "-Ic", library, jar], check=True, capture_output=True)
+        inside = _inside(image, work)
+        subprocess.run([*inside, "/opt/conda/envs/runtime", "python", "-Ic", library, JAR], check=True, capture_output=True)
         subprocess.run([*inside, "/opt/conda/envs/svanna", "java", "-Xmx256m", "-cp", "h2.jar", "org.h2.tools.RunScript", "-url", "jdbc:h2:file:/work/svanna_db", "-user", "sa", "-password", "sa",
                         "-script", "tables.sql"], check=True, capture_output=True)
         content = {"svanna_db.mv.db": Path(work, "svanna_db.mv.db").read_bytes(), "gencode.v38.genes.json.gz": gzip.compress(json.dumps([*map(_gene, GENES)]).encode(), mtime=0)}
@@ -99,8 +117,8 @@ def _disease_genes():
 
 
 def _gene_names():
-    """The complete set of HGNC, with the columns that SvAnna reads."""
-    columns = "hgnc_id symbol name locus_group locus_type status location alias_symbol alias_name prev_symbol prev_name gene_group gene_group_id date_approved_reserved date_symbol_changed date_name_changed date_modified entrez_id".split()
-    rows = [{"hgnc_id": f"HGNC:{number}", "symbol": name, "name": "invented", "locus_group": "protein-coding gene", "locus_type": "gene with protein product", "status": "Approved", "entrez_id": str(number)}
+    """The complete set of HGNC, with the columns that SvAnna and the ranking read."""
+    columns = "hgnc_id symbol name locus_group locus_type status location alias_symbol alias_name prev_symbol prev_name gene_group gene_group_id date_approved_reserved date_symbol_changed date_name_changed date_modified entrez_id ensembl_gene_id".split()
+    rows = [{"hgnc_id": f"HGNC:{number}", "symbol": name, "name": "invented", "locus_group": "protein-coding gene", "locus_type": "gene with protein product", "status": "Approved", "entrez_id": str(number), "ensembl_gene_id": f"ENSG_{name}"}
             for *_, name, number in GENES]
     return "".join("\t".join(row) + "\n" for row in [columns, *([row.get(column, "") for column in columns] for row in rows)]).encode()

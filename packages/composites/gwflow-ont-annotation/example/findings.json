@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "sample": "S1.A3",
+  "karyotype": "46,XX",
+  "sex_chromosomes": "XX",
+  "copies": [],
+  "callers_not_run": [],
+  "confirmation_rules": [
+    {
+      "name": "not_validated",
+      "reason": "Nothing is validated yet.",
+      "records": 0,
+      "findings": 0
+    }
+  ],
+  "modules": [],
+  "limitations": [
+    "It is only an example."
+  ]
+}
