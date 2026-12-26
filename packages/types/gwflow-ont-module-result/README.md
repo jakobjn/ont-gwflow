@@ -65,6 +65,7 @@ result.write("result.json")
 ```
 
 - Judge each locus exactly once. `write` raises an error if one has no judgment, so a program that skips a locus fails instead of hiding it.
+- For a module that does not run, [gwflow-ont-unassessed](../../tools/gwflow-ont-unassessed) writes the document.
 - **The document holds findings.** Start the script with `umask o=`, and send the messages of the program to a file in the work directory. Other users can often read job logs.
 
 Raise `schema_version` with every incompatible change.
