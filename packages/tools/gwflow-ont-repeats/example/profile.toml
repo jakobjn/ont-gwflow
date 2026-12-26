@@ -1,0 +1,6 @@
+[repeats]
+# The third repeat of the invented catalogue is left out, and then no file says anything about it.
+loci = ["ONE_GENE1", "TWO_GENE2"]
+min_reads = 3
+min_mapping_quality = 10
+min_base_quality = 0

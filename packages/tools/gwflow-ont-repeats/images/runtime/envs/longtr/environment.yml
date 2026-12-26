@@ -1,0 +1,7 @@
+name: longtr
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - longtr =1.2

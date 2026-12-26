@@ -1,0 +1,89 @@
+[
+ {
+  "benign_min": 6,
+  "benign_max": 26,
+  "intermediate_min": 27,
+  "intermediate_max": 35,
+  "pathogenic_min": 36,
+  "pathogenic_max": 250,
+  "id": "ONE_GENE1",
+  "gene": "GENE1",
+  "disease": "Invented disease of GENE1",
+  "evidence": [
+   "Definitive"
+  ],
+  "inheritance": [
+   "AD"
+  ],
+  "chrom": "chr4",
+  "start_hg38": 8000,
+  "stop_hg38": 8057,
+  "motif_len": 3,
+  "reference_motif_reference_orientation": [
+   "CAG"
+  ],
+  "pathogenic_motif_reference_orientation": [
+   "CAG"
+  ],
+  "benign_motif_reference_orientation": [],
+  "unknown_motif_reference_orientation": []
+ },
+ {
+  "benign_min": 6,
+  "benign_max": 26,
+  "intermediate_min": 27,
+  "intermediate_max": 35,
+  "pathogenic_min": 36,
+  "pathogenic_max": 250,
+  "id": "TWO_GENE2",
+  "gene": "GENE2",
+  "disease": "Invented disease of GENE2",
+  "evidence": [
+   "Definitive"
+  ],
+  "inheritance": [
+   "AD"
+  ],
+  "chrom": "chr9",
+  "start_hg38": 8000,
+  "stop_hg38": 8057,
+  "motif_len": 3,
+  "reference_motif_reference_orientation": [
+   "CAG"
+  ],
+  "pathogenic_motif_reference_orientation": [
+   "CAG"
+  ],
+  "benign_motif_reference_orientation": [],
+  "unknown_motif_reference_orientation": []
+ },
+ {
+  "benign_min": 6,
+  "benign_max": 26,
+  "intermediate_min": 27,
+  "intermediate_max": 35,
+  "pathogenic_min": 36,
+  "pathogenic_max": 250,
+  "id": "THREE_GENE3",
+  "gene": "GENE3",
+  "disease": "Invented disease of GENE3",
+  "evidence": [
+   "Definitive"
+  ],
+  "inheritance": [
+   "AD"
+  ],
+  "chrom": "chr12",
+  "start_hg38": 8000,
+  "stop_hg38": 8057,
+  "motif_len": 3,
+  "reference_motif_reference_orientation": [
+   "CAG"
+  ],
+  "pathogenic_motif_reference_orientation": [
+   "CAG"
+  ],
+  "benign_motif_reference_orientation": [],
+  "unknown_motif_reference_orientation": []
+ }
+]
