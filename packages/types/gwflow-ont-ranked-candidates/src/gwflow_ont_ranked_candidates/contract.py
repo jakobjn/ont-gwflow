@@ -21,6 +21,7 @@ RULES = {
     "every_copy": "Every copy of the gene has the variant",
     "other_copy": "The other copy of the gene has a candidate too",
     "maybe_other_copy": "The gene has another candidate, and nobody knows whether it is on the other copy",
+    "new": "Each parent was looked at there, and does not have it, so it can be a new variant. That is a candidate, and no proof",
     "check": "The integrated callset is not sure about this variant",
     "same_codon": "Another call changes the same codon, and can be on the same copy. Together they can have another effect than each of them alone",
     "module_finding": "A module that looks at this place found something. The points depend on the kind of the finding",
@@ -86,6 +87,7 @@ NOT_USED = {
     "tool": "A tool",
     "database": "A database",
     "genes": "Genes that a tool or a module names, and that the annotation of the callset does not have",
+    "parents": "A parent, although the sample has a family in the run manifest",
 }
 
 

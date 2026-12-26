@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:ranking:1",
+  "$id": "urn:ont-gwflow:ranking:2",
   "title": "How the candidates of one sample were ranked",
   "description": "What the ranking used, what it could not use, and what became of every record.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "sample", "records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "genes_not_found", "not_used", "rules", "limits", "limitations"],
+  "required": ["schema_version", "sample", "records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "parents", "genes_not_found", "not_used", "rules", "limits", "limitations"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "sample": {"description": "The sample, without the arm.", "type": "string", "minLength": 1},
     "records": {"description": "The records of the integrated callset. It is the sum of the candidates that are variants, and of not_ranked.", "type": "integer", "minimum": 0},
     "candidates": {
@@ -127,6 +127,16 @@
         "genes_not_found": {"description": "The genes of the panel that the annotation does not have. Nobody looked for candidates there.", "$ref": "#/$defs/sentences"}
       }
     },
+    "parents": {
+      "description": "The parents who were compared with the sample. Null if none was, or if the sample has no family in the run manifest.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["compared", "limitations"],
+      "properties": {
+        "compared": {"type": "array", "minItems": 1, "items": {"enum": ["mother", "father"]}},
+        "limitations": {"description": "Those of family.json. Whoever shows what the parents say must show them too.", "$ref": "#/$defs/sentences"}
+      }
+    },
     "genes_not_found": {
       "description": "The genes that a tool or a module names, and that the annotation of the callset does not have. Their candidates have no answer in looked_at, and no points for the panel or for HPO.",
       "type": "array",
@@ -145,7 +155,7 @@
         "additionalProperties": false,
         "required": ["what", "name", "text"],
         "properties": {
-          "what": {"enum": ["hpo_terms", "gene_panel", "tool", "database", "genes"]},
+          "what": {"enum": ["hpo_terms", "gene_panel", "tool", "database", "genes", "parents"]},
           "name": {"description": "Of the tool, or of the database. Null for the others.", "type": ["string", "null"], "minLength": 1},
           "text": {"type": "string", "minLength": 1}
         }

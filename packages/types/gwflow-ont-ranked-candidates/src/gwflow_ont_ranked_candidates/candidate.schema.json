@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:candidate:1",
+  "$id": "urn:ont-gwflow:candidate:2",
   "title": "One line of the ranked candidates",
   "description": "A variant or a finding, its place, and every reason for it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "kind", "rank", "points", "gene", "reasons", "variant", "finding", "genes", "frequencies", "clinvar", "tools"],
+  "required": ["id", "kind", "rank", "points", "gene", "reasons", "variant", "finding", "parents", "genes", "frequencies", "clinvar", "tools"],
   "properties": {
     "id": {"description": "The ID of the record in the integrated callset, or that of the finding in findings.json.", "type": "string", "minLength": 1},
     "kind": {"enum": ["variant", "finding"]},
@@ -57,6 +57,20 @@
         "regions": {"type": "array", "items": {"type": "object"}},
         "confirm": {"$ref": "#/$defs/names"},
         "limitations": {"description": "What the module can never tell. Whoever shows the finding must show it too.", "$ref": "#/$defs/names"}
+      }
+    },
+    "parents": {
+      "description": "What the parents say about a variant, from origins.vcf.gz of gwflow-ont-family-result, with the names of that package. Null for a finding, and if no parent was compared.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["origin", "mother", "father", "notes", "copy", "copy_by"],
+      "properties": {
+        "origin": {"description": "A name of ORIGINS, such as new. It is a candidate for a new variant, and no proof.", "type": "string", "minLength": 1},
+        "mother": {"description": "A name of ANSWERS.", "type": "string", "minLength": 1},
+        "father": {"description": "A name of ANSWERS.", "type": "string", "minLength": 1},
+        "notes": {"description": "What to know about an answer, as PARENT/NOTE.", "$ref": "#/$defs/names"},
+        "copy": {"description": "The parent who gave the copy with the variant. Null if nobody knows, or if the same value would not mean the same copy.", "enum": ["mother", "father", "both", null]},
+        "copy_by": {"description": "A name of COPY_BY: how anybody knows the copy.", "type": ["string", "null"], "minLength": 1}
       }
     },
     "genes": {"description": "Every gene that it touches, with the most points first.", "type": "array", "items": {"$ref": "#/$defs/gene"}},
@@ -132,6 +146,8 @@
   },
   "$defs": {
     "names": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "reads_say": {"description": "What the callset says: the phase of the reads, or that one of the two is seen inside of the other one, a deletion.", "enum": ["other_copy", "same_copy", "unknown"]},
+    "parents_say": {"description": "What the parents say: whether both variants are on the copy from the same parent. Null if no parent was compared.", "enum": ["other_copy", "same_copy", "unknown", null]},
     "reason": {
       "type": "object",
       "additionalProperties": false,
@@ -183,8 +199,14 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "phase", "text"],
-            "properties": {"id": {"type": "string", "minLength": 1}, "phase": {"enum": ["same_copy", "unknown"]}, "text": {"type": "string", "minLength": 1}}
+            "required": ["id", "phase", "reads_say", "parents_say", "text"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "phase": {"description": "As for partners.", "enum": ["same_copy", "unknown"]},
+              "reads_say": {"$ref": "#/$defs/reads_say"},
+              "parents_say": {"$ref": "#/$defs/parents_say"},
+              "text": {"type": "string", "minLength": 1}
+            }
           }
         },
         "partners": {
@@ -193,11 +215,13 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "phase", "text"],
+            "required": ["id", "phase", "reads_say", "parents_say", "text"],
             "properties": {
               "id": {"description": "The id of the other candidate.", "type": "string", "minLength": 1},
-              "phase": {"enum": ["other_copy", "same_copy", "unknown"]},
-              "text": {"description": "Who says so, or why nobody knows it.", "type": "string", "minLength": 1}
+              "phase": {"description": "The conclusion from the next two. It is unknown if they contradict each other.", "enum": ["other_copy", "same_copy", "unknown"]},
+              "reads_say": {"$ref": "#/$defs/reads_say"},
+              "parents_say": {"$ref": "#/$defs/parents_say"},
+              "text": {"description": "Who says so, or why nobody knows it. Both statements, if they contradict each other.", "type": "string", "minLength": 1}
             }
           }
         },
