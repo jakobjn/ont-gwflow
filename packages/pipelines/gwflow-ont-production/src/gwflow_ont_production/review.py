@@ -9,6 +9,7 @@ from pathlib import Path
 from gwflow_ont_clinical_report import Acceptance, ReportParameters, Resources, ReviewedCallset, SignedReview, clinical_report, unsigned_review
 from gwflow_ont_samples import review_problems
 from gwflow_ont_science_profile import provisional_values
+from gwflow_ont_targeted_modules import MODULES, never_assessed_loci
 
 from .release import current_release, expected_release, read_acceptance
 
@@ -27,8 +28,6 @@ NOT_SHOWN = {
                               "duplications, and some deletions and insertions)",
     "cnv/cnvs": "Large copy-number variants",
 }
-# What no caller looks for, although a reader could expect it.
-NOT_ASSESSED = ["variants of the mitochondrial genome"]
 
 
 @dataclass(frozen=True)
@@ -41,8 +40,11 @@ class Reviews:
     images: dict
 
     @classmethod
-    def prepare(cls, directory, manifest, *, bundle, release_manifest, resources, images):
-        """Take the settings of the stages `review` and `report`, and tell the operator about problems that concern no single sample."""
+    def prepare(cls, directory, manifest, *, bundle, release_manifest, resources, images, skipped_modules):
+        """Take the settings of the stages `review` and `report`, and tell the operator about problems that concern no single sample.
+
+        `skipped_modules` has the reason for each module that does not run.
+        """
         release = current_release(bundle)
         found = read_acceptance(expected_release(release_manifest, bundle), release, local_images=bool(images))
         if isinstance(found, Acceptance):
@@ -56,7 +58,9 @@ class Reviews:
             if path.name not in known:
                 tell(f"{directory.name}/{path.name} fits no sample of the run manifest")
         stages = "review", "report"
-        return cls(directory, ReportParameters(release, **acceptance, not_shown=NOT_SHOWN, not_assessed=NOT_ASSESSED),
+        modules = {f"modules/{name}_result": module.title for name, module in MODULES.items() if name not in skipped_modules}
+        skipped = [f"{MODULES[name].title}. {reason}" for name, reason in skipped_modules.items()]
+        return cls(directory, ReportParameters(release, **acceptance, not_shown=NOT_SHOWN | modules, not_assessed=[never_assessed(), *skipped]),
                    {stage: Resources(**resources[stage]) for stage in stages}, {stage: images.get(stage) for stage in stages})
 
     def register(self, workflow, sample, arm, results):
@@ -107,18 +111,26 @@ class Reviews:
         return None
 
 
+def never_assessed():
+    """What the report says about the genes that no module judges, although the callers report variants in them."""
+    loci = never_assessed_loci()
+    genes = ", ".join(gene for locus in loci for gene in locus.genes)
+    return (f"{', '.join(locus.title for locus in loci)}. The genome has nearly the same copy of these genes at another place. So neither a variant that this report "
+            f"shows in one of the following genes nor its absence can be trusted: {genes}.")
+
+
 def settings_in_use(results):
     """The values without validation, by stage or as in cnv/merge by a child of a Composite Task. `results` has the results of a sample by name.
 
-    A child that is switched off, or that lacks its files, made no result, so its values are left out. The results of each child that is
-    planned have its name in front, as in cnv/merge_versions.
+    A child that is switched off, or that lacks its files, is not planned, so its values are left out. Each child that is planned says which
+    versions it used, as in cnv/merge_versions.
     """
     used = {}
     for stage, table in provisional_values().items():
         for name, value in table.items():
             if not isinstance(value, dict):
                 used.setdefault(stage, {})[name] = value
-            elif any(result.startswith(f"{stage}/{name}_") for result in results):
+            elif f"{stage}/{name}_versions" in results:
                 used[f"{stage}/{name}"] = value
     return used
 

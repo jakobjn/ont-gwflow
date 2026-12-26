@@ -20,13 +20,14 @@ from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
 from gwflow_ont_sv_evidence import SvParameters, SvReferences
+from gwflow_ont_targeted_modules import ModuleParameters, ModuleReferences, not_assessed, targeted_modules
 
 from .manifest import accepted_models, caller_model
 from .review import Reviews
 from .validate import describe
 
 CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
-STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "review", "report"
+STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "modules", "review", "report"
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
@@ -43,8 +44,12 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     images = images or {}
     if unknown := images.keys() - set(STAGES):
         raise ValueError(f"There is no stage named {', '.join(sorted(unknown))}")
-    # First, because this refuses another bundle than the one that the release expects.
-    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
+    # A module whose files the bundle lacks does not run. Its result and the report say so.
+    module_references = _references(ModuleReferences, bundle)
+    module_parameters = ModuleParameters.from_profile(science_parameters("modules"))
+    # Before anything reads more of the bundle, because this refuses another one than the release expects.
+    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images,
+                              skipped_modules=not_assessed(module_references, module_parameters))
     # The site profile can name another bundle than the one that `validate` used.
     accepted = accepted_models(bundle)
     if refused := [f"{sample.run_key(run)}: {describe(run.models)} is not accepted by the bundle {bundle.release}"
@@ -134,9 +139,19 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             ),
             alias="haplotag", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/haplotag",
         ).outputs
+        # Every module has a result here, also one that does not run. A module that crashes stops the review.
+        modules = workflow.task(
+            targeted_modules(
+                alignment=AlignedSample(f"{sample.key}.{ARM}", haplotagged["bam"], haplotagged["bai"]),
+                callset=Callset(f"{sample.key}.{ARM}", phased["vcf"], phased["tbi"]), karyotype=aligned["karyotype"], cnvs=called["cnv_cnvs"],
+                contigs=call_references.deepvariant.contigs, references=module_references, parameters=module_parameters,
+                resources=resources["modules"], images=images.get("modules"),
+            ),
+            alias="modules", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/modules",
+        ).outputs
         # The reviewers see all results in here, so those of a new Task belong here too.
         results = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
-        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged):
+        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged), ("modules", modules):
             results |= {f"{stage}/{name}": output for name, output in outputs.items()}
         reviews.register(workflow, sample, ARM, results)
 

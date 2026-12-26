@@ -15,6 +15,8 @@
 # The benchmark has no gates, so only the acceptance sees them.
 "alignment_gate.*" = "B6"
 "calls_gate.*" = "B6"
+# It has no modules either.
+"modules.*" = "B6"
 # These decide the karyotype, which DeepVariant reads.
 "alignment_gate.min_depth_mapping_quality" = "B3"
 "alignment_gate.min_karyotype_depth" = "B3"
@@ -46,8 +48,9 @@
 "benchmark_*" = "B3"
 # The genes whose phased variants are counted.
 "genes_gff3" = "B4"
-# The gate for contamination, and the databases that annotate a finished callset.
+# The gate for contamination, the module for the mitochondrial genome, and the databases that annotate a finished callset.
 "contamination_*" = "B6"
+"mitoscope_*" = "B6"
 "colorsdb_*" = "B6"
 "gnomad_sv_*" = "B6"
 "ont1000g_sv_vcf" = "B6"

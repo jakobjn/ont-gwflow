@@ -9,8 +9,12 @@ from gwflow import CompositeTask, Task, Workflow, shell, task_template
 from gwflow_ont_production import load_run
 from gwflow_ont_production.review import CALLSETS, NOT_SHOWN, Reviews
 from gwflow_ont_reference_fetch import load_bundle
+from gwflow_ont_targeted_modules import MODULES
 
 here = Path(__file__).resolve().parent
+# The results that the pipeline has besides those of the merged callset. MitoScope does not run here, but it has a result too.
+SKIPPED = {"mitoscope": "The reference bundle has no mitoscope_fasta."}
+MODULE_RESULTS = [f"modules/{name}_result" for name in (*MODULES, "never_assessed")]
 site = tomllib.loads((here / "site.toml").read_text())
 image = os.environ["WORKFLOW_SIF"]
 
@@ -50,11 +54,12 @@ gwf = Workflow(defaults={"cores": 1, "memory": "100m", "walltime": "00:05:00"})
 manifest = load_run(here / "run.json")
 reviews = Reviews.prepare(here / "reviews", manifest, bundle=load_bundle(os.environ["BUNDLE"], checksums=False),
                           release_manifest=here / site["release"]["manifest"] if "release" in site else None,
-                          resources=dict.fromkeys(["review", "report"], {"memory": "300m"}), images=dict.fromkeys(["review", "report"], image))
+                          resources=dict.fromkeys(["review", "report"], {"memory": "300m"}), images=dict.fromkeys(["review", "report"], image),
+                          skipped_modules=SKIPPED)
 for sample in manifest.open_samples:
     key, folder = f"{sample.key}.A3", f"{sample.key}/A3"
     aligned = gwf.task(judged(f"{sample.key}.json", {}), alias="align", key=key, result_dir=folder).outputs["verdict"]
-    names = {name.replace("/", "_"): name for name in CALLSETS | NOT_SHOWN}
+    names = {name.replace("/", "_"): name for name in [*CALLSETS, *NOT_SHOWN, *MODULE_RESULTS]}
     called = gwf.task(judged(f"{sample.key}.calls.json", dict.fromkeys(names, f"{sample.key}.vcf.gz"), after=aligned),
                       alias="calls", key=key, result_dir=f"{folder}/calls").outputs
     reviews.register(gwf, sample, "A3", {"align/verdict": aligned, "calls/verdict": called["verdict"]} | {
