@@ -17,7 +17,7 @@ a sample that a gate stopped.
 The names below are also in Python, each with its meaning, so that nobody has to write them again: `CLASSES`, `ZYGOSITIES`, `WHY_CHECK`, `MODULE_ANSWERS`, `QUESTIONS`, `REASONS`, `INFO`, `GENE_COLUMNS`, and
 `UNANSWERED_COLUMNS`.
 
-**All of these files hold findings.** Never write their content, the sample ID, or the karyotype to a job log or into a command, and start each script with `umask o=`.
+**All of these files hold findings.** Never write their content or the karyotype to a job log or into a command, and start each script with `umask o=`. The sample ID is a pseudonym. It can be in a command, but not in a job log.
 
 ## The variants
 
@@ -39,6 +39,7 @@ One VCF file with one sample. It has every record of the phased callset, every m
 | `conflict`, `not_compared` | The callers contradict each other about this event, or could not be compared there. |
 | `mosaic` | Only a part of the cells has it, and only one caller looks for such variants. |
 | `copies` | The genotype does not fit the number of copies that the karyotype gives. |
+| `calls_against` | For a deletion: too many small variants inside do not fit into it. `CALLS_AGAINST` and `CALLS_FOR` have the numbers. |
 | `deletion` | The genotype does not fit a deletion that passes and contains the place. |
 | `module` | A module decides about this place, and did not find this variant, or gave no answer. `MODULES` says which. The callers of the whole genome are known to be wrong there. |
 | `never_assessed` | This pipeline cannot judge the place in any sample, such as SMN1, PMS2, and GBA1 with the genes that have a copy there. |
@@ -55,7 +56,7 @@ A module never makes a call pass, because no module has been validated yet. If i
 | `ZYGOSITY` | See [below](#the-genotype). Every record has it. **Use it instead of the genotype.** |
 | `SHARE` | The share of the molecules of chrM with the variant, from 0 to 1 |
 | `IN_DELETION`, `IN_DUPLICATION` | The records of deletions and duplications that contain the whole variant, by their ID, whatever their tier |
-| `HETEROZYGOUS_INSIDE` | For a deletion that leaves one copy or none: the number of heterozygous variants inside that would pass without it. Many of them speak against the deletion. |
+| `CALLS_AGAINST`, `CALLS_FOR` | For a deletion that leaves one copy or none: how many small variants inside do not fit into it, and how many do. Only those count that would pass without it. Where one copy is left, a heterozygous variant does not fit. Where none is left, nothing does. |
 | `WHY_CHECK` | The reasons for the tier `check`. A `PASS` record has none. |
 | `MODULES` | What each module that decides about this place says, as `MODULE/LOCUS/ANSWER` |
 | `FINDINGS` | The findings of modules about this variant, by their ID in `findings.json` |
@@ -67,7 +68,7 @@ The other fields are those of the earlier steps, and the header describes them: 
   ends differ. Count or report such an event once.
 - A structural variant has `SVTYPE`, and all except an insertion and a breakend have `END`. Most deletions and insertions have their sequence as alleles, and the others are `<DEL>`, `<DUP>`, or `<INV>`. A breakend has its other side in `ALT`.
 - A `copy_number` record has no genotype, and neither has one that only a module found. `COPIES` has what each caller of copy-number variants measured. A record that only a module found has no `ERROR_MODES` and no `MERGE`.
-- `MODULES` can be there without the reason `module`, for a deletion or another variant that contains the whole locus of the module.
+- `MODULES` can be there without the reason `module`: for a variant that contains the whole locus of the module, with both ends far away from it.
 
 ### The genotype
 
@@ -88,7 +89,7 @@ The other fields are those of the earlier steps, and the header describes them: 
 - **A heterozygous call on one copy** is a mosaic variant, or reads from another place, or an error. Nobody can tell which, so the genotype stays as the callers wrote it.
 - **`PS` is there only if there are two copies.** Both the phase and the callers assume two.
 - The genotypes are for the karyotype alone. **A deletion never changes a genotype**, because the deletion itself can be wrong. It changes `ZYGOSITY`: a variant that seems to be on both copies is
-  `hemizygous` inside a deletion of one copy that passes, and `homozygous_or_hemizygous` inside one with the tier `check`. A small variant that is on some of the reads there, and not on others, is a `contradiction`.
+  `hemizygous` inside a deletion of one copy that passes, and `homozygous_or_hemizygous` inside one with the tier `check`. The tier is the one in this callset. A small variant that is on some of the reads there, and not on others, is a `contradiction`.
 - `mitochondrial` stands for chrM. Read `SHARE` there.
 - `GENOTYPES` still has what each caller wrote.
 
@@ -116,7 +117,7 @@ The other fields are those of the earlier steps, and the header describes them: 
 
 | `reason` | Meaning |
 | --- | --- |
-| `no_reads` | No read covers it. That can also be a deletion of both copies. |
+| `no_usable_reads` | DeepVariant has no read there that it can use. **This does not show a deletion of both copies.** Either no read covers the place, or each one fits another place equally well (mapping quality 0). The files cannot tell these two apart. |
 | `low_quality` | DeepVariant is not sure whether the sample is like the reference there. |
 | `no_sequence` | The reference has no known bases there. |
 | `no_caller`, `not_measured` | No caller of such variants works on this contig, or nobody measured whether reads cover it. |
@@ -132,6 +133,8 @@ The other fields are those of the earlier steps, and the header describes them: 
 
 - With a line for this question: nothing. The reason says why.
 - Without one: the callers looked, and found nothing. For small variants, this is what `callable.bed.gz` holds, the same thing the other way round. For structural variants, it only means that there are reads. See `limitations` in `findings.json`.
+- **On the only copy of chrX or chrY, this says less.** DeepVariant leaves out a small variant there that fewer than about 70% of the reads have. That is so for a variant in a part of the cells. It can also be so for an insertion or
+  a deletion in a long run of one base, where many reads have errors. A substitution in every cell is far above this limit.
 
 `source` names who says so, such as `deepvariant`, `karyotype`, or `parakit/known_variants`, and `text` is a sentence for a reader.
 

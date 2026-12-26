@@ -10,17 +10,23 @@ CONDITIONS = {"classes": CLASSES, "tiers": ("PASS", "check"), "why_check": WHY_C
 
 @dataclass(frozen=True)
 class IntegrationParameters:
-    """What counts as a place without a small variant, and what another method has to confirm. The README explains the values.
+    """What counts as a place without a small variant, what makes a deletion uncertain, and what another method has to confirm. The README explains the values.
 
     They have no defaults, because they belong to the science profile of a pipeline.
     """
 
     min_genotype_quality: int
+    max_distance: int
+    min_calls_against: int
+    max_share_against: float
     confirm: Sequence[Mapping]
 
     def __post_init__(self):
-        if type(self.min_genotype_quality) is not int or self.min_genotype_quality < 1:
-            raise ValueError("min_genotype_quality must be a positive integer")
+        for name, lowest in (("min_genotype_quality", 1), ("max_distance", 0), ("min_calls_against", 1)):
+            if type(getattr(self, name)) is not int or getattr(self, name) < lowest:
+                raise ValueError(f"{name} must be an integer of at least {lowest}")
+        if not 0 <= self.max_share_against < 1:
+            raise ValueError("max_share_against must be a share from 0 to 1, and less than 1")
         if isinstance(self.confirm, (Mapping, str)) or not self.confirm:
             raise ValueError("confirm needs at least one rule. Without one, it would look as if nothing had to be confirmed")
         for rule in self.confirm:

@@ -5,6 +5,7 @@ from gwflow_ont_samples import Callset
 
 FILES = {name: f"/results/{name}" for name in ("gvcf", "cnvs", "karyotype", "phase_blocks", "phase_genes")}
 RULE = {"name": "not_validated", "reason": "Nothing is validated yet."}
+PARAMETERS = {"min_genotype_quality": 20, "max_distance": 500, "min_calls_against": 3, "max_share_against": 0.35, "confirm": [RULE]}
 
 
 def callset(name, key="S1.A3"):
@@ -14,13 +15,13 @@ def callset(name, key="S1.A3"):
 def build(evidence={}, reference=Reference("/bundle/genes.gff3.gz", "/bundle/par.bed"), resources=Resources(), image="/local/example.sif", **parameters):
     given = FILES | {"phased": callset("phased"), "mosaic": callset("mosaic"), "modules": {"repeats": "/modules/repeats.json"}} | evidence
     return integration(evidence=Evidence(**given), reference=reference, resources=resources, image=image,
-                       parameters=IntegrationParameters(**{"min_genotype_quality": 20, "confirm": [RULE]} | parameters))
+                       parameters=IntegrationParameters(**PARAMETERS | parameters))
 
 
 class IntegrationTests(unittest.TestCase):
     def test_validate_before_submission(self):
         for options in ({"evidence": {"mosaic": callset("mosaic", "S2.A3")}}, *({"evidence": {name: None}} for name in FILES), {"evidence": {"modules": {}}}, {"evidence": {"modules": {"repeats": None}}},
-                        {"min_genotype_quality": 0}, {"min_genotype_quality": True}, {"image": "relative.sif"}):
+                        {"min_genotype_quality": 0}, {"min_genotype_quality": True}, {"max_distance": -1}, {"min_calls_against": 0}, {"max_share_against": 1}, {"max_share_against": 35}, {"image": "relative.sif"}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 build(**options)
         for options in ({"evidence": {"phased": "/results/phased.vcf.gz"}}, {"resources": {"memory": "1g"}}, {"reference": "/bundle/genes.gff3.gz"}):
@@ -43,7 +44,7 @@ class IntegrationTests(unittest.TestCase):
         def commands(**options):
             return tuple(target.spec for target in build(**options).targets.values())
 
-        changes = {"min_genotype_quality": 30, "confirm": [RULE | {"tiers": ["check"]}], "evidence": {"modules": {"repeats": "/modules/repeats.json", "modkit": "/modules/modkit.json"}}}
+        changes = {"min_genotype_quality": 30, "max_distance": 400, "min_calls_against": 4, "max_share_against": 0.5, "confirm": [RULE | {"tiers": ["check"]}], "evidence": {"modules": {"repeats": "/modules/repeats.json", "modkit": "/modules/modkit.json"}}}
         self.assertEqual(len({commands(), *(commands(**{name: value}) for name, value in changes.items())}), len(changes) + 1)
         self.assertEqual(commands(), commands(resources=Resources(memory="2g")))
         self.assertTrue(all("umask o=" in command for command in commands()))

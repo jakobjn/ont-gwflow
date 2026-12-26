@@ -79,6 +79,7 @@ def integration(
     target << _command("integrate", {
         "sample": evidence.key.partition(".")[0], "modules": sorted(evidence.modules),
         "module_schema_version": MODULE_RESULT_SCHEMA["properties"]["schema_version"]["const"], "confirm": [dict(rule) for rule in parameters.confirm],
+        "max_distance": parameters.max_distance, "min_calls_against": parameters.min_calls_against, "max_share_against": parameters.max_share_against,
         "info": INFO, "reasons": REASONS, "gene_columns": GENE_COLUMNS, "unanswered_columns": UNANSWERED_COLUMNS,
     }, """tabix --preset vcf integrated.vcf.gz
 tabix --preset bed unanswered.bed.gz

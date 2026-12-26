@@ -23,6 +23,7 @@ WHY_CHECK = {
     "not_compared": "The callers could not be compared there",
     "mosaic": "Only a part of the cells has it, and only one caller looks for such variants",
     "copies": "The genotype does not fit the number of copies that the karyotype gives",
+    "calls_against": "Too many small variants inside of this deletion do not fit into it. CALLS_AGAINST and CALLS_FOR have the numbers",
     "deletion": "The genotype does not fit a deletion that passes and contains the place",
     "module": "A module decides about this place, and did not find this variant, or gave no answer. The callers of the whole genome are known to be wrong there",
     "never_assessed": "This pipeline cannot judge the place in any sample, because another place in the genome is almost the same",
@@ -46,7 +47,7 @@ QUESTIONS = {
 }
 
 REASONS = {
-    "no_reads": "No read covers it",
+    "no_usable_reads": "DeepVariant has no read there that it can use. Either no read covers it, or each one fits another place equally well (mapping quality 0). It does not show a deletion",
     "low_quality": "DeepVariant is not sure whether the sample is like the reference there",
     "no_sequence": "The reference has no known bases there, so DeepVariant says nothing",
     "no_caller": "No caller that looks for such variants works on this contig",
@@ -85,8 +86,9 @@ INFO = {
     "SHARE": ("1", "Float", "The share of the molecules of chrM with the variant"),
     "IN_DELETION": (".", "String", "The records of deletions that contain the whole variant, whatever their tier"),
     "IN_DUPLICATION": (".", "String", "The records of duplications that contain the whole variant, whatever their tier"),
-    "HETEROZYGOUS_INSIDE": ("1", "Integer", "For a deletion that leaves one copy or none: the number of heterozygous variants inside that would pass without it. "
-                                            "Many of them speak against the deletion"),
+    "CALLS_AGAINST": ("1", "Integer", "For a deletion that leaves one copy or none: how many small variants inside do not fit into it, and would pass without it. "
+                                      "They are heterozygous, or the deletion leaves no copy"),
+    "CALLS_FOR": ("1", "Integer", "For a deletion that leaves one copy or none: how many small variants inside fit into it, and pass"),
     "WHY_CHECK": (".", "String", _values(WHY_CHECK)),
     "MODULES": (".", "String", f"What each module says that decides about this place, as MODULE/LOCUS/ANSWER. {_values(MODULE_ANSWERS)}"),
     "FINDINGS": (".", "String", "The findings of modules about this variant, by their ID in findings.json"),

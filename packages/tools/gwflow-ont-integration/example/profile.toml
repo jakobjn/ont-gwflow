@@ -1,6 +1,9 @@
 # Values for this small example. Those of a pipeline belong to its science profile.
 [integration]
 min_genotype_quality = 20
+max_distance = 500
+min_calls_against = 3
+max_share_against = 0.35
 
 [[integration.confirm]]
 name = "not_validated"

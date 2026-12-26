@@ -30,5 +30,9 @@ class ParakitTests(unittest.TestCase):
         self.assertIn("umask o=", spec)
 
     def test_the_loci_are_about_the_gene(self):
-        self.assertEqual([locus.name for locus in parakit_loci()], ["known_variants", "fusions"])
+        variants, fusions = parakit_loci()
+        self.assertEqual([variants.name, fusions.name], ["known_variants", "fusions"])
+        # The common deletion of CYP21A2 goes over the whole gene, and has its ends in the two modules around it.
+        (chromosome, start, end), = fusions.regions
+        self.assertTrue(chromosome == "chr6" and start < 32_005_688 - 5000 and end > 32_041_644 + 4000, fusions.regions)
         self.assertEqual({gene for locus in parakit_loci() for gene in locus.genes}, {"CYP21A2"})

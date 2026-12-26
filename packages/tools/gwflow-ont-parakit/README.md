@@ -21,7 +21,7 @@ public genomes in which both modules are one, and then looks at the places where
 | Locus | What it is |
 | --- | --- |
 | `known_variants` | Findings of the kind `known_variant` with `change`, `protein_change`, `clinvar_id`, `classification`, `reads`, and `other_reads` |
-| `fusions` | Findings of the kind `fusion` with `starts_as_pseudogene`, the places `first_module` and `second_module`, and `reads` |
+| `fusions` | The regions of this locus are both modules, because a deletion or a fusion can have its ends anywhere in them. Findings of the kind `fusion` with `starts_as_pseudogene`, the places `first_module` and `second_module`, and `reads` |
 
 ## What it cannot find
 

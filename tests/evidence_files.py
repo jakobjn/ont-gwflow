@@ -6,7 +6,8 @@ from gwflow_ont_module_result import Locus, ModuleResult
 
 CONTIGS = {"chr1": 100_000, "chr2": 50_000, "chr21": 50_000, "chrX": 50_000, "chrY": 50_000, "chrM": 16_569, "chrUn_1": 1000}
 PAR = [("chrX", 0, 10_000), ("chrY", 0, 10_000)]
-CALLED = [name for name in CONTIGS if name not in ("chrM", "chrUn_1")]
+NOT_CALLED = "chrM", "chrUn_1"  # DeepVariant and the callers of copy-number variants look only at the nuclear chromosomes.
+CALLED = [name for name in CONTIGS if name not in NOT_CALLED]
 FIELDS = {"CALLERS": ".", "MERGE": "1", "REGION": "1", "ERROR_MODES": ".", "SVTYPE": "1", "SVLEN": "1", "END": "1", "SAME_EVENT": ".", "UNPHASED": "1", "PHASE_VOTES": "2"}
 TIERED = "".join([
     "##fileformat=VCFv4.2\n", '##FILTER=<ID=check,Description="A person must look at it">\n',
@@ -63,10 +64,10 @@ def mosaic(contig, position, change="C>T", share=0.1):
     return [contig, position, f"m{position}", ref, alt, ".", "MOSAIC;check", {"CALLERS": "longcalld", "MERGE": "mosaic", "ERROR_MODES": "phased_consensus", "ALT_SHARE": share}, "0|1:77"]
 
 
-def gvcf(blocks=(), contigs=CONTIGS, called=CALLED):
+def gvcf(blocks=(), contigs=CONTIGS):
     """Blocks of reference calls. Each contig has a good one, except for these: (contig, start, end, quality, depth). Without a quality, DeepVariant writes nothing."""
     lines = ["##fileformat=VCFv4.2\n", *(f"##contig=<ID={name},length={length}>\n" for name, length in contigs.items()), "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"]
-    for name in called:
+    for name in (name for name in contigs if name not in NOT_CALLED):
         place = 0
         for _, start, end, quality, depth in [*sorted(block for block in blocks if block[0] == name), (name, contigs[name], contigs[name], None, None)]:
             for first, last, how_sure, reads in ((place, start, 50, 30), (start, end, quality, depth)):
@@ -88,7 +89,7 @@ def karyotype(sexes="XX", name=None, contigs=CONTIGS, **copies):
 
 def cnvs(regions=None, not_run=("spectre",), contigs=CONTIGS):
     """The document of the read depth. `regions` has (chromosome, start, end, reason), by default every called contig without a reason."""
-    regions = [(name, 0, contigs[name], None) for name in contigs if name not in ("chrM", "chrUn_1")] if regions is None else regions
+    regions = [(name, 0, contigs[name], None) for name in contigs if name not in NOT_CALLED] if regions is None else regions
     return {"schema_version": 1, "error_mode": "read_depth", "not_assessed": [{"caller": caller, "reason": "It is switched off."} for caller in not_run], "cnvs": [], "regions": [
         {"caller": "qdnaseq", "chromosome": name, "start": start, "end": end, "expected_copies": 2, "reason": reason} for name, start, end, reason in regions]}
 

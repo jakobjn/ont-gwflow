@@ -20,11 +20,13 @@ MITOCHONDRION = "chrM"
 MANY = "many"  # Copies of the mitochondrial genome
 STRUCTURAL_LENGTH = 50
 EVERYTHING = "small", "structural", "copy_number"
+ON_COPIES = "homozygous", "heterozygous", "hemizygous"  # What a genotype says that fits the number of copies
 UNSURE = "conflict", "not_compared"  # Values of MERGE that the tiers keep as `check`
 MATE = re.compile(r"[\[\]](.+):([0-9]+)[\[\]]")
 LIMITATIONS = [
-    "A structural variant can be missed where reads cover the genome, above all in repeats. The files name only the places that no read covers, because no caller of structural variants says where it could look.",
+    "A structural variant can be missed where reads cover the genome, above all in repeats. The files name only the places without a read that DeepVariant can use, because no caller of structural variants says where it could look.",
     "A region that is there more than once in the genome can have a wrong call that passes, or lack a call. Only the regions that are listed as never assessed are known for this.",
+    "On the only copy of chrX or chrY, DeepVariant leaves out a small variant that fewer than about 70% of the reads have. That is so for one in a part of the cells, and it can be so for an insertion or a deletion in a long run of one base. Such a place still counts as judged.",
     "The read depth shows only deletions and duplications that are many bins long, and only their approximate ends.",
     "The number of copies of a chromosome is that of the whole chromosome in most cells. A change in a part of the cells makes it unclear, or stays unseen.",
 ]
@@ -39,7 +41,7 @@ def main(options):
     for record in genome.records():
         survey.look_at(record)
     added = modules.settle(survey)
-    tiers = Tiers(genome, modules, survey, rules)
+    tiers = Tiers(options, genome, modules, survey, rules)
     write_callset(options, genome, tiers, added)
     modules.write(genome, rules)
     write_places(options, genome, modules, survey)
@@ -166,6 +168,10 @@ class Record:
         return self.fields[2]
 
     @property
+    def genotype(self):
+        return self.fields[9].partition(":")[0]
+
+    @property
     def variant_class(self):
         if self.kind is None:
             return "small"
@@ -192,21 +198,19 @@ def alleles_of(genotype):
 
 @cache
 def genotype_for(genotype, copies):
-    """The genotype for this number of copies, its zygosity, and whether it fits the copies at all."""
+    """The genotype for this number of copies, and its zygosity."""
     alleles = sorted(alleles_of(genotype))
     if copies == MANY:
-        return "/".join(alleles), "mitochondrial", True
+        return "/".join(alleles), "mitochondrial"
     if copies is None or "1" not in alleles:
-        return "/".join(alleles), "unknown", True
-    if copies == 0:
-        return "/".join(alleles), "contradiction", False
+        return "/".join(alleles), "unknown"
+    if copies == 0 or copies == 1 and {*alleles} != {"1"}:
+        return "/".join(alleles), "contradiction"
     if {*alleles} == {"1"}:
-        return "/".join("1" * copies), "homozygous" if copies > 1 else "hemizygous", True
-    if copies == 1:
-        return "/".join(alleles), "contradiction", False
+        return "/".join("1" * copies), "homozygous" if copies > 1 else "hemizygous"
     # Nobody knows whether one copy has it or more, so the others are open.
     alleles = [min(set(alleles) - {"1"}, default="."), "1", *"." * (copies - 2)] if copies > 2 else alleles
-    return "/".join(alleles), "heterozygous", True
+    return "/".join(alleles), "heterozygous"
 
 
 # --- What the records say about each other ---
@@ -216,18 +220,18 @@ def genotype_for(genotype, copies):
 class Event:
     """A deletion or a duplication, and what it means for the variants inside. `most_left` is the largest number of copies that a deletion can leave, or None if it is unclear."""
 
-    place: tuple  # The number of the contig, and the position
-    name: str
-    start: int
-    end: int
-    kind: str
-    passes: bool
+    record: Record
     most_left: int | None
     same_event: frozenset
-    heterozygous_inside: int = 0
+    calls_against: int = 0  # The small variants inside that do not fit into a deletion, and those that do
+    calls_for: int = 0
+    passes: bool = False
 
-    def contains(self, start, end):
-        return self.start < start < self.end if start == end else self.start <= start and end <= self.end
+    def contains(self, record):
+        own, start, end = self.record, record.start, record.end
+        if record.name == own.name or record.name in self.same_event:
+            return False
+        return own.start < start < own.end if start == end else own.start <= start and end <= own.end
 
 
 class Sweep:
@@ -240,13 +244,13 @@ class Sweep:
         self.open.append(event)
 
     def containing(self, record):
-        while self.waiting and self.waiting[-1].place <= record.place:
+        while self.waiting and self.waiting[-1].record.place <= record.place:
             self.open.append(self.waiting.pop())
         if not self.open:
             return ()
         contig, position = record.place
-        self.open = [event for event in self.open if event.place[0] == contig and event.end >= position]
-        return [event for event in self.open if event.contains(record.start, record.end) and event.name != record.name and record.name not in event.same_event]
+        self.open = [event for event in self.open if event.record.place[0] == contig and event.record.end >= position]
+        return [event for event in self.open if event.contains(record)]
 
 
 class Survey:
@@ -265,20 +269,29 @@ class Survey:
         if record.kind in ("DEL", "DUP") and not record.mosaic and record.end > record.start:
             self.add_event(record)
         elif self.sweep.open and record.kind is None and fields[6] == "PASS":
-            events = [event for event in self.sweep.containing(record) if event.kind == "DEL" and event.most_left in (0, 1)]
-            if events and "1" in (alleles := {*alleles_of(fields[9].split(":", 1)[0])}) and len(alleles) > 1 and not self.modules.at(record):
-                for event in events:
-                    event.heterozygous_inside += 1
+            self.compare_with_deletions(record)
+
+    def compare_with_deletions(self, record):
+        """Count what a call says about the deletions around it, if nothing else speaks against the call."""
+        deletions = [event for event in self.sweep.containing(record) if event.most_left in (0, 1)]
+        if not deletions or self.modules.at(record):
+            return
+        _, zygosity = genotype_for(record.genotype, self.genome.copies_at(record.fields[0], record.start))
+        for event in deletions if zygosity in ON_COPIES else ():
+            if event.most_left == 1 and zygosity != "heterozygous":
+                event.calls_for += 1
+            else:
+                event.calls_against += 1
 
     def add_event(self, record):
         fields = record.fields
         copies = self.genome.copies_at(fields[0], record.start)
         left = None
         if record.kind == "DEL" and isinstance(copies, int):
-            alleles = alleles_of(genotype_for(fields[9].split(":", 1)[0], copies)[0])
+            alleles = alleles_of(genotype_for(record.genotype, copies)[0])
             left = max(copies - max(alleles.count("1"), 1), 0)
         same = frozenset(info_of(fields[7]).get("SAME_EVENT", "").split(",")) - {""}
-        event = Event(record.place, record.name, record.start, record.end, record.kind, fields[6] == "PASS", left, same)
+        event = Event(record, left, same)
         self.events.append(event)
         self.sweep.add(event)
 
@@ -315,9 +328,10 @@ class Locus:
 
 class Modules:
     def __init__(self, options, genome):
-        self.genome, self.documents, self.loci = genome, {}, []
+        self.genome, self.documents, self.loci, self.max_distance = genome, {}, [], options["max_distance"]
         self.regions = defaultdict(list)  # Where a module decides, by contig, as (start, end, locus)
         self.wanted = defaultdict(list)  # The variants of the findings that can be in the callset, as finding by contig, position, and alleles
+        self.met = set()  # Those of them that are in it. The phased and the mosaic callset can have the same variant.
         self.named = defaultdict(list)  # The findings that name a record of the callset, by its ID
         for name in options["modules"]:
             document = json.loads(Path(f"modules/{name}.json").read_text())
@@ -352,8 +366,10 @@ class Modules:
         found = self.named.pop(fields[2], ()) if self.named else ()
         for locus, finding in found:
             link(locus, finding, fields[2])
-        if self.wanted and (found := self.wanted.pop((fields[0], int(fields[1]), fields[3], fields[4]), None)):
-            for locus, finding, _ in found:
+        variant = (fields[0], int(fields[1]), fields[3], fields[4]) if self.wanted else None
+        if variant in self.wanted:
+            self.met.add(variant)
+            for locus, finding, _ in self.wanted[variant]:
                 link(locus, finding, fields[2])
 
     def settle(self, survey):
@@ -361,7 +377,7 @@ class Modules:
         if self.named:
             raise Refused("A module names a record that the callset does not have")
         added, number = [], Counter()
-        for place, found in self.wanted.items():
+        for found in (found for variant, found in self.wanted.items() if variant not in self.met):
             locus, _, variant = found[0]
             number[locus.module] += 1
             name = f"{locus.module}_{number[locus.module]}"
@@ -371,15 +387,20 @@ class Modules:
         return added
 
     def at(self, record):
-        """The loci that decide about a record, each with whether the record reaches over the whole locus from outside."""
+        """The loci that decide about a record, each with whether the record only passes over it, with ends that are far away.
+
+        A caller can place an end of a structural variant wrong. So an end that is near a region counts as inside.
+        """
+        distance = self.max_distance if record.kind else 0
         found = {}
         for contig, start, end in record.places():
             regions = self.regions.get(contig)
-            if not regions or end <= regions[0][0]:
+            if not regions or end + distance <= regions[0][0]:
                 continue
             for first, last, locus in regions:
-                if first < end and start < last and record.variant_class in locus.document["decides"]:
-                    found[locus.name] = locus, start < first and last < end
+                if first < end + distance and start - distance < last and record.variant_class in locus.document["decides"]:
+                    passes_over = record.kind is not None and start < first - distance and last + distance < end
+                    found[locus.name] = locus, passes_over and found.get(locus.name, (locus, True))[1]
         return [*found.values()]
 
     @property
@@ -455,31 +476,59 @@ class Rules:
 class Tiers:
     """Give each record its last tier, with every reason."""
 
-    def __init__(self, genome, modules, survey, rules):
-        self.genome, self.modules, self.rules = genome, modules, rules
+    def __init__(self, options, genome, modules, survey, rules):
+        self.options, self.genome, self.modules, self.rules = options, genome, modules, rules
+        self.events = {event.record.name: event for event in survey.events}
+        self.settle_events(survey.events)
         self.sweep = Sweep(survey.events)
-        self.inside = {event.name: event.heterozygous_inside for event in survey.events}
         self.counts = {name: Counter() for name in ("tiers", "why_check", "zygosity")}
         self.findings = defaultdict(list)
         for finding in modules.findings:
             for name in finding["records"]:
                 self.findings[name].append(finding["id"])
 
+    def settle_events(self, events):
+        """Find which deletions pass in the end, because only these say something about other records. A longer one comes first: it can contain the others."""
+        sweep = Sweep()
+        for event in sorted(events, key=lambda event: (event.record.place, -event.record.end)):
+            loci = self.modules.at(event.record)
+            nothing_left = any(other.passes and other.most_left == 0 for other in sweep.containing(event.record))
+            event.passes = not (nothing_left and self.zygosity(event.record) in ON_COPIES or self.reasons(event.record, loci))
+            sweep.add(event)
+
+    def zygosity(self, record):
+        return genotype_for(record.genotype, self.genome.copies_at(record.fields[0], record.start))[1]
+
+    def reasons(self, record, loci):
+        """Every reason for the tier `check` that does not come from a deletion around the record."""
+        reasons = [] if record.fields[6] == "PASS" else first_reasons(record)
+        if not record.mosaic and self.zygosity(record) == "contradiction":
+            reasons.append("copies")
+        for locus, passes_over in loci:
+            if locus.module == "never_assessed":
+                reasons.append("never_assessed")
+            elif not passes_over and locus.says(record.name) != "same":
+                reasons.append("module")
+        if (event := self.events.get(record.name)) and event.calls_against >= self.options["min_calls_against"]:
+            if event.calls_against > self.options["max_share_against"] * (event.calls_against + event.calls_for):
+                reasons.append("calls_against")
+        return [*dict.fromkeys(reasons)]
+
     def judge(self, record):
         """The line of the record in the integrated callset."""
         fields = record.fields
         contig, name, info, keys, call = fields[0], fields[2], fields[7], fields[8], fields[9]
         copies = self.genome.copies_at(contig, record.start)
-        reasons = [] if fields[6] == "PASS" else first_reasons(record)
+        loci = self.modules.at(record)
+        reasons = self.reasons(record, loci)
         if record.kind and "SVTYPE=" not in info:
-            info = info_text({"SVTYPE": record.kind, "END": record.end, "SVLEN": len(fields[4]) - len(fields[3])} | info_of(info))
+            end = {"END": record.end} if record.kind == "DEL" else {}
+            info = info_text({"SVTYPE": record.kind, **end, "SVLEN": len(fields[4]) - len(fields[3])} | info_of(info))
         before, _, rest = call.partition(":")
         if record.mosaic:
             genotype, zygosity = "/".join(sorted(alleles_of(before))), "mosaic"
         else:
-            genotype, zygosity, fits = genotype_for(before, copies)
-            if not fits:
-                reasons.append("copies")
+            genotype, zygosity = genotype_for(before, copies)
         if copies == 2 and not record.mosaic:
             genotype = before
         elif "PS" in keys:
@@ -489,26 +538,21 @@ class Tiers:
         events = self.sweep.containing(record)
         if events:
             self.look_inside(record, events, extra, reasons)
-        if self.inside.get(name):
-            extra["HETEROZYGOUS_INSIDE"] = self.inside[name]
-        if loci := self.modules.at(record):
+        if (event := self.events.get(name)) and event.most_left in (0, 1):
+            extra |= {"CALLS_AGAINST": event.calls_against, "CALLS_FOR": event.calls_for}
+        if loci:
             extra["MODULES"] = ",".join(f"{locus.name}/{locus.says(name)}" for locus, _ in loci)
-            for locus, over in loci:
-                if locus.module == "never_assessed":
-                    reasons.append("never_assessed")
-                elif not over and locus.says(name) != "same":
-                    reasons.append("module")
         if name in self.findings:
             extra["FINDINGS"] = ",".join(self.findings[name])
-        return self.line(record, info, extra, [*dict.fromkeys(reasons)], ":".join([genotype, rest]) if rest else genotype)
+        return self.line(record, info, extra, reasons, ":".join([genotype, rest]) if rest else genotype)
 
     def look_inside(self, record, events, extra, reasons):
-        deletions = [event for event in events if event.kind == "DEL"]
-        for field, found in (("IN_DELETION", deletions), ("IN_DUPLICATION", [event for event in events if event.kind == "DUP"])):
+        deletions = [event for event in events if event.record.kind == "DEL"]
+        for field, found in (("IN_DELETION", deletions), ("IN_DUPLICATION", [event for event in events if event.record.kind == "DUP"])):
             if found:
-                extra[field] = ",".join(event.name for event in found)
+                extra[field] = ",".join(event.record.name for event in found)
         zygosity = extra["ZYGOSITY"]
-        if record.mosaic or zygosity not in ("homozygous", "heterozygous", "hemizygous"):
+        if record.mosaic or zygosity not in ON_COPIES:
             return
         sure = min((event.most_left for event in deletions if event.passes and event.most_left is not None), default=None)
         unsure = min((event.most_left for event in deletions if not event.passes and event.most_left is not None), default=None)
@@ -657,7 +701,7 @@ class Uncovered:
         for _, start, end, reason in self.next[1]:
             if reason != "called":
                 yield Gap(int(start), int(end), "small", reason, "deepvariant", texts[reason])
-                if reason in ("no_reads", "no_sequence"):
+                if reason in ("no_usable_reads", "no_sequence"):
                     yield Gap(int(start), int(end), "structural", reason, "deepvariant", texts[reason])
         self.next = next(self.contigs, None)
 

@@ -63,7 +63,7 @@ def main(options):
                 raise Refused("The records of the gVCF file do not start with a genotype, its quality, and the depth")
             genotype, quality, depth = values.split(b":", 3)[:3]
             if b"." in genotype or quality == b"." or int(quality) < min_quality:
-                places.add(start, end, "no_reads" if depth.strip() == b"0" else "low_quality")
+                places.add(start, end, "no_usable_reads" if depth.strip() == b"0" else "low_quality")
         if places:
             places.close(known)
 

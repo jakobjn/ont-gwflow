@@ -4,7 +4,8 @@ from gwflow_ont_module_result import Locus
 
 # Places of GRCh38 from GENCODE 43, which is also the source of Parakit's own annotation
 CYP21A2 = "chr6", 32038326, 32041644
-CYP21A1P = "chr6", 32005688, 32008399
+# Both modules, as in the file of `config`. Each has one of the two genes. They are nearly the same from end to end, so a deletion or a fusion can have its ends anywhere in them.
+MODULES = "chr6", 31980531, 32046127
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,6 @@ def parakit_loci() -> list[Locus]:
     return [
         Locus("known_variants", "Some known variants of CYP21A2, mostly those that also occur in its pseudogene (congenital adrenal hyperplasia)", ["CYP21A2"], [CYP21A2],
               decides=["small"]),
-        Locus("fusions", "Fusions of CYP21A2 with its pseudogene CYP21A1P, but not every deletion of the whole gene (congenital adrenal hyperplasia)", ["CYP21A2"], [CYP21A2, CYP21A1P],
+        Locus("fusions", "Fusions of CYP21A2 with its pseudogene CYP21A1P, but not every deletion of the whole gene (congenital adrenal hyperplasia)", ["CYP21A2"], [MODULES],
               decides=["structural", "copy_number"]),
     ]
