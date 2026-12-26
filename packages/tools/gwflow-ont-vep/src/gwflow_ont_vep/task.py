@@ -51,7 +51,7 @@ def _program(name, options):
 
 # VEP needs a sorted file with an index, and warns about each feature that it does not know. The README says why the names of the contigs change.
 REFERENCE = r"""bgzip --decompress --stdout published.gff3.gz | awk -F '\t' '$3 == "transcript" && !seen[$1]++ {print $1}' > contigs.txt
-cut -f 1 genome.fa.fai | grep -qx chrM || { echo "The genome has no chrM" >&2; exit 1; }
+awk '$1 == "chrM" {found = 1} END {exit !found}' genome.fa.fai || { echo "The genome has no chrM" >&2; exit 1; }
 names='s/^chrM\t/MT\t/; s/^chr//'
 sed "$names" genome.fa.fai > genome.ensembl.fai
 bgzip --decompress --stdout published.gff3.gz | awk -F '\t' '$3 ~ /^(gene|transcript|exon|CDS)$/' | sed "$names" | LC_ALL=C sort -t $'\t' -k1,1 -k4,4n -k5,5n -S 500M | bgzip > genes.gff3.gz

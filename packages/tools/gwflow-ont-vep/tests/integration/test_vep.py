@@ -140,3 +140,11 @@ def test_a_failure_names_no_variant_and_leaves_no_result(annotate):
 def test_other_users_cannot_read_which_variants_there_are(annotate):
     run, _ = annotate(S1=[record("chr21", 31_667_290 - SOD1, "A>C", name="secret")])
     assert files.open_to_others(run, "secret") == []
+
+
+def test_a_genome_can_have_thousands_of_contigs_after_the_mitochondrial_one(annotate):
+    """A program that stops reading at chrM would break the one that writes the names, and the job with it."""
+    contigs = [f"chrUn_{number:06}v1_decoy" for number in range(2, 20_000)]
+    fasta = GENOME + "".join(f">{name}\nACGT\n" for name in contigs)
+    _, found = annotate(given={"genome.fa": fasta, "genome.fa.fai": index(fasta)}, S1=[record("chr21", 31_667_290 - SOD1, "A>C", name="D91A")])
+    assert found["S1"].best("D91A", "SOD1")["hgvsp"] == "p.(Asp91Ala)"
