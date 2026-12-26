@@ -282,7 +282,8 @@ def assert_the_last_callset_has_everything(results, key):
         info, call = fields(record), genotype(record)
         assert record[2] in only_in_modules or record[6] == before[record[2]][6] or record[6] == "check", record
         assert (record[6] == "PASS") == ("WHY_CHECK" not in info) and "not_validated" in info["CONFIRM"].split(","), record
-        if record[0] in copies and int(record[1]) > 1000:  # Behind the part that chrX and chrY share
+        shared = record[0] in ("chrX", "chrY") and int(record[1]) <= 1000  # The part that these two have in common
+        if record[0] in copies and not shared:
             assert info["EXPECTED_COPIES"] == copies[record[0]] and call.get("PS", ".") == ".", record
             assert record[6] != "PASS" or len(call["GT"].split("/")) == int(copies[record[0]]), record
         else:
