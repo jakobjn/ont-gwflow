@@ -62,14 +62,23 @@ vg autoindex --threads 2 --workflow lr-giraffe --gbz pangenome.gbz --prefix pang
 
 
 @pytest.fixture
-def run(run_directory, runtime_image, stand_in, tmp_path):
-    """A run directory with the samples that `validate` accepted, and the arguments of the containers in `run.containers`."""
+def start(run_directory, runtime_image, stand_in, tmp_path):
+    """Run the pipeline on some of the samples, after `validate` accepted them. The arguments of the containers are in `run.containers`."""
+    def start(*keys):
+        run = prepare(keys, run_directory, runtime_image, stand_in, tmp_path)
+        run.run()
+        return run
+    return start
+
+
+def prepare(keys, run_directory, runtime_image, stand_in, tmp_path):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     write_bundle(bundle, runtime_image)
     files, samples = {}, []
-    for number, (key, reads) in enumerate(SAMPLES.items(), start=1):
-        delivered, _ = delivery(reads, run=number, laboratory_id=f"LAB-{number}")
+    for key in keys:
+        number = int(key[1:])
+        delivered, _ = delivery(SAMPLES[key], run=number, laboratory_id=f"LAB-{number}")
         files[f"reads/{key}.bam"] = delivered
         samples.append({
             "key": key, "sample_id": f"LAB-{number}",
@@ -96,57 +105,21 @@ def run(run_directory, runtime_image, stand_in, tmp_path):
     return run
 
 
-def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
-    run.run()
-    with pytest.raises(AssertionError, match="QUALITY STOP: Sample S3 did not pass the alignment gate"):
-        run.wait("align__S3.A3", timeout=300)
-    run.wait("backbone__S1.A3", "backbone__S2.A3", timeout=600)
+# Each test plans two samples, because gwflow checks everything before a Task again for each command and each job, so a longer plan is far slower.
+def test_a_sample_without_a_finding_is_called_beside_one_that_stops(start):
+    run = start("S1", "S3")
+    assert_the_third_sample_stops(run)
+    assert_the_sample_is_called(run, "S1", outcome="pass")
+    run.wait("review__S1.A3", timeout=300)
+    assert not (run.results / "S1/A3/report").exists()
+    assert_no_sample_id_is_readable(run)
 
-    verdicts = {key: json.loads((run.results / f"{key}/A3/verdict/verdict.json").read_text()) for key in SAMPLES}
-    assert {key: verdict["outcome"] for key, verdict in verdicts.items()} == {"S1": "pass", "S2": "flag", "S3": "stop"}
-    assert [check["metric"] for check in verdicts["S2"]["checks"] if check["outcome"] != "pass"] == ["karyotype"]
-    assert [check["metric"] for check in verdicts["S3"]["checks"] if check["outcome"] == "stop"] == ["aligned_reads"]
-    # A sample without a flag must not look as if its identity had been checked.
-    assert all("does not verify the identity of the sample" in " ".join(verdict["limitations"]) for verdict in verdicts.values())
 
-    # The people have too few variants for a ratio. The second gate says so, and stops nobody for it.
-    for key in ("S1", "S2"):
-        judged = json.loads((run.results / f"{key}/A3/calls/verdict/verdict.json").read_text())
-        outcomes = {check["metric"]: check["outcome"] for check in judged["checks"]}
-        assert (judged["outcome"], judged["gate"], outcomes) == ("flag", "variant calling", {
-            "snvs": "pass", "autosomes_without_snvs": "pass", "longcalld_autosomes_without_snvs": "pass",
-            "ti_tv_ratio": "not_assessed", "het_hom_ratio": "not_assessed", "chrx_difference_from_karyotype": "not_assessed"}), judged
-    assert not (run.results / "S3/A3/calls").exists()
-
-    for name in ("deepvariant/calls.vcf.gz", "longcalld/small.vcf.gz"):
-        for key in ("S1", "S2"):
-            calls = gzip.decompress((run.results / f"{key}/A3" / name).read_bytes()).decode().splitlines()
-            assert f"\tFORMAT\t{key}" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
-        assert not (run.results / "S3/A3" / name).parent.exists()
-
-    # The people have no structural variants. Every caller must say so with a valid callset, and the consensus must work with four of them.
-    for key in ("S1", "S2"):
-        for path in ("sniffles2/sv.vcf.gz", "cutesv/sv.vcf.gz", "svpg/sv.vcf.gz", "consensus/consensus.vcf.gz"):
-            *_, last = gzip.decompress((run.results / f"{key}/A3/sv" / path).read_bytes()).decode().splitlines()
-            assert last.startswith("#CHROM") and last.endswith(f"\tFORMAT\t{key}"), (path, last)
-    assert not (run.results / "S3/A3/sv").exists()
-
-    # The bundle has no bins for QDNAseq, and the invented chromosomes are shorter than a few bins.
-    for key in ("S1", "S2"):
-        callset = json.loads((run.results / f"{key}/A3/cnv/merge/cnvs.json").read_text())
-        assert [entry["caller"] for entry in callset["not_assessed"]] == ["qdnaseq", "spectre"] and callset["cnvs"] == [], callset
-        assert [(region["chromosome"], region["expected_copies"]) for region in callset["regions"]] == [("chrX", 2), ("chrX", 1), ("chrY", 1)], callset
-    assert not (run.results / "S3/A3/cnv").exists()
-
-    for key in ("S1", "S2"):
-        assert_every_call_is_in_the_merged_callset(run.results / f"{key}/A3")
-    assert not (run.results / "S3/A3/backbone").exists()
-
-    # The graph has all chromosomes, and the people have few calls.
-    for key in ("S1", "S2"):
-        judged = json.loads((run.results / f"{key}/A3/backbone/verdict/verdict.json").read_text())
-        assert (judged["gate"], judged["outcome"], len(judged["checks"])) == ("second look", "pass", 2), judged
-        assert "No local assembly" in judged["limitations"][0]
+def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
+    run = start("S2", "S3")
+    assert_the_third_sample_stops(run)
+    verdict = assert_the_sample_is_called(run, "S2", outcome="flag")
+    assert [check["metric"] for check in verdict["checks"] if check["outcome"] != "pass"] == ["karyotype"]
 
     # A variant that DeepVariant and longcallD both found, on one copy
     confirmed = next(record for record in records(run.results / "S2/A3/backbone/resolve/backbone.vcf.gz") if record[6] == "PASS" and record[9].startswith("0/1"))
@@ -161,10 +134,67 @@ def test_every_sample_is_judged_and_the_usable_ones_are_called(run):
                  "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
                  "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs."):
         assert text in report, text
-    assert not (run.results / "S1/A3/report").exists() and not (run.results / "S3/A3/report").exists()
+    assert not (run.results / "S3/A3/report").exists()
     assert_only_settings_in_use_are_listed(report, planned=run.plan())
+    assert_no_sample_id_is_readable(run)
 
-    # The sample IDs are in no argument, and in no file that every user can read, such as a job log.
+
+def read_verdict(run, key, stage="."):
+    return json.loads((run.results / f"{key}/A3" / stage / "verdict/verdict.json").read_text())
+
+
+def assert_the_third_sample_stops(run):
+    """Its reads do not fit the reference. Nothing after the first gate runs for it."""
+    with pytest.raises(AssertionError, match="QUALITY STOP: Sample S3 did not pass the alignment gate"):
+        run.wait("align__S3.A3", timeout=300)
+    verdict = read_verdict(run, "S3")
+    assert verdict["outcome"] == "stop"
+    assert [check["metric"] for check in verdict["checks"] if check["outcome"] == "stop"] == ["aligned_reads"]
+
+
+def assert_the_sample_is_called(run, key, outcome):
+    """Every caller of a usable sample has a result, and the merged callset holds all of them. The stopped sample has none, and does not get in the way."""
+    run.wait(f"backbone__{key}.A3", timeout=600)
+    results = run.results / f"{key}/A3"
+    verdict = read_verdict(run, key)
+    assert verdict["outcome"] == outcome
+    # A sample without a flag must not look as if its identity had been checked.
+    assert all("does not verify the identity of the sample" in " ".join(judged["limitations"]) for judged in (verdict, read_verdict(run, "S3")))
+
+    # The people have too few variants for a ratio. The second gate says so, and stops nobody for it.
+    judged = read_verdict(run, key, "calls")
+    outcomes = {check["metric"]: check["outcome"] for check in judged["checks"]}
+    assert (judged["outcome"], judged["gate"], outcomes) == ("flag", "variant calling", {
+        "snvs": "pass", "autosomes_without_snvs": "pass", "longcalld_autosomes_without_snvs": "pass",
+        "ti_tv_ratio": "not_assessed", "het_hom_ratio": "not_assessed", "chrx_difference_from_karyotype": "not_assessed"}), judged
+
+    for name in ("deepvariant/calls.vcf.gz", "longcalld/small.vcf.gz"):
+        calls = gzip.decompress((results / name).read_bytes()).decode().splitlines()
+        assert f"\tFORMAT\t{key}" in next(line for line in calls if line.startswith("#CHROM")) and not calls[-1].startswith("#")
+
+    # The people have no structural variants. Every caller must say so with a valid callset, and the consensus must work with four of them.
+    for path in ("sniffles2/sv.vcf.gz", "cutesv/sv.vcf.gz", "svpg/sv.vcf.gz", "consensus/consensus.vcf.gz"):
+        *_, last = gzip.decompress((results / "sv" / path).read_bytes()).decode().splitlines()
+        assert last.startswith("#CHROM") and last.endswith(f"\tFORMAT\t{key}"), (path, last)
+
+    # The bundle has no bins for QDNAseq, and the invented chromosomes are shorter than a few bins.
+    callset = json.loads((results / "cnv/merge/cnvs.json").read_text())
+    assert [entry["caller"] for entry in callset["not_assessed"]] == ["qdnaseq", "spectre"] and callset["cnvs"] == [], callset
+    assert [(region["chromosome"], region["expected_copies"]) for region in callset["regions"]] == [("chrX", 2), ("chrX", 1), ("chrY", 1)], callset
+
+    assert_every_call_is_in_the_merged_callset(results)
+    # The graph has all chromosomes, and the people have few calls.
+    judged = read_verdict(run, key, "backbone")
+    assert (judged["gate"], judged["outcome"], len(judged["checks"])) == ("second look", "pass", 2), judged
+    assert "No local assembly" in judged["limitations"][0]
+
+    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone"):
+        assert not (run.results / "S3/A3" / stage).exists(), stage
+    return verdict
+
+
+def assert_no_sample_id_is_readable(run):
+    """The sample IDs are in no argument, and in no file that every user can read, such as a job log."""
     arguments = run.containers.read_text()
     assert "minimap2 " in arguments and "LAB-" not in arguments
     readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*")
@@ -212,7 +242,7 @@ def assert_only_settings_in_use_are_listed(report, planned):
 
 def report_after_two_signatures(run, key, closed, candidate):
     """Close a stopped sample, sign the review of another one with a variant to report, and run the pipeline again. Only the report may run."""
-    run.wait("review__S1.A3", "review__S2.A3", timeout=300)
+    run.wait(f"review__{key}.A3", timeout=300)
     manifest = json.loads((run.path / "run.json").read_text())
     for sample in manifest["samples"]:
         sample["closed"] = sample["key"] == closed
