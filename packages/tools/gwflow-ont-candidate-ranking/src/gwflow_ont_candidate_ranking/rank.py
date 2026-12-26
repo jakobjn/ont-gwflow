@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 LONG = 100  # Longer alleles are only in the callset.
 CLASSES = "small", "structural", "copy_number"
-ONE_COPY_OR_MANY = "0", "1", "many"  # Where a gene has no other copy, or the thousands of chrM
+ONE_COPY = {"0", "1"}  # Where a gene has no other copy, unless a duplication adds one
 LIMITATIONS = [
     "The points and the limits are provisional. The laboratory has not validated them, so the rank is an order for reading and no classification.",
     "No tool here judges a change of the splicing deep in an intron, or a change of an enhancer or of another regulatory element. Such variants are only in annotated.vcf.gz.",
@@ -281,6 +281,7 @@ class Ranking:
         self.left_out = {}  # What became of the pending ones that are no candidates
         self.codons = defaultdict(list)
         self.unknown_genes = {}
+        self.duplications = defaultdict(list)  # The records of each contig, in any tier and also from the read depth
         self.other_calls = defaultdict(lambda: [0, 0])  # The calls in each gene that are no candidates, and how many of them are frequent
         self.tools = [Tool(name, why_not) for name, why_not in options["tools"].items()]
         self.findings = json.loads(Path("findings.json").read_text())
@@ -325,6 +326,8 @@ class Ranking:
 
     def judge(self, record, said):
         """Add a candidate if there is a reason to. Return the line of the record for the annotated callset."""
+        if record.type == "DUP":
+            self.duplications[record.contig].append(record)
         effects = said.get("vep", {}).get("transcripts", ())
         states = [(tool, *tool.state(record, tool.name in said)) for tool in self.tools]
         vep = next(((state, why) for tool, state, why in states if tool.name == "vep"), ("not_run", "This pipeline has no VEP."))
@@ -537,7 +540,7 @@ class Ranking:
                 for other, _ in places:
                     if other is candidate or other.id in [entry["id"] for entry in gene.same_codon]:
                         continue
-                    phase, text = phase_between(candidate.record, other.record)
+                    phase, text = phase_between(candidate.record, other.record, self.duplications_at(candidate.record, other.record))
                     if phase != "other_copy":
                         gene.same_codon.append({"id": other.id, "phase": phase, "text": text})
         for name, (candidate, states, why) in self.pending.items():
@@ -555,16 +558,48 @@ class Ranking:
 
     # Two hits in one gene
 
+    def duplications_at(self, *records):
+        """The IDs of the duplications that have at least a part of one of these records. A duplication is not in itself."""
+        found = set()
+        for record in records:
+            same_event = {record.id, *record.listed("SAME_EVENT")}
+            for duplication in self.duplications[record.contig]:
+                if duplication.position < record.end and record.position <= duplication.end and duplication.id not in same_event:
+                    found.add(duplication.id)
+        return sorted(found)
+
+    def partner_of(self, candidate, other, gene):
+        """What is known about two candidates in one gene. None if they are the same event, or if there is no other copy to hit."""
+        records = [one.record for one in (candidate, other) if one.record]
+        duplications = self.duplications_at(*records)
+        copies = {gene.copies, *(record.info["EXPECTED_COPIES"] for record in records)}
+        if "many" in copies or (copies & ONE_COPY and not duplications):
+            return None
+        if len(records) == 2:
+            ours, theirs = records
+            if other.id in ours.listed("SAME_EVENT") or candidate.id in theirs.listed("SAME_EVENT") or ours.contig != theirs.contig:
+                return None
+            for inside, deletion in ((ours, theirs), (theirs, ours)):
+                if deletion.id in inside.listed("IN_DELETION") and inside.info["ZYGOSITY"] in ("hemizygous", "homozygous_or_hemizygous"):
+                    return {"id": other.id, "phase": "other_copy", "text": f"{inside.id} is seen inside of the deletion {deletion.id}, so it is on the copy without the deletion."}
+        if any(record.info["ZYGOSITY"] in ON_EVERY_COPY for record in records):
+            return None  # One of them needs no second hit.
+        if len(records) < 2:
+            finding = candidate if candidate.record is None else other
+            return {"id": other.id, "phase": "unknown", "text": f"{finding.id} is a finding, and nothing says on which copy it is."}
+        phase, text = phase_between(ours, theirs, duplications)
+        return {"id": other.id, "phase": phase, "text": text}
+
     def link_partners(self):
         hits = defaultdict(list)
         for candidate in self.candidates.values():
             for gene in candidate.genes.values():
-                if gene.hit and gene.copies not in ONE_COPY_OR_MANY:
+                if gene.hit:
                     hits[gene.key].append((candidate, gene))
         for of_gene in hits.values():
             for candidate, gene in of_gene:
                 for other, _ in of_gene:
-                    if other is candidate or not (partner := partner_of(candidate, other)):
+                    if other is candidate or not (partner := self.partner_of(candidate, other, gene)):
                         continue
                     if any(one.frequent and not one.vouched for one in (candidate, other)):
                         gene.left_out.append(other.id)
@@ -588,7 +623,7 @@ class Ranking:
                 continue
             for gene in candidate.genes.values():
                 recessive = any("recessive" in name for name in (self.knowledge.inheritance or {}).get(gene.key, ()))
-                if not (recessive and gene.hit) or gene.copies in ONE_COPY_OR_MANY or any(partner["phase"] != "same_copy" for partner in gene.partners):
+                if not (recessive and gene.hit) or gene.copies in {*ONE_COPY, "many"} or any(partner["phase"] != "same_copy" for partner in gene.partners):
                     continue
                 parts = [f"A disease of {gene.name} is recessive, and no other candidate can be on the other copy."]
                 if gene.left_out:
@@ -648,32 +683,13 @@ class Ranking:
         return chosen
 
 
-def partner_of(candidate, other):
-    """What is known about two candidates in one gene. None if they are the same event, or if there is no other copy to hit."""
-    records = [one.record for one in (candidate, other) if one.record]
-    if any(record.info["EXPECTED_COPIES"] in ONE_COPY_OR_MANY for record in records):
-        return None
-    if len(records) == 2:
-        ours, theirs = records
-        if other.id in ours.listed("SAME_EVENT") or candidate.id in theirs.listed("SAME_EVENT") or ours.contig != theirs.contig:
-            return None
-        for inside, deletion in ((ours, theirs), (theirs, ours)):
-            if deletion.id in inside.listed("IN_DELETION") and inside.info["ZYGOSITY"] in ("hemizygous", "homozygous_or_hemizygous"):
-                return {"id": other.id, "phase": "other_copy", "text": f"{inside.id} is seen inside of the deletion {deletion.id}, so it is on the copy without the deletion."}
-    if any(record.info["ZYGOSITY"] in ON_EVERY_COPY for record in records):
-        return None  # One of them needs no second hit.
-    if len(records) < 2:
-        finding = candidate if candidate.record is None else other
-        return {"id": other.id, "phase": "unknown", "text": f"{finding.id} is a finding, and nothing says on which copy it is."}
-    phase, text = phase_between(ours, theirs)
-    return {"id": other.id, "phase": phase, "text": text}
-
-
-def phase_between(ours, theirs):
-    """Whether two records are on the same copy, and who says so."""
+def phase_between(ours, theirs, duplications):
+    """Whether two records are on the same copy, and who says so. A phase knows two sides, so it cannot tell three copies apart."""
     everywhere = [record.id for record in (ours, theirs) if record.info["ZYGOSITY"] in ON_EVERY_COPY]
     if everywhere:
         return "same_copy", f"{' and '.join(everywhere)} {'is' if len(everywhere) == 1 else 'are'} on every copy."
+    if duplications:
+        return "unknown", f"{'A duplication has' if len(duplications) == 1 else 'Duplications have'} a part of them ({', '.join(duplications)}), so there can be more copies than the phase expects."
     fields = [record.sample for record in (ours, theirs)]
     sets = [sample.get("PS", ".") for sample in fields]
     sides = [sample["GT"] if re.fullmatch(r"0\|1|1\|0", sample["GT"]) else None for sample in fields]

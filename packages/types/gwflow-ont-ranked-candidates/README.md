@@ -72,7 +72,7 @@ The scores of Exomiser and SvAnna are on scales of their own, so they are never 
 `partners` has the other candidates of the gene that could hit its other copy: a small variant, a deletion, or a finding such as a repeat. None of these is a partner:
 
 - a record of the same event
-- anything in a gene of which the sample has only one copy, such as most genes on chrX in a man
+- anything in a gene of which the sample has only one copy, such as most genes on chrX in a man, unless a duplication has a part of one of the two
 - a variant on every copy, because it needs no second one
 - a variant about which nothing says that it disturbs the gene
 
@@ -81,8 +81,10 @@ A variant that is `frequent` or `common` is a partner only if ClinVar or a modul
 | `phase` | Meaning |
 | --- | --- |
 | `other_copy` | The two are on different copies: they have the same phase set and different sides, or one is a deletion and the other one is seen inside of it. |
-| `same_copy` | They are on the same copy. |
-| `unknown` | They are in different phase sets, one has no phase, or one is a finding or comes from the read depth. |
+| `same_copy` | They are on the same copy: they have the same phase set and the same side, and the sample has two copies here. |
+| `unknown` | They are in different phase sets, one has no phase, or one is a finding or comes from the read depth. It is also `unknown` wherever the sample can have more copies than the two that a phase knows: with three copies, and if a duplication of any tier has a part of one of the two. Two variants on one side can be on different copies there. |
+
+The phase comes from the reads and not from the parents. So `same_copy` also holds for the two copies of chrX in XXY, whoever they come from.
 
 `other_copy` is only as sure as the phase between the two. `phase_weakest_link` in `looked_at` has the weakest link in the gene.
 

@@ -19,8 +19,8 @@ Puts the variants and findings of one sample into the order in which a person sh
 2. A record is a candidate if there is a reason to look at it: a consequence with points, an effect that nobody knows, a structural variant in a gene, a classification in ClinVar, a finding of a module, an opinion of AnnotSV, Exomiser, or SvAnna, or another call in the same codon.
    A gene of the panel, a rare variant, or a second hit is no reason alone. **Every other record stays in `annotated.vcf.gz` and says why it is no candidate.**
 3. The findings of modules without a record become candidates too. No tool has seen them, so they only have the points of their kind and of their gene.
-4. Two candidates in one gene can be a hit on both copies. The phase, or a deletion around the other variant, says whether they are on different copies. If nobody knows, the candidate says so and gets fewer points. Where the sample has only one copy of the gene,
-   there is no other one to hit.
+4. Two candidates in one gene can be a hit on both copies. The phase, or a deletion around the other variant, says whether they are on different copies. If nobody knows, the candidate says so and gets fewer points. That is always so with three copies or in a duplication, because a phase knows only two sides. Where the sample has only one copy of the gene,
+   there is no other one to hit, unless a duplication adds one.
 5. The points of all reasons are added up. **If a variant touches several genes, only the gene with the most points counts**, or a long deletion would always be the first one.
 
 Four things that this order does on purpose:

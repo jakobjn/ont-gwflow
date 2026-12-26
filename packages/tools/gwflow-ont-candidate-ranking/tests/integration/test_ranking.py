@@ -314,6 +314,35 @@ def test_where_there_is_no_other_copy_nobody_speaks_of_one(rank):
     assert "maybe_other_copy" not in found["S1"].why("man") and found["S1"].why("one") == {"consequence": 3, "maybe_other_copy": 1}
 
 
+def test_with_more_copies_than_the_phase_expects_nobody_says_that_two_variants_are_on_the_same_one(rank):
+    """A phase knows two sides. With a third copy, two variants on one side can still be on different copies, so `same_copy` could hide a pair."""
+    def pair(contig, start, name, sides=("0|1:900", "0|1:900"), **options):
+        return [record(contig, start + 100 * number, name=f"{name}{number}", genotype=side, **options) for number, side in enumerate(sides, 1)]
+
+    triple = {"sides": ("0/1/.", "0/1/."), "copies": "3"}
+    pairs = {
+        "G1": pair("chr1", 1000, "a"), "G2": pair("chr1", 2000, "b", ("0|1:900", "1|0:900")),  # Each in a duplication, one of them of the tier check
+        "G3": [deletion("chr1", 3100, 3500, name="c1", genotype="0|1:900"), record("chr1", 3800, name="c2", genotype="0|1:900")],  # Only a part of the deletion is in one.
+        "G4": pair("chr1", 4000, "d"), "G5": pair("chr1", 5000, "e", **triple), "G6": pair("chr1", 6000, "f", ("0/1", "0/1"), copies="unclear"),
+        "G7": [record("chr1", 7100, SVTYPE="DUP", END=7400, SVLEN=300, name="g1", genotype="0|1:900"), record("chr1", 7800, name="g2", genotype="0|1:900")],  # The duplication itself, and a variant outside of it
+        "GX": pair("chrX", 21_000, "x", ("0/1", "0/1"), copies="1", zygosity="contradiction"), "GY": pair("chrX", 24_000, "y", ("0/1", "0/1"), copies="1", zygosity="contradiction"),
+        "GM": pair("chrM", 200, "m", ("0/1", "0/1"), copies="many", zygosity="mitochondrial")}
+    twice = [record("chr1", 1050, SVTYPE="DUP", END=1900, SVLEN=850, name="dup_a", tier="check"), record("chr1", 2150, SVTYPE="DUP", END=2900, SVLEN=750, name="dup_b"),
+             record("chr1", 3400, SVTYPE="DUP", END=3700, SVLEN=300, name="depth_c", CLASS="copy_number", genotype="./.", tier="check"), record("chrX", 21_150, SVTYPE="DUP", END=21_900, SVLEN=750, name="dup_x", copies="1", genotype="1", zygosity="hemizygous")]
+    gene_of = {entry[2]: gene for gene, entries in pairs.items() for entry in entries}
+    lines = [{"id": name, "transcripts": [effect(gene, "missense_variant", protein="7" if gene == "G2" else None)]} for name, gene in gene_of.items()]
+    records = [*(entry for entries in pairs.values() for entry in entries), *twice]
+    places = [("chr1", number * 1000, number * 1000 + 1000, f"G{number}") for number in range(1, 8)] + [("chrX", 20_000, 23_000, "GX"), ("chrX", 23_000, 26_000, "GY"), ("chrM", 100, 1000, "GM")]
+    rows = files.genes(places, G5={"copies": "3"}, G6={"copies": "unclear"}, GX={"copies": "1"}, GY={"copies": "1"}, GM={"copies": "many"})
+    _, found = rank(S1={"vcf": files.callset(records), "findings": files.findings(), "genes": rows, "tools": says("vep", lines, len(records))})
+    genes = {name: candidate["genes"][0] for name, candidate in found["S1"].by_id.items() if name in gene_of}
+    phases = {name: [(partner["id"], partner["phase"]) for partner in gene["partners"]] for name, gene in genes.items()}
+    unknown = {"a", "b", "c", "e", "f", "x"}
+    assert phases == {f"{name}{number}": [(f"{name}{3 - number}", "unknown")] for name in unknown for number in (1, 2)} | {f"{name}{number}": [(f"{name}{3 - number}", "same_copy")] for name in "dg" for number in (1, 2)} | {"y1": [], "y2": [], "m1": [], "m2": []}
+    assert genes["a1"]["partners"][0]["text"] == "A duplication has a part of them (dup_a), so there can be more copies than the phase expects."
+    assert [(entry["id"], entry["phase"]) for entry in genes["b1"]["same_codon"]] == [("b2", "unknown")]
+
+
 def test_a_place_that_is_hard_to_judge_gets_no_points_for_being_in_no_database(rank):
     """A file of variants does not say where its makers could look. The callset knows some of the places where nobody can."""
     reasons = {"plain": "one_error_mode", "hard": "never_assessed", "module": "one_error_mode,module"}
