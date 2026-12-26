@@ -125,6 +125,15 @@ walltime = "02:00:00"
 memory = "1g"
 walltime = "00:10:00"
 
+# The first three are for the search for methylation, which LongPhase 2.1.1 needs much memory for. These are guesses: see the README of gwflow-ont-longphase.
+[resources.phase]
+methylation_cores = 4
+methylation_memory = "128g"
+methylation_walltime = "12:00:00"
+cores = 8
+memory = "64g"
+walltime = "08:00:00"
+
 # The numbers that the second gate of production judges.
 [resources.counts]
 memory = "1g"
@@ -142,6 +151,11 @@ memory = "48g"
 walltime = "12:00:00"
 
 [resources.vcfdist]
+cores = 8
+memory = "48g"
+walltime = "12:00:00"
+
+[resources.phase_errors]
 cores = 8
 memory = "48g"
 walltime = "12:00:00"

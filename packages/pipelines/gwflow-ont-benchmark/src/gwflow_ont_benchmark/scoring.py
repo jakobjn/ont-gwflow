@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from gwflow_ont_error_overlap import ErrorTable, SharingParameters, error_overlap
 from gwflow_ont_samples import Callset
 from gwflow_ont_science_profile import science_parameters
-from gwflow_ont_score_small import GenomeReference, PreparedCallset, Scored, SizeLimit, happy_scores, prepared_callset, vcfdist_scores
+from gwflow_ont_score_small import GenomeReference, PreparedCallset, Scored, SizeLimit, happy_scores, phase_errors, prepared_callset, vcfdist_scores
 from gwflow_ont_score_svs import Benchmark, DepthCalls, OverlapParameters, TruvariParameters, VariantCalls, overlap_scores, truvari_scores
 from gwflow_ont_score_svs import GenomeReference as SvGenomeReference
 from gwflow_ont_scores import TruthSet
 
 STRATUM = "benchmark_stratum_"
+SMALL_SCORERS = {"happy": happy_scores, "vcfdist": vcfdist_scores, "phase_errors": phase_errors}
 # The callers whose errors are compared, and the scorer that finds them. For the large variants, cuteSV and SVPG run without their limit, because they would
 # otherwise share no false call above it.
 COMPARED = {
@@ -25,13 +26,17 @@ ERROR_MODES = dict.fromkeys(("sniffles2", "cutesv", "svpg", "cutesv_unlimited", 
 
 @dataclass(frozen=True)
 class Stage:
-    """A callset of small variants, of large ones, or of both. Only records with one of the FILTER values `filters` are calls."""
+    """A callset of small variants, of large ones, or of both. Only records with one of the FILTER values `filters` are calls.
+
+    `small_scorers` names the scorers of the small variants.
+    """
 
     name: str
     callset: Callset
     small: bool = False
     large: bool = False
     filters: tuple[str, ...] = ("PASS", ".")
+    small_scorers: tuple[str, ...] = ("happy", "vcfdist")
 
 
 @dataclass(frozen=True)
@@ -78,17 +83,17 @@ class Scores:
                 self.score_overlap(stage.name, DepthCalls(key, stage.cnvs, stage.caller))
             return
         if stage.small:
-            self.score_small(stage.name, Callset(key, stage.callset.vcf, stage.callset.tbi), stage.filters)
+            self.score_small(stage, Callset(key, stage.callset.vcf, stage.callset.tbi))
         if stage.large and self.has_large_truth:
             calls = VariantCalls(key, stage.callset.vcf, stage.filters)
             self.add("truvari", truvari_scores, stage.name, calls=calls, parameters=TruvariParameters(self.min_sv_length), **self.large_options)
             self.score_overlap(stage.name, calls)
 
-    def score_small(self, name, callset, filters):
-        calls = self.prepared(callset, "calls", f"{self.directory}/scores/{name}/calls", filters=filters)
+    def score_small(self, stage, callset):
+        calls = self.prepared(callset, "calls", f"{self.directory}/scores/{stage.name}/calls", filters=stage.filters)
         scored = Scored(callset.key, calls, self.small_truth, self.prepared_truth, self.strata)
-        for scorer, template in (("happy", happy_scores), ("vcfdist", vcfdist_scores)):
-            self.add(scorer, template, name, scored=scored, **self.small_options)
+        for scorer in stage.small_scorers:
+            self.add(scorer, SMALL_SCORERS[scorer], stage.name, scored=scored, **self.small_options)
 
     def score_overlap(self, name, calls):
         # A variant shorter than one bin cannot show in the read depth.
