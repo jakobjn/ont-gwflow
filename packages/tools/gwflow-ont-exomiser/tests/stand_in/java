@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Stands in for `java -jar exomiser-cli-15.1.0.jar` in tests. It is no Exomiser.
+
+It accepts only the options that `--help` of Exomiser 15.1.0 lists, and only the settings of an analysis that its documentation names. It writes a table with the columns of that documentation.
+Its data are two small text files under the names of the real ones: the places of invented genes, and a score of each gene for each symptom. Its scores are invented. As in Exomiser, a gene
+has a place for each way of inheritance, a variant that does not pass every filter is missing without a word, and the messages have the symptoms.
+"""
+
+import argparse
+import gzip
+import json
+import re
+import sys
+from pathlib import Path
+
+JAR = "/opt/exomiser/exomiser-cli-15.1.0.jar"
+MODES = {"AUTOSOMAL_DOMINANT", "AUTOSOMAL_RECESSIVE_HOM_ALT", "AUTOSOMAL_RECESSIVE_COMP_HET", "X_DOMINANT", "X_RECESSIVE_HOM_ALT", "X_RECESSIVE_COMP_HET", "MITOCHONDRIAL"}
+ANALYSIS = {"genomeAssembly", "vcf", "proband", "hpoIds", "inheritanceModes", "analysisMode", "frequencySources", "pathogenicitySources", "steps"}
+STEPS = {"hiPhivePrioritiser": set(), "priorityScoreFilter": {"priorityType", "minPriorityScore"}, "geneBlacklistFilter": set(), "failedVariantFilter": set(), "regulatoryFeatureFilter": set(),
+         "frequencyFilter": {"maxFrequency"}, "pathogenicityFilter": {"keepNonPathogenic", "target"}, "inheritanceFilter": set(), "omimPrioritiser": set()}
+OUTPUT = {"outputContributingVariantsOnly", "numGenes", "outputDirectory", "outputFileName", "outputFormats"}
+COLUMNS = ("#RANK ID GENE_SYMBOL ENTREZ_GENE_ID MOI P-VALUE EXOMISER_GENE_COMBINED_SCORE EXOMISER_GENE_PHENO_SCORE EXOMISER_GENE_VARIANT_SCORE EXOMISER_VARIANT_SCORE CONTRIBUTING_VARIANT "
+           "WHITELIST_VARIANT VCF_ID RS_ID CONTIG START END REF ALT CHANGE_LENGTH QUAL FILTER GENOTYPE FUNCTIONAL_CLASS HGVS EXOMISER_ACMG_CLASSIFICATION EXOMISER_ACMG_EVIDENCE EXOMISER_ACMG_DISEASE_ID "
+           "EXOMISER_ACMG_DISEASE_NAME CLINVAR_VARIANT_ID CLINVAR_PRIMARY_INTERPRETATION CLINVAR_STAR_RATING GENE_CONSTRAINT_LOEUF GENE_CONSTRAINT_LOEUF_LOWER GENE_CONSTRAINT_LOEUF_UPPER MAX_FREQ_SOURCE "
+           "MAX_FREQ ALL_FREQ MAX_PATH_SOURCE MAX_PATH ALL_PATH").split()
+
+
+def only(found, allowed, what):
+    if unknown := {*found} - {*allowed}:
+        sys.exit(f"{what} has no {', '.join(sorted(unknown))}")
+
+
+def main(arguments):
+    settings = {}
+    while arguments and arguments[0].startswith(("-D", "-X")):
+        name, _, value = arguments.pop(0).partition("=")
+        settings[name] = value
+    only((name for name in settings if not re.fullmatch("-Xmx[0-9]+m", name)), {"-XX:ActiveProcessorCount", "-Dexomiser.data-directory", "-Dexomiser.hg38.data-version", "-Dexomiser.phenotype.data-version"}, "Exomiser")
+    if arguments[:2] != ["-jar", JAR]:
+        sys.exit("Unable to access the jar file")
+    if arguments[2:] == ["--version"]:
+        print("15.1.0")
+        return
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("command", choices=["analyse"])
+    parser.add_argument("--analysis", required=True)
+    data, release = Path(settings["-Dexomiser.data-directory"]), settings["-Dexomiser.hg38.data-version"]
+    genes = read(data / f"{release}_hg38/{release}_hg38_transcripts_ensembl.ser", "Could not load Jannovar data from")
+    symptoms = read(data / f"{settings['-Dexomiser.phenotype.data-version']}_phenotype/{settings['-Dexomiser.phenotype.data-version']}_phenotype.mv.db", "Database not found:")
+    job = json.loads(Path(parser.parse_args(arguments[2:]).analysis).read_text())
+    only(job, {"analysis", "outputOptions"}, "A job")
+    analysis, output = job["analysis"], job["outputOptions"]
+    only(analysis, ANALYSIS, "An analysis")
+    only(analysis["inheritanceModes"], MODES, "inheritanceModes")
+    only(output, OUTPUT, "outputOptions")
+    if analysis["genomeAssembly"] != "hg38" or output["outputFormats"] != ["TSV_VARIANT"]:
+        sys.exit("The stand-in knows only hg38 and TSV_VARIANT")
+    steps = {}
+    for step in analysis["steps"]:
+        (name, options), = step.items()
+        only([name], STEPS, "steps")
+        only(options, STEPS[name], name)
+        steps[name] = options
+    print(f"Running analysis for {analysis['hpoIds']}")
+    rows = ranked(analysis, steps, genes, symptoms)
+    directory = Path(output["outputDirectory"])
+    directory.mkdir(exist_ok=True)
+    lines = [COLUMNS, *([str(row.get(column, "")) for column in COLUMNS] for row in rows if row["CONTRIBUTING_VARIANT"] or not output["outputContributingVariantsOnly"])]
+    (directory / f"{output['outputFileName']}.variants.tsv").write_text("".join("\t".join(line) + "\n" for line in lines))
+
+
+def read(path, complaint):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        sys.exit(f"{complaint} {path}")
+
+
+def ranked(analysis, steps, genes, symptoms):
+    wanted = {gene: max((symptoms.get(term, {}).get(gene, 0) for term in analysis["hpoIds"]), default=0) for gene in genes}
+    limit = steps.get("priorityScoreFilter", {"minPriorityScore": 0})["minPriorityScore"]
+    found = {}
+    with gzip.open(analysis["vcf"], "rt") as lines:
+        for line in lines:
+            if line.startswith("#"):
+                continue
+            contig, position, name, ref, alt, _, status, info, _, genotype = line.rstrip("\n").split("\t")
+            values = dict(item.partition("=")[::2] for item in info.split(";"))
+            end = int(values.get("END", int(position) + len(ref) - 1))
+            if status not in ("PASS", ".") or alt == "<DEL>" and int(values["SVLEN"]) >= 0:
+                continue
+            for gene, (of_gene, first, last) in genes.items():
+                if contig == of_gene and int(position) <= last and end > first and wanted[gene] >= limit:
+                    found.setdefault(gene, []).append({"VCF_ID": name, "CONTIG": contig.removeprefix("chr"), "START": position, "END": end, "REF": ref, "ALT": alt, "FILTER": "PASS", "GENOTYPE": genotype})
+    scores = []
+    for gene, variants in found.items():
+        both, single = ([variant for variant in variants if variant["GENOTYPE"] == genotype] for genotype in ("1/1", "0/1"))
+        if single:
+            scores.append((wanted[gene] * 0.9, gene, "XD" if genes[gene][0] == "chrX" else "AD", single[:1], variants))
+        if both or len(single) > 1:
+            scores.append((wanted[gene] * (1 if both else 0.95), gene, "XR" if genes[gene][0] == "chrX" else "AR", both[:1] or single[:2], variants))
+    for rank, (score, gene, mode, contributing, variants) in enumerate(sorted(scores, key=lambda entry: (-entry[0], entry[1])), 1):
+        for variant in variants:
+            yield variant | {"#RANK": rank, "ID": f"{variant['CONTIG']}-{variant['START']}-{variant['REF']}-{variant['ALT']}_{mode}", "GENE_SYMBOL": gene, "MOI": mode, "EXOMISER_GENE_COMBINED_SCORE": f"{score:.4f}",
+                             "CONTRIBUTING_VARIANT": int(variant in contributing), "EXOMISER_ACMG_CLASSIFICATION": "UNCERTAIN_SIGNIFICANCE", "EXOMISER_ACMG_EVIDENCE": "PM2,PP4"}
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
