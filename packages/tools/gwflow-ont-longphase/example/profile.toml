@@ -1,0 +1,17 @@
+[phase]
+tiers = ["PASS"]
+max_sv_length = 250
+use_methylation = true
+
+[resources.phase]
+methylation_cores = 2
+methylation_memory = "1g"
+methylation_walltime = "00:10:00"
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
+
+[resources.haplotag]
+cores = 2
+memory = "1g"
+walltime = "00:10:00"
