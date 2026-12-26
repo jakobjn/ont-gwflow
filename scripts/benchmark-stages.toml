@@ -43,6 +43,7 @@
 "locityper_*" = "B3"
 "pathstr_controls" = "B3"
 "methylation_controls" = "B3"
+"imprinted_*" = "B6"
 "benchmark_*" = "B3"
 # The genes whose phased variants are counted.
 "genes_gff3" = "B4"

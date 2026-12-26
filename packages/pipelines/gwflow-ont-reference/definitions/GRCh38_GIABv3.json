@@ -122,30 +122,38 @@
     },
     "strchive_loci": {
       "file": "STRchive-loci.json",
-      "url": "https://raw.githubusercontent.com/dashnowlab/STRchive/v2.30.0/data/STRchive-loci.json",
-      "checksum": "git-blob:ef97000c370ee599146d5864b115cf7e376c6041",
-      "version": "STRchive v2.30.0",
+      "url": "https://raw.githubusercontent.com/dashnowlab/STRchive/v2.31.0/data/STRchive-loci.json",
+      "checksum": "git-blob:b383b35b16fd9322e7f1120fb990937c2373cbc4",
+      "version": "STRchive v2.31.0",
       "license": "MIT or CC BY 4.0, see the note",
       "clinical_use": "unclear",
       "note": "The checksum is the one that the GitHub API lists for this file. The repository has an MIT license, its README says CC BY 4.0, and https://strchive.org says 'Research use only'."
     },
     "strchive_longtr_bed": {
       "file": "STRchive-disease-loci.hg38.longTR.bed",
-      "url": "https://raw.githubusercontent.com/dashnowlab/STRchive/v2.30.0/data/catalogs/STRchive-disease-loci.hg38.longTR.bed",
-      "checksum": "git-blob:c81487321261f5b17f826a9fbe636b0917f79109",
-      "version": "STRchive v2.30.0",
+      "url": "https://raw.githubusercontent.com/dashnowlab/STRchive/v2.31.0/data/catalogs/STRchive-disease-loci.hg38.longTR.bed",
+      "checksum": "git-blob:a59108bcd22fa4f6f26b4737c716a8c959896020",
+      "version": "STRchive v2.31.0",
       "license": "MIT or CC BY 4.0, see the note",
       "clinical_use": "unclear",
       "note": "The checksum is the one that the GitHub API lists for this file. The repository has an MIT license, its README says CC BY 4.0, and https://strchive.org says 'Research use only'."
     },
     "strchive_general_bed": {
       "file": "STRchive-disease-loci.hg38.general.bed",
-      "url": "https://raw.githubusercontent.com/dashnowlab/STRchive/v2.30.0/data/catalogs/STRchive-disease-loci.hg38.general.bed",
-      "checksum": "git-blob:4dd4ade4270bf33595cda94098fd0d5298928a65",
-      "version": "STRchive v2.30.0",
+      "url": "https://raw.githubusercontent.com/dashnowlab/STRchive/v2.31.0/data/catalogs/STRchive-disease-loci.hg38.general.bed",
+      "checksum": "git-blob:df55f0a4efdaedf82656fdd57d108b0729ef023d",
+      "version": "STRchive v2.31.0",
       "license": "MIT or CC BY 4.0, see the note",
       "clinical_use": "unclear",
       "note": "The checksum is the one that the GitHub API lists for this file. The repository has an MIT license, its README says CC BY 4.0, and https://strchive.org says 'Research use only'."
+    },
+    "imprinted_regions": {
+      "file": "Imprinted_DMR_List_V1.GRCh38.tsv",
+      "url": "https://raw.githubusercontent.com/vahidAk/PatMat/v1.4.0/patmat/Imprinted_DMR_List_V1.GRCh38.tsv",
+      "checksum": "git-blob:1e439b0a8f561e1fb0c12b545b3c4c86a807eedb",
+      "version": "PatMat v1.4.0",
+      "license": "GPL-3.0",
+      "note": "The checksum is the one that the GitHub API lists for this file. The regions are from five studies that doi:10.7554/eLife.77898 puts together."
     },
     "parakit_graph": {
       "file": "rccx.grch38_hprc.mc.pg.gfa",
@@ -194,7 +202,7 @@
       "version": "Severus 1.7",
       "license": "BSD-3-Clause for the repository",
       "clinical_use": "unclear",
-      "note": "The checksum is the one that the GitHub API lists for this file. It is made from data of 1KG_ONT_VIENNA, whose data reuse policy is about research and publication, and does not mention clinical use."
+      "note": "The checksum is the one that the GitHub API lists for this file. It is made from data of 1KG_ONT_VIENNA, whose data reuse policy is about research and publication, and does not mention clinical use. No module reads it: Severus finds the variants of one sample without it."
     },
     "tandem_repeats_bed": {
       "file": "human_GRCh38_no_alt_analysis_set.trf.bed",
