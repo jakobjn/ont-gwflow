@@ -205,7 +205,8 @@ def finding(kind, text, junctions, seen_by):
     for junction in junctions:
         (first, start), (second, end) = junction.places
         if junction.kind == "BND":
-            regions += [(first, start - 1, start), (second, end - 1, end)]
+            # A breakend can have the position 0, which stands for the end of a chromosome.
+            regions += [(contig, max(position - 1, 0), max(position, 1)) for contig, position in junction.places]
         else:  # An inversion, a deletion, or a duplication is what is between its places.
             regions.append((first, start, max(end, start + 1)))
     return ModuleResult.finding(kind, " ".join(text), regions, tier="check", seen_by=seen_by, junctions=[junction.record() for junction in junctions])

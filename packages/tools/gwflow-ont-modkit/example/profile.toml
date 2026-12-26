@@ -1,0 +1,4 @@
+[modkit]
+min_studies = 3
+min_mapping_quality = 10
+unsure_calls = 0.1

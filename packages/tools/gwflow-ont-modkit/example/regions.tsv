@@ -1,0 +1,4 @@
+Chromosome	Start	End	Methylated_allele	Name	Reference
+chr11	8000	12000	Maternal	GENE11,REGION_11	Ada,Ben,Cy
+chr20	8000	12000	Maternal	GENE20,REGION_20	Ada,Ben,Cy
+chr11	2000	3000	Paternal	OTHER	Ada,Ben,Ada
