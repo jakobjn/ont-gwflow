@@ -1,0 +1,39 @@
+# Values for this small example. Those of a pipeline belong to its science profile.
+[ranking]
+frequent_share = 0.01
+common_share = 0.05
+min_number = 200
+top_places = 10
+
+[ranking.points]
+effect_unknown = 1
+structural_in_gene = 0
+clinvar_pathogenic = 6
+clinvar_conflicting = 2
+clinvar_benign = -4
+panel_gene = 3
+hpo_gene = 3
+never_seen = 1
+frequent = -3
+common = -6
+every_copy = 2
+other_copy = 3
+maybe_other_copy = 1
+check = -1
+annotsv_pathogenic = 4
+annotsv_benign = -2
+exomiser_top = 2
+svanna_top = 2
+
+[ranking.consequences]
+transcript_ablation = 6
+stop_gained = 6
+missense_variant = 3
+
+[ranking.findings]
+pathogenic_motif = 5
+other = 1
+
+[resources]
+memory = "1g"
+walltime = "00:10:00"

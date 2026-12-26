@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:annotation-result:1",
+  "title": "What one tool did with an integrated callset",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tool", "version", "databases", "reads_genotypes", "records", "given", "annotated", "nothing", "left_out", "unless_stated", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "tool": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "version": {"type": "string", "minLength": 1},
+    "databases": {"description": "The files of the reference bundle that it read, by their name there.", "type": "array", "items": {"type": "string", "minLength": 1}},
+    "reads_genotypes": {"type": "boolean"},
+    "records": {"description": "The records of the callset: given, and those that were not given.", "type": "integer", "minimum": 0},
+    "given": {"description": "annotated, nothing, and those with the state no_answer.", "type": "integer", "minimum": 0},
+    "annotated": {"type": "integer", "minimum": 0},
+    "nothing": {"type": "integer", "minimum": 0},
+    "left_out": {
+      "description": "Every record without an answer, with the reason.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["state", "reason", "class", "records", "ids"],
+        "properties": {
+          "state": {"enum": ["not_given", "no_answer"]},
+          "reason": {"description": "A sentence for the reader.", "type": "string", "minLength": 1},
+          "class": {"description": "The class if every record of it was left out for this reason. Then there are no ids.", "enum": ["small", "structural", "copy_number", null]},
+          "records": {"type": "integer", "minimum": 1},
+          "ids": {"type": ["array", "null"], "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "unless_stated": {
+      "description": "Only for the tool that reads the databases: the answer of each of them for a record of this class, unless its line has another one.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "small": {"type": "array", "items": {"type": "object"}},
+        "structural": {"type": "array", "items": {"type": "object"}},
+        "copy_number": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "limitations": {"description": "What the tool can never tell, or tells wrongly.", "type": "array", "items": {"type": "string", "minLength": 1}}
+  }
+}

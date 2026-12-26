@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "tool": "vep",
+  "version": "1.0",
+  "databases": [],
+  "reads_genotypes": false,
+  "unless_stated": {},
+  "limitations": [],
+  "left_out": [],
+  "annotated": 5,
+  "records": 6,
+  "given": 6,
+  "nothing": 1
+}

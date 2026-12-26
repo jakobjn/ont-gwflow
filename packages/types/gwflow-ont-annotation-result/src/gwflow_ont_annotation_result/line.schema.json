@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:annotation-line:1",
+  "title": "What one tool says about one record",
+  "description": "The lines are in the order of the callset.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "transcripts": {
+      "description": "The effect in each transcript.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gene_id", "gene_name", "transcript_id", "choice", "consequences", "hgvsc", "hgvsp", "hgvs_offset", "exon", "intron"],
+        "properties": {
+          "gene_id": {"type": "string", "minLength": 1},
+          "gene_name": {"type": "string", "minLength": 1},
+          "transcript_id": {"type": "string", "minLength": 1},
+          "choice": {"enum": ["mane_select", "mane_plus_clinical", "canonical", null]},
+          "consequences": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[a-z0-9A-Z_]+$"}},
+          "hgvsc": {"type": ["string", "null"], "minLength": 1},
+          "hgvsp": {"type": ["string", "null"], "minLength": 1},
+          "hgvs_offset": {"type": "integer"},
+          "exon": {"type": ["string", "null"], "minLength": 1},
+          "intron": {"type": ["string", "null"], "minLength": 1}
+        }
+      }
+    },
+    "frequencies": {"description": "As in a ranked candidate, whose schema checks them. For a database without an entry here, the summary has the answer in unless_stated.", "type": "array", "minItems": 1, "items": {"type": "object"}},
+    "clinvar": {"description": "As frequencies.", "type": "array", "items": {"type": "object"}},
+    "statements": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "gene_name", "value", "text"],
+        "properties": {
+          "name": {"description": "What value is: the ACMG class of AnnotSV, or the place in the list of Exomiser or SvAnna.", "enum": ["acmg_class", "place"]},
+          "gene_name": {"description": "Null if it is about the whole variant.", "type": ["string", "null"], "minLength": 1},
+          "value": {"type": "integer", "minimum": 0},
+          "text": {"description": "A sentence for the reader, with the score of the tool.", "type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}

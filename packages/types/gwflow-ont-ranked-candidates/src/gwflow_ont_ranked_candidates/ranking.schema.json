@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:ranking:1",
+  "title": "How the candidates of one sample were ranked",
+  "description": "What the ranking used, what it could not use, and what became of every record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "sample", "records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "not_used", "rules", "limits", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "sample": {"description": "The sample, without the arm.", "type": "string", "minLength": 1},
+    "records": {"description": "The records of the integrated callset. It is the sum of the candidates that are variants, and of not_ranked.", "type": "integer", "minimum": 0},
+    "candidates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variant", "finding"],
+      "properties": {"variant": {"type": "integer", "minimum": 0}, "finding": {"type": "integer", "minimum": 0}}
+    },
+    "not_ranked": {
+      "description": "The records without a line among the candidates, by the reason in NOT_RANKED.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["no_effect", "no_gene", "effect_unknown"],
+      "properties": {"no_effect": {"type": "integer", "minimum": 0}, "no_gene": {"type": "integer", "minimum": 0}, "effect_unknown": {"type": "integer", "minimum": 0}}
+    },
+    "tools": {
+      "description": "Every tool, whether it ran or not.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "ran", "why_not", "version", "given", "annotated", "nothing", "left_out", "limitations"],
+        "properties": {
+          "tool": {"type": "string", "minLength": 1},
+          "ran": {"type": "boolean"},
+          "why_not": {"description": "A sentence for the reader. Null if it ran.", "type": ["string", "null"], "minLength": 1},
+          "version": {"type": ["string", "null"], "minLength": 1},
+          "given": {"description": "The records that it got. given is the sum of annotated, of nothing, and of what it left out itself.", "type": ["integer", "null"], "minimum": 0},
+          "annotated": {"type": ["integer", "null"], "minimum": 0},
+          "nothing": {"description": "The records that it looked at without saying anything.", "type": ["integer", "null"], "minimum": 0},
+          "left_out": {
+            "description": "The records without an answer, by reason.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["state", "reason", "records"],
+              "properties": {"state": {"enum": ["not_given", "no_answer"]}, "reason": {"type": "string", "minLength": 1}, "records": {"type": "integer", "minimum": 1}}
+            }
+          },
+          "limitations": {"$ref": "#/$defs/sentences"}
+        }
+      }
+    },
+    "databases": {
+      "description": "Every database that this pipeline can use, with the version that was used.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "used_by", "version", "used", "clinical_use", "note"],
+        "properties": {
+          "name": {"description": "Of its file in the reference bundle.", "type": "string", "minLength": 1},
+          "used_by": {"type": "string", "minLength": 1},
+          "version": {"type": ["string", "null"], "minLength": 1},
+          "used": {"type": "boolean"},
+          "clinical_use": {"description": "What the reference bundle says about its license: unclear or forbidden. Null if it says nothing against it.", "type": ["string", "null"], "minLength": 1},
+          "note": {"description": "From the reference bundle, or why the database was not used.", "type": ["string", "null"], "minLength": 1}
+        }
+      }
+    },
+    "hpo_terms": {
+      "description": "What became of each HPO term of the referral. This is referral data.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["given", "used", "name", "genes", "problem"],
+        "properties": {
+          "given": {"type": "string", "minLength": 1},
+          "used": {"description": "The current ID, if the given one was replaced. Null if the term could not be used.", "type": ["string", "null"], "minLength": 1},
+          "name": {"type": ["string", "null"], "minLength": 1},
+          "genes": {"description": "The genes with a known link to the term or to a more precise one. A term with thousands of genes tells almost nothing.", "type": "integer", "minimum": 0},
+          "problem": {"description": "Why the term could not be used. Null if it was.", "type": ["string", "null"], "minLength": 1}
+        }
+      }
+    },
+    "gene_panel": {
+      "description": "Null if the referral names none. This is referral data.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["name", "used", "problem", "genes", "genes_not_found"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "used": {"type": "boolean"},
+        "problem": {"type": ["string", "null"], "minLength": 1},
+        "genes": {
+          "description": "Every gene of the panel that the annotation has. No candidate in a gene that was not looked at says nothing.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["gene_id", "gene_name", "candidates", "looked_at", "not_looked_at"],
+            "properties": {
+              "gene_id": {"type": "string", "minLength": 1},
+              "gene_name": {"type": "string", "minLength": 1},
+              "candidates": {"description": "The candidates in this gene.", "type": "integer", "minimum": 0},
+              "looked_at": {"description": "True if all of its bases have an answer about small, structural, and copy-number variants.", "type": "boolean"},
+              "not_looked_at": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["question", "answered_share", "reasons"],
+                  "properties": {
+                    "question": {"enum": ["small", "structural", "copy_number"]},
+                    "answered_share": {"description": "The share of its bases with an answer.", "type": "number", "minimum": 0},
+                    "reasons": {"$ref": "#/$defs/sentences"}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "genes_not_found": {"description": "The genes of the panel that the annotation does not have. Nobody looked for candidates there.", "$ref": "#/$defs/sentences"}
+      }
+    },
+    "not_used": {
+      "description": "What the ranking had to do without. Whoever shows the ranking must show it too.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what", "name", "text"],
+        "properties": {
+          "what": {"enum": ["hpo_terms", "gene_panel", "tool", "database"]},
+          "name": {"description": "Of the tool, or of the database. Null for the others.", "type": ["string", "null"], "minLength": 1},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "rules": {
+      "description": "Every rule of the ranking with its points, from the science profile.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "case", "points", "text"],
+        "properties": {
+          "rule": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "case": {"description": "For a rule with several values: the consequence, or the kind of the finding.", "type": ["string", "null"], "minLength": 1},
+          "points": {"type": "integer"},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "limits": {"description": "The limits of the science profile that decide about a rule, such as frequent_share.", "type": "object"},
+    "limitations": {"description": "What this ranking can never tell. Whoever shows it must show them too.", "$ref": "#/$defs/sentences"}
+  },
+  "$defs": {"sentences": {"type": "array", "items": {"type": "string", "minLength": 1}}}
+}
