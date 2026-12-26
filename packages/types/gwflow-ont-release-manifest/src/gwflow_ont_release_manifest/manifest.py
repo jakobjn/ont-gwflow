@@ -4,7 +4,7 @@ import hashlib
 import json
 from importlib.resources import files
 
-RELEASE_SCHEMA = json.loads(files(__package__).joinpath("release-manifest.schema.json").read_text())
+RELEASE_SCHEMA, ACCEPTANCE_SCHEMA = (json.loads(files(__package__).joinpath(f"{name}.schema.json").read_text()) for name in ("release-manifest", "acceptance"))
 
 
 def content_sha256(manifest):

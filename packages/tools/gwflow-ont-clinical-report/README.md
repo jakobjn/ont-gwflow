@@ -29,14 +29,15 @@ A message names the result or the number of the candidate, but never a person or
 
 | Section | Content |
 | --- | --- |
-| Reported variants | The variants that the reviewers decided to report, each with its genotype, filter, callers, and kinds of evidence |
+| Reported variants | For an accepted release, the classes of variants that were validated. The variants that the reviewers decided to report, each with its genotype, filter, callers, and kinds of evidence |
 | Quality of the sample | Every check of every verdict, first the flags and the checks that were not assessed, each with its reason |
 | What was not assessed, and the limits of this report | The `limitations` of every verdict, such as that nobody verified the identity of the sample. Checks that were not assessed, and those with provisional limits. The results that the report cannot show, by name, without saying whether they hold a variant. What the pipeline does not look for. |
-| How the results were made | The releases, the models of each run, the callsets, and the settings without validation |
+| How the results were made | The releases, the validated performance of each class of variants, the models of each run, the callsets, and the settings without validation |
 | Review | Who signed, as the record says |
 
 - **Mark.** Without an `Acceptance`, the report says "Not validated for clinical use" in its title, at the top, in every section, and on every printed page.
-  No parameter turns this off. A new section gets the mark by itself if it is made with `Page.section`. The pages were checked by printing a report to PDF with Chromium.
+  With an `Acceptance`, it says so only for the classes of variants that the record names as not claimable, and names them each time. No parameter turns this off. A new section gets the mark by itself if it is made with `Page.section`. The pages were checked by printing a report to PDF with Chromium.
+- **A variant of a class that was not validated can still be reported.** The report does not know the class of a variant, so it only says which classes were validated.
 - **Text from people.** Names, comments, and values from the manifest reach the job in files, and never in its command. The report is built as a tree
   and escaped when it is written, so no text can change its structure. Control characters are shown as `�`.
 - **No network.** The report has no script, no link, and no address, and its content security policy forbids to load anything.

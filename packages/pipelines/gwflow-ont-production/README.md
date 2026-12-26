@@ -169,7 +169,8 @@ of the pipeline holds the sample ID.
 **It says which reference bundle the release expects.** A run is refused if the site profile names another bundle, or one with the same name and other files or basecall models. The
 message names both. A manifest that cannot be read also stops the run. A development checkout has no release, so it can use every bundle, and its reports always have the mark.
 
-**It can hold an [acceptance record](../../types/gwflow-ont-release-manifest/README.md#acceptance-record).** The report loses the mark "Not validated for clinical use" only if all of this is true:
+**It can hold an [acceptance record](../../types/gwflow-ont-release-manifest/README.md#acceptance-record).** A person adds it with [gwflow-ont-acceptance](../../tools/gwflow-ont-acceptance/README.md#accept-a-release).
+The report loses the mark "Not validated for clinical use" only if all of this is true:
 
 1. The record says `accepted`, and is for this version of the pipeline, the science profile, and the reference bundle.
 2. The manifest has not changed since it was accepted.
@@ -177,6 +178,8 @@ message names both. A manifest that cannot be read also stops the run. A develop
    has to come from the environment itself. So an edited file, a development copy, `PYTHONPATH`, and the user's own site-packages all bring the mark back.
 4. Conda installed exactly the packages in the manifest.
 5. The run uses no local images.
+
+The mark then stays only for the classes of variants that the record names as not claimable, in every section and on every page. If the record claims no class, the whole mark stays.
 
 Otherwise, the operator reads the reason on the error output, and the report has it too. The comparison runs only if the record itself is good. It adds about 50 ms to every gwflow command on a local disk, where a plan for one sample takes 0.3 seconds.
 

@@ -198,8 +198,12 @@ def test_a_record_that_does_not_fit_is_refused_and_stops_no_other_sample(start):
 
 RELEASE = Release("1.0.0", 7, "tiny_1")
 MANIFEST = release_manifest(BUNDLE, pipeline="1.0.0", science_profile=7)
-ACCEPTED = {"outcome": "accepted", "release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "tiny_1"},
-            "manifest_sha256": content_sha256(MANIFEST), "record": "ACC-7", "accepted_on": "2027-03-01"}
+SNVS = {"key": "snv", "title": "Single-nucleotide variants", "claimable": True, "precision": None, "sensitivity": {
+    "target": 0.95, "shown_by": "confirmed", "source": "VAL-1", "samples": 12, "right": 59, "total": 59, "no_call": 0, "lower_bound": 0.950492,
+    "lower_bound_with_no_calls": 0.950492, "shown": True, "still_needed": 0, "reason": None}}
+ACCEPTED = {"schema_version": 1, "outcome": "accepted", "release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "tiny_1"},
+            "manifest_sha256": content_sha256(MANIFEST), "record": "ACC-7", "accepted_on": "2027-03-01", "criteria": "CRITERIA-1",
+            "evaluation_sha256": "e" * 64, "classes": [SNVS]}
 
 
 @pytest.fixture
@@ -211,7 +215,7 @@ def installed(monkeypatch):
 def test_an_accepted_release_loses_the_mark(installed):
     # The order and the layout of a manifest are not its content.
     manifest = {"acceptance": ACCEPTED} | dict(reversed(MANIFEST.items()))
-    assert read_acceptance(manifest, RELEASE, local_images=False) == Acceptance("ACC-7", "2027-03-01")
+    assert read_acceptance(manifest, RELEASE, local_images=False) == Acceptance("ACC-7", "2027-03-01", [SNVS])
     assert read_acceptance(manifest, RELEASE, local_images=True).startswith("The site profile names local images")
 
 
@@ -221,8 +225,11 @@ def test_an_accepted_release_loses_the_mark(installed):
     ({"release": ACCEPTED["release"] | {"reference_bundle": "tiny_2"}}, "The acceptance record is for another release"),
     ({"manifest_sha256": "0" * 64}, "The release manifest changed after the acceptance."),
     ({"manifest_sha256": None}, "The release manifest changed after the acceptance."),
-    ({"record": ""}, "The acceptance record lacks its name or its date."),
-    ({"accepted_on": None}, "The acceptance record lacks its name or its date."),
+    ({"record": ""}, "The acceptance record cannot be used: record must not be empty."),
+    ({"accepted_on": None}, "The acceptance record cannot be used: accepted_on must be of type string"),
+    # Without the classes, nobody could tell what was validated.
+    ({"classes": []}, "The acceptance record cannot be used: classes must not be empty."),
+    ({"classes": [SNVS | {"claimable": False}]}, "The acceptance record claims no class of variants."),
 ])
 def test_an_acceptance_record_that_does_not_count_leaves_the_mark(installed, change, reason):
     manifest = MANIFEST | {"acceptance": ACCEPTED | change}
