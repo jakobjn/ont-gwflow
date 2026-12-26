@@ -22,6 +22,7 @@ from run_directory import temporary_directory
 BUNDLE = ROOT / "fixtures/reference/bundles/tiny_1/bundle.json"
 TOOL, PIPELINE = "gwflow-ont-line-count", "gwflow-ont-production"
 IMAGE_LOCK = "images/runtime/envs/runtime/conda-linux-64.lock"
+COMPILER_LOCK = "images/runtime/compiler/conda-linux-64.lock"
 PROFILE = "version = 3\n\n[intake.provisional]\nmin_read_quality = 9.0\n\n[cnv]\nwith_spectre = false\n"
 
 
@@ -32,6 +33,9 @@ def example(path):
     tool = shutil.copytree(ROOT / "packages/tools" / TOOL, path / "packages/tools" / TOOL, ignore=shutil.ignore_patterns("__pycache__"))
     recipe = tool / "conda-recipe/meta.yaml"
     recipe.write_text(recipe.read_text().replace("benchmark-stage: none", f"benchmark-stage: B3\n  tool-versions: echo \"bash ${{BASH_VERSINFO[0]}}\""))
+    # An earlier build stage can need packages that are not in the finished image.
+    (tool / COMPILER_LOCK).parent.mkdir()
+    (tool / COMPILER_LOCK).write_text(f"@EXPLICIT\nhttps://conda.anaconda.org/conda-forge/linux-64/rust-1.90.0-0.conda#{'0' * 64}\n")
     pipeline = repository.add("pipelines", PIPELINE, requires=[f"{TOOL}==0.1.0"])
     for name in ("LICENSE", "README.md"):
         shutil.copy(tool / name, pipeline)
@@ -145,7 +149,7 @@ def test_the_manifest_records_what_was_built(released):
     base, = image["bases"]
     assert base in (context / "Apptainer.def").read_text() and "@sha256:" in base
     image_lock = context.parents[1] / IMAGE_LOCK
-    assert image["locks"] == {"envs/runtime/conda-linux-64.lock": sha256(image_lock)}
+    assert image["locks"] == {"envs/runtime/conda-linux-64.lock": sha256(image_lock), "compiler/conda-linux-64.lock": sha256(context.parents[1] / COMPILER_LOCK)}
     assert image["tools"] == {"python": re.search(r"/python-([0-9.]+)-", image_lock.read_text())[1], "bash": "5"}
 
     profile = manifest["profiles"]["science-profile"]
