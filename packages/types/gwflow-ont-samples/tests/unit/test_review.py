@@ -1,0 +1,87 @@
+"""What two people can sign, and which records are refused."""
+
+import copy
+import unittest
+
+from gwflow_ont_samples import review_problems
+
+
+def variant(name="v1", **fields):
+    return {"id": name, "chromosome": "chr20", "position": 100123, "end": 100123, "mate": None, "type": None, "length": 1, "reference": "A", "alternative": "G",
+            "decision": "report", "comment": "It explains the seizures.", "name_parents": None} | fields
+
+
+INVERSION = variant("sv_inv", position=5000, end=905000, type="INV", length=900000, reference="N", alternative="<INV>")
+TRANSLOCATION = variant("sv_bnd", position=5000, end=5000, mate={"chromosome": "chr9", "position": 130713016}, type="BND", length=None, reference="N", alternative="N[chr9:130713016[")
+DUPLICATION = variant("sv_dup", position=5000, end=25000, type="DUP", length=20000, reference="N", alternative="<DUP>")
+DEPTH = variant("depth_DEL_chr1_990000_1405000", chromosome="chr1", position=990000, end=1405000, type="DEL", length=415000, reference="N", alternative="<DEL>")
+LONG_INSERTION = variant("sv_ins", type="INS", length=6000, alternative=None)
+REPEAT = {"id": "repeats/HTT/1", "summary": "The longer copy has 45 repeats.", "decision": "report", "comment": "It explains the movements.", "name_parents": None}
+
+
+def record(**fields):
+    return {
+        "schema_version": 2, "sample": "S1", "runs": {}, "release": {}, "results": {}, "quality": [],
+        "page": {"candidates": 23456, "shown": 187, "parents": [], "facts": "a" * 64},
+        "sample_id": "LAB-1", "conclusion": ["Nothing explains the symptoms."], "variants": [], "findings": [],
+        "signatures": [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""},
+                       {"name": "Bo Sample", "staff_id": "BS2", "signed_on": "2026-12-21", "comment": ""}]} | fields
+
+
+class ReviewRecordTests(unittest.TestCase):
+    def test_a_variant_without_a_genotype_and_a_finding_can_be_signed(self):
+        for entry in (variant(), INVERSION, TRANSLOCATION, DUPLICATION, DEPTH, LONG_INSERTION):
+            self.assertEqual(review_problems(record(variants=[entry])), [], entry["id"])
+        self.assertEqual(review_problems(record(findings=[REPEAT])), [])
+
+    def test_a_record_of_the_first_version_is_refused_with_one_reason(self):
+        """It has no place for an end or a mate, and none for a finding of a module."""
+        old = {"schema_version": 1, "sample": "S1", "sample_id": "LAB-1", "runs": {}, "release": {}, "results": {}, "quality": [], "candidates": [], "signatures": []}
+        problem, = review_problems(old)
+        self.assertIn("written for version 1 of the review record, and this release needs version 2", problem)
+        self.assertIn("review/unsigned.json", problem)
+        for other in (None, "2", 3, True):
+            problem, = review_problems(record(schema_version=other))
+            self.assertIn("needs version 2", problem)
+
+    def test_what_the_clinician_has_to_read_cannot_be_missing(self):
+        cases = {
+            "conclusion must not be empty": record(conclusion=[]),
+            "variant 1 is reported without a comment": record(variants=[variant(comment="")]),
+            "finding 1 is reported without a comment": record(findings=[REPEAT | {"comment": ""}]),
+        }
+        for problem, document in cases.items():
+            with self.subTest(problem):
+                self.assertIn(problem, "\n".join(review_problems(document)))
+        self.assertEqual(review_problems(record(variants=[variant(comment="", decision="leave_out")])), [])
+
+    def test_the_reviewers_decide_whether_a_report_names_a_parent(self):
+        page = {"candidates": 1, "shown": 1, "parents": ["mother"], "facts": "a" * 64}
+        for entry, field in ((variant(), "variants"), (REPEAT, "findings")):
+            for decided in (True, False):
+                self.assertEqual(review_problems(record(page=page, **{field: [entry | {"name_parents": decided}]})), [])
+            problem, = review_problems(record(page=page, **{field: [entry]}))
+            self.assertIn("name_parents must be true or false", problem)
+            self.assertEqual(review_problems(record(page=page, **{field: [entry | {"decision": "leave_out"}]})), [])
+            problem, = review_problems(record(**{field: [entry | {"name_parents": True}]}))
+            self.assertIn("no parent was compared", problem)
+
+    def test_a_mistake_of_a_person_is_named(self):
+        same = [variant(), variant(decision="leave_out")]
+        cases = {
+            "variant 2 is in the record twice": record(variants=same),
+            "finding 2 is in the record twice": record(findings=[REPEAT, REPEAT]),
+            "variants[0].decision must be one of report, leave_out": record(variants=[variant(decision="")]),
+            "variants[0] lacks end": record(variants=[{name: value for name, value in variant().items() if name != "end"}]),
+            "variants[0].mate lacks position": record(variants=[TRANSLOCATION | {"mate": {"chromosome": "chr9"}}]),
+            "same staff ID": record(signatures=[dict(entry, staff_id="AE1") for entry in record()["signatures"]]),
+        }
+        for problem, document in cases.items():
+            with self.subTest(problem):
+                before = copy.deepcopy(document)
+                self.assertIn(problem, "\n".join(review_problems(document)))
+                self.assertEqual(document, before)
+
+
+if __name__ == "__main__":
+    unittest.main()

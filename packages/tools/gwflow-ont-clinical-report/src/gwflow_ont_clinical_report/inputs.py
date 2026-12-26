@@ -31,12 +31,25 @@ class SignedReview:
 
 
 @dataclass(frozen=True)
-class ReviewedCallset:
-    """One compressed VCF file, and what the report says it holds. The report explains the fields of the integrated callset."""
+class Genome:
+    """The files of the reference bundle that the reads are shown on: the sequence with its index, and the genes as GENCODE has them (GFF3, compressed)."""
 
-    vcf: object
-    title: str
+    fasta: object
+    fai: object
+    genes: object
 
     def __post_init__(self):
-        if not self.vcf or not self.title:
-            raise ValueError("ReviewedCallset needs a file and a title")
+        if not self.fasta or not self.fai or not self.genes:
+            raise ValueError("Genome needs a FASTA file, its index, and the genes")
+
+
+@dataclass(frozen=True)
+class Alignment:
+    """The indexed reads of a parent."""
+
+    bam: object
+    bai: object
+
+    def __post_init__(self):
+        if not self.bam or not self.bai:
+            raise ValueError("Alignment needs a BAM file and its index")

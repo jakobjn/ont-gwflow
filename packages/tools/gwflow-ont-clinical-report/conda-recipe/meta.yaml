@@ -21,14 +21,14 @@ requirements:
   run:
     - python >=3.12,<3.13
     - gwflow >=1.2.0,<2
-    - gwflow-ont-integrated-callset ==0.1.0 py_0
+    - gwflow-ont-annotation-result ==0.1.0 py_0
     - gwflow-ont-samples ==0.1.0 py_0
 
 test:
   imports:
     - gwflow_ont_clinical_report
   commands:
-    - python -c "from gwflow_ont_clinical_report import clinical_report, unsigned_review"
+    - python -c "from gwflow_ont_clinical_report import clinical_report, review_bundle"
     - python -c "import json; from importlib.resources import files; json.loads(files('gwflow_ont_clinical_report').joinpath('image-manifest.json').read_text())"
 
 about:

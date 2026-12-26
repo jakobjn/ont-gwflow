@@ -1,0 +1,202 @@
+{
+  "schema_version": 2,
+  "sample": "S1",
+  "runs": {
+    "R1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "release": {
+    "pipeline": "1.2.0",
+    "science_profile": 20,
+    "reference_bundle": "GRCh38_test"
+  },
+  "results": {
+    "align/verdict": "b2ab3bfc316efc56ccf9dd805557447ec352f3b3fae33ef37e1e74bda8bc5bcb",
+    "align/versions": "3e4d0a392038558c0f4cbd6e500960d6ab25a9b321f7e51d025c9f3212ff52ba",
+    "annotation/candidates": "c740e7713421499908bbf959ce13827d9bc530e9bae1acf619c69550a95e439c",
+    "annotation/ranking": "397d22bafa65acfe4e617eec4875a79839e9efa5dbc799ebfc900d5473692a8a",
+    "annotation/variants": "4d04e5602b3c535ce97fefdf1b924eb4580f8a5695ac67985e238e1cd8a3b5f2",
+    "annotation/variants_tbi": "9cb03486ba345be29bc58de4624dae71297bce8ca1f290271e4411202caa1be1",
+    "calls/deepvariant_versions": "36c7a824b1cc363a91bf5a5ce06d7dd207d4ff0277b69bdd597e20708c1a9f0e",
+    "family/family": "e731289307b18d3bd9b21f0e51c990ff803cc0c84d562981687a2943f3ad3826",
+    "family/joint_calls": "5cda14fed3c6386e869e0d9aacb893c6a6aec420aef4a10ec6598b035aaa4099",
+    "family/new_variants": "e7fbe0c2dde08fcda755628bf968fbf663500ffd9d99a6e255de993a6504f619",
+    "haplotag/bai": "371936f6bf8ae9b0135a9645bcb1dee07de2c967263b0bd69831b25c029c5c90",
+    "haplotag/bam": "09c02783e7a9d44d750efd395640e5e3fa3447cc2574a5bf5b9cc805cdd5154a",
+    "integration/findings": "66b10f4c8770d39d6c5290d0684189845fac6b3645ea8807fdf13ea1fb17eb06",
+    "integration/genes": "d207c480b31f213f19aa7886b07a47e7652abf3446575dee6adecbbe3fdc5c5c",
+    "integration/unanswered": "57601e78fb14cc9742c17254b883ba18383f92398979361eae7911aae0db046c",
+    "integration/versions": "15b34663839409bf1b7102d6a00425602679c7bd14c52be5759ff854a14f7c97"
+  },
+  "quality": [
+    {
+      "gate": "alignment",
+      "outcome": "flag",
+      "not_passed": [
+        {
+          "metric": "contamination",
+          "value": null,
+          "outcome": "not_assessed",
+          "reason": "The reference bundle has no contamination_panel.",
+          "action": "Supply the panel, or rule out a contamination in another way."
+        }
+      ],
+      "limitations": [
+        "Nobody compared the sample with its relatives, so a mix-up of samples is not noticed."
+      ]
+    }
+  ],
+  "page": {
+    "candidates": 314,
+    "shown": 34,
+    "parents": [
+      "mother",
+      "father"
+    ],
+    "facts": "8a184db62e2e9327ab412e4867cf2c306e715b0493f304147c6000218b39bc1e"
+  },
+  "sample_id": "LAB-1",
+  "conclusion": [
+    "The variant c.821C>T in KCNQ2 most likely explains the seizures and the delayed development. Neither parent has it, so it is most likely new in this child.",
+    "Two further variants in ALDH7A1 can cause an epilepsy that can be treated with vitamin B6. One of them is not sure, so please have it confirmed first."
+  ],
+  "variants": [
+    {
+      "id": "small_1",
+      "chromosome": "chr20",
+      "position": 100123,
+      "end": 100123,
+      "mate": null,
+      "type": null,
+      "length": 1,
+      "reference": "A",
+      "alternative": "G",
+      "decision": "report",
+      "comment": "This variant is known to cause epilepsy that starts in the first weeks of life, and it fits the seizures and the delay of this child.",
+      "name_parents": true
+    },
+    {
+      "id": "small_2",
+      "chromosome": "chr2",
+      "position": 50200,
+      "end": 50200,
+      "mate": null,
+      "type": null,
+      "length": 1,
+      "reference": "G",
+      "alternative": "A",
+      "decision": "report",
+      "comment": "Together with the next variant it can cause pyridoxine-dependent epilepsy. We suggest to measure alpha-AASA.",
+      "name_parents": false
+    },
+    {
+      "id": "small_3",
+      "chromosome": "chr2",
+      "position": 61700,
+      "end": 61700,
+      "mate": null,
+      "type": null,
+      "length": 1,
+      "reference": "C",
+      "alternative": "T",
+      "decision": "report",
+      "comment": "Another method has to confirm it before anyone acts on it.",
+      "name_parents": false
+    },
+    {
+      "id": "sv_INV_1",
+      "chromosome": "chr1",
+      "position": 400000,
+      "end": 1300000,
+      "mate": null,
+      "type": "INV",
+      "length": 900000,
+      "reference": "N",
+      "alternative": "<INV>",
+      "decision": "report",
+      "comment": "Its meaning is not known.",
+      "name_parents": false
+    },
+    {
+      "id": "sv_BND_1",
+      "chromosome": "chr22",
+      "position": 120500,
+      "end": 120500,
+      "mate": {
+        "chromosome": "chr9",
+        "position": 280100
+      },
+      "type": "BND",
+      "length": null,
+      "reference": "N",
+      "alternative": "N[chr9:280100[",
+      "decision": "report",
+      "comment": "Its meaning is not known.",
+      "name_parents": false
+    },
+    {
+      "id": "sv_DUP_1",
+      "chromosome": "chrX",
+      "position": 150000,
+      "end": 162000,
+      "mate": null,
+      "type": "DUP",
+      "length": 12000,
+      "reference": "N",
+      "alternative": "<DUP>",
+      "decision": "report",
+      "comment": "It copies a part of CDKL5.",
+      "name_parents": false
+    },
+    {
+      "id": "depth_DEL_chr1_600000_1200000",
+      "chromosome": "chr1",
+      "position": 600000,
+      "end": 1200000,
+      "mate": null,
+      "type": "DEL",
+      "length": 600000,
+      "reference": "N",
+      "alternative": "<DEL>",
+      "decision": "report",
+      "comment": "Large deletion.",
+      "name_parents": false
+    },
+    {
+      "id": "small_6",
+      "chromosome": "chr22",
+      "position": 45000,
+      "end": 45001,
+      "mate": null,
+      "type": null,
+      "length": 1,
+      "reference": "CA",
+      "alternative": "C",
+      "decision": "report",
+      "comment": "Only one copy.",
+      "name_parents": false
+    }
+  ],
+  "findings": [
+    {
+      "id": "repeats/HTT/1",
+      "summary": "The longer copy has 45 repeats of CAG, and the shorter one has 17. TRGT and medaka agree.",
+      "decision": "report",
+      "comment": "The length is in the range that causes Huntington's disease. Please offer genetic counseling.",
+      "name_parents": false
+    }
+  ],
+  "signatures": [
+    {
+      "name": "Ada Example",
+      "staff_id": "AE1",
+      "signed_on": "2026-12-20",
+      "comment": ""
+    },
+    {
+      "name": "Bo Sample",
+      "staff_id": "BS2",
+      "signed_on": "2026-12-21",
+      "comment": "Compared with the referral."
+    }
+  ]
+}

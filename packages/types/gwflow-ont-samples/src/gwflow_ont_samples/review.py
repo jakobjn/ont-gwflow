@@ -10,12 +10,20 @@ from itertools import combinations
 from .schema import schema_problems
 
 REVIEW_SCHEMA = json.loads(files(__package__).joinpath("review-record.schema.json").read_text())
-VARIANT = "callset", "chromosome", "position", "reference", "alternative"  # The fields that identify a candidate
+VERSION = REVIEW_SCHEMA["properties"]["schema_version"]["const"]
 
 
 def review_problems(document):
     """Return one line for each reason why a record cannot be used, whatever results it is for."""
+    if isinstance(document, dict) and not _is_current(document.get("schema_version")):
+        # Every other line would only list the fields that another version has.
+        return [f"it was written for version {document.get('schema_version')} of the review record, and this release needs version {VERSION}. "
+                "Copy review/unsigned.json again, and enter the decisions with the entries from the review page"]
     return schema_problems(document, REVIEW_SCHEMA) or list(_contradictions(document))
+
+
+def _is_current(version):
+    return version == VERSION and type(version) is int
 
 
 def _contradictions(record):
@@ -30,10 +38,23 @@ def _contradictions(record):
             date.fromisoformat(signature["signed_on"])
         except ValueError:
             yield f"signature {number} has a date that does not exist: {signature['signed_on']}"
-    variants = [[candidate[field] for field in VARIANT] for candidate in record["candidates"]]
-    for number, variant in enumerate(variants, start=1):
-        if variant in variants[:number - 1]:
-            yield f"candidate {number} is in the record twice"
+    for what, entries in ("variant", record["variants"]), ("finding", record["findings"]):
+        names = [entry["id"] for entry in entries]
+        for number, entry in enumerate(entries, start=1):
+            if entry["id"] in names[:number - 1]:
+                yield f"{what} {number} is in the record twice"
+            if entry["decision"] == "report":
+                yield from _missing_words(f"{what} {number}", entry, record["page"]["parents"])
+
+
+def _missing_words(subject, entry, parents):
+    """What the reviewers still have to decide or write about something that they report."""
+    if not entry["comment"].strip():
+        yield f"{subject} is reported without a comment. Tell the clinician what it means"
+    if parents and entry["name_parents"] is None:
+        yield f"name_parents must be true or false for {subject}, because a parent was compared. Look at the consent of the parents first"
+    if entry["name_parents"] and not parents:
+        yield f"{subject} has name_parents, but no parent was compared. Write null"
 
 
 def _words(text):

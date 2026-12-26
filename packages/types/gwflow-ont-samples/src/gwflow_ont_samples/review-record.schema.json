@@ -1,19 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:review-record:1",
+  "$id": "urn:ont-gwflow:review-record:2",
   "title": "Signed review record",
-  "description": "What two people reviewed for one sample, what they decided, and their signatures. It is a text file, so it does not prove who wrote it.",
+  "description": "What two people reviewed for one sample, what they decided, and their signatures. The report shows only what is in here, with what the results say about it. It is a text file, so it does not prove who wrote it.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "sample", "sample_id", "runs", "release", "results", "quality", "candidates", "signatures"],
+  "required": ["schema_version", "sample", "runs", "release", "results", "quality", "page", "sample_id", "conclusion", "variants", "findings", "signatures"],
   "properties": {
-    "schema_version": {"const": 1},
-    "sample": {"description": "The Instance key of the sample.", "type": "string", "minLength": 1},
-    "sample_id": {
-      "description": "The reviewers copy the sample ID from the referral. It must be the one in the run manifest.",
-      "type": "string",
-      "minLength": 1
-    },
+    "schema_version": {"const": 2},
+    "sample": {"description": "The Instance key of the sample. The pipeline writes it.", "type": "string", "minLength": 1},
     "runs": {"description": "The identity of each sequencing run by its key. The pipeline writes it.", "type": "object"},
     "release": {"description": "The release that made the results. The pipeline writes it.", "type": "object"},
     "results": {"description": "The SHA-256 checksum of each reviewed result by its name. The pipeline writes it.", "type": "object"},
@@ -22,10 +17,38 @@
       "type": "array",
       "items": {"type": "object"}
     },
-    "candidates": {
-      "description": "The variants that the reviewers looked at, with their decisions. It can be empty.",
+    "page": {
+      "description": "What the review page showed. The pipeline writes it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidates", "shown", "parents", "facts"],
+      "properties": {
+        "candidates": {"description": "The number of all candidates.", "type": "integer", "minimum": 0},
+        "shown": {"description": "The number of those that the page showed in detail.", "type": "integer", "minimum": 0},
+        "parents": {"description": "The parents who were compared with the sample.", "type": "array", "items": {"enum": ["mother", "father"]}},
+        "facts": {"description": "The SHA-256 checksum of facts.json, from which the page and the report say what was looked at.", "type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "sample_id": {
+      "description": "The reviewers copy the sample ID from the referral. It must be the one in the run manifest.",
+      "type": "string",
+      "minLength": 1
+    },
+    "conclusion": {
+      "description": "The answer to the question of the referral, for the clinician. Each entry is one paragraph. It is at the top of the report.",
       "type": "array",
-      "items": {"$ref": "#/$defs/candidate"}
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/paragraph"}
+    },
+    "variants": {
+      "description": "The variants that the reviewers decided on. It can be empty. The review page has a ready entry for each.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/variant"}
+    },
+    "findings": {
+      "description": "The findings that are no variant of the callset, such as the length of a repeat. It can be empty. The review page has a ready entry for each.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/finding"}
     },
     "signatures": {
       "description": "Two different people have to sign.",
@@ -36,19 +59,48 @@
   },
   "$defs": {
     "text": {"description": "Write one line.", "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 200},
-    "comment": {"description": "Write one line. It can be empty.", "type": "string", "pattern": "^.*$", "maxLength": 2000},
-    "candidate": {
+    "paragraph": {"description": "Write one line. For another paragraph, add another entry.", "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 2000},
+    "comment": {"description": "Write one line. The report shows the comment of what is reported, and no other one.", "type": "string", "pattern": "^.*$", "maxLength": 2000},
+    "decision": {"enum": ["report", "leave_out"]},
+    "name_parents": {
+      "description": "Whether the report may say what the parents have. Every answer about a parent is also a result of that parent, so look at the consent first. Null if no parent was compared.",
+      "type": ["boolean", "null"]
+    },
+    "variant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["callset", "chromosome", "position", "reference", "alternative", "decision", "comment"],
+      "required": ["id", "chromosome", "position", "end", "mate", "type", "length", "reference", "alternative", "decision", "comment", "name_parents"],
       "properties": {
-        "callset": {"description": "The name of the callset among the results, such as deepvariant/vcf.", "type": "string", "minLength": 1},
-        "chromosome": {"description": "As in the column CHROM of the callset.", "type": "string", "minLength": 1},
-        "position": {"description": "As in the column POS of the callset.", "type": "integer", "minimum": 1},
-        "reference": {"description": "As in the column REF of the callset.", "type": "string", "minLength": 1},
-        "alternative": {"description": "One of the alleles in the column ALT of the callset.", "type": "string", "minLength": 1},
-        "decision": {"enum": ["report", "leave_out"]},
-        "comment": {"$ref": "#/$defs/comment"}
+        "id": {"description": "As in the column ID of the integrated callset.", "type": "string", "minLength": 1},
+        "chromosome": {"description": "As in the column CHROM.", "type": "string", "minLength": 1},
+        "position": {"description": "As in the column POS.", "type": "integer", "minimum": 0},
+        "end": {"description": "The last base that the variant changes, such as END of a deletion, a duplication, or an inversion.", "type": "integer", "minimum": 0},
+        "mate": {
+          "description": "The other side of a breakend, from ALT. Null for every other variant.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["chromosome", "position"],
+          "properties": {"chromosome": {"type": "string", "minLength": 1}, "position": {"type": "integer", "minimum": 0}}
+        },
+        "type": {"description": "Such as INV. Null for a small variant.", "type": ["string", "null"], "minLength": 1},
+        "length": {"description": "The bases that change. Null for a breakend, and if nobody knows it.", "type": ["integer", "null"], "minimum": 0},
+        "reference": {"description": "As in the column REF. Null if it has more than 100 bases.", "type": ["string", "null"], "minLength": 1},
+        "alternative": {"description": "As in the column ALT. Null if it has more than 100 bases.", "type": ["string", "null"], "minLength": 1},
+        "decision": {"$ref": "#/$defs/decision"},
+        "comment": {"$ref": "#/$defs/comment"},
+        "name_parents": {"$ref": "#/$defs/name_parents"}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "summary", "decision", "comment", "name_parents"],
+      "properties": {
+        "id": {"description": "The ID on the review page, such as repeats/HTT/1.", "type": "string", "minLength": 1},
+        "summary": {"description": "What was found, exactly as on the review page.", "type": "string", "minLength": 1},
+        "decision": {"$ref": "#/$defs/decision"},
+        "comment": {"$ref": "#/$defs/comment"},
+        "name_parents": {"$ref": "#/$defs/name_parents"}
       }
     },
     "signature": {
@@ -59,7 +111,7 @@
         "name": {"$ref": "#/$defs/text"},
         "staff_id": {"description": "What the laboratory uses to tell its staff apart, also when two have the same name.", "$ref": "#/$defs/text"},
         "signed_on": {"description": "Write the date as in 2026-12-31.", "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
-        "comment": {"$ref": "#/$defs/comment"}
+        "comment": {"description": "Write one line. It can be empty. The report shows it.", "$ref": "#/$defs/comment"}
       }
     }
   }
