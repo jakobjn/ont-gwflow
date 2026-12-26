@@ -28,17 +28,21 @@ def unassessed_modules(
     *,
     sample: str,
     modules: Mapping[str, UnassessedModule],
+    after: object = None,
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain a module result for each module that does not run, under the name of the module. It says that none of its loci was assessed, and why."""
+    """Retain a module result for each module that does not run, under the name of the module. It says that none of its loci was assessed, and why.
+
+    `after` is a result of the sample that must exist first. The Task does not read it.
+    """
     if not all(isinstance(module, UnassessedModule) for module in modules.values()) or not isinstance(resources, Resources):
         raise TypeError("Expected UnassessedModule and Resources")
     if not sample or not modules:
         raise ValueError("Provide the sample, and at least one module")
     results = {name: f"{name}.json" for name in modules} | {"versions": "versions.json"}
-    task = Task(inputs=[])
-    target = task.target("write", inputs=[], outputs=[*results.values()], cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
+    task = Task(inputs=[after] if after else [])
+    target = task.target("write", inputs=task.inputs, outputs=[*results.values()], cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
     request = {"sample": sample, "modules": {name: {"loci": [locus.record() for locus in module.loci], "cause": module.cause, "reason": module.reason}
                                              for name, module in modules.items()}}
     # gwflow tracks only the command, so it holds the text of the program.

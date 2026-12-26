@@ -2,7 +2,9 @@
 
 Writes the [result](../../types/gwflow-ont-module-result) of each module that does not run. So every module has a document, and a reader learns what nobody looked at.
 
-`unassessed_modules(sample=, modules=, resources=, image=)` retains one document for each entry of `modules`, under the name of the module, and `versions` with the version of Python.
+`unassessed_modules(sample=, modules=, after=, resources=, image=)` retains one document for each entry of `modules`, under the name of the module, and `versions` with the version of Python.
+
+`after` is optional. **Pass a result that only a usable sample has**, such as its phased callset. The Task needs no file of the sample, so without `after` it also writes documents for a sample that a quality gate stops.
 
 `UnassessedModule(loci, cause, reason)` is a module that does not run.
 

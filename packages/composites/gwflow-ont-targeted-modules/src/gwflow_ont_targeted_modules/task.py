@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from gwflow import CompositeTask, task_template
 from gwflow_ont_homozygosity import homozygosity, homozygosity_loci
@@ -11,10 +12,19 @@ from .loci import NEVER_ASSESSED, never_assessed_loci
 from .parameters import ModuleParameters
 from .resources import check_children, child_resources
 
-# The modules that can run, with the reference files that each needs besides the genome.
+
+@dataclass(frozen=True)
+class Module:
+    """What a module looks for, and the reference files that it needs besides the genome."""
+
+    title: str
+    files: tuple[str, ...] = ()
+
+
+# The modules that can run
 MODULES = {
-    "mitoscope": ("mitoscope_fasta", "mitoscope_kmers_pre", "mitoscope_kmers_suf"),
-    "homozygosity": (),
+    "mitoscope": Module("Small variants and large deletions of the mitochondrial genome", ("mitoscope_fasta", "mitoscope_kmers_pre", "mitoscope_kmers_suf")),
+    "homozygosity": Module("Long stretches in which both copies of a chromosome are the same"),
 }
 
 
@@ -49,7 +59,7 @@ def targeted_modules(
     images = images or {}
     check_children(images, "images")
 
-    files = [getattr(references, name) for module in running for name in MODULES[module]]
+    files = [getattr(references, name) for module in running for name in MODULES[module].files]
     modules = CompositeTask(inputs=[alignment.bam, alignment.bai, callset.vcf, callset.tbi, karyotype, cnvs, references.fasta, references.fai, *files])
 
     def add(alias, template, **inputs):
@@ -67,7 +77,8 @@ def targeted_modules(
     if "homozygosity" in running:
         add("homozygosity", homozygosity, callset=callset, karyotype=karyotype, cnvs=cnvs, contigs=contigs, parameters=parameters.homozygosity)
     loci = {"mitoscope": mitoscope_loci(), "homozygosity": homozygosity_loci(contigs)}
-    add("unassessed", unassessed_modules, sample=alignment.key.partition(".")[0],
+    # After the callset, because a sample that a quality gate stops must have no result.
+    add("unassessed", unassessed_modules, sample=alignment.key.partition(".")[0], after=callset.tbi,
         modules={"never_assessed": UnassessedModule(never_assessed_loci(), "always", NEVER_ASSESSED)}
         | {module: UnassessedModule(loci[module], "switched_off", reason) for module, reason in skipped.items()})
     return modules
@@ -76,9 +87,9 @@ def targeted_modules(
 def not_assessed(references, parameters):
     """The modules that do not run, each with the reason that its result gives."""
     reasons = {}
-    for module, files in MODULES.items():
-        if not getattr(parameters, f"with_{module}"):
-            reasons[module] = "The science profile of this pipeline switches this module off."
-        elif missing := [name for name in files if not getattr(references, name)]:
-            reasons[module] = f"The reference bundle has no {missing[0]}."
+    for name, module in MODULES.items():
+        if not getattr(parameters, f"with_{name}"):
+            reasons[name] = "The science profile of this pipeline switches this module off."
+        elif missing := [file for file in module.files if not getattr(references, file)]:
+            reasons[name] = f"The reference bundle has no {missing[0]}."
     return reasons

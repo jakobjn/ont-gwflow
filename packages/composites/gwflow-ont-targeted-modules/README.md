@@ -35,7 +35,7 @@ The result `never_assessed_result` has them, with the cause `always`: SMN1 and S
 ## Add a module
 
 1. Write a tool package whose Task retains a module result as `result`, and that gives its loci without running anything.
-2. Add its files to `ModuleReferences`, its switch and its parameters to `ModuleParameters`, its resources to `CHILDREN`, and its name with the files that it needs to `MODULES`.
+2. Add its files to `ModuleReferences`, its switch and its parameters to `ModuleParameters`, its resources to `CHILDREN`, and its name to `MODULES`, with what it looks for and the files that it needs.
 3. Add it in `targeted_modules`: one `add(...)`, and its loci for when it does not run.
 
 ## Tests

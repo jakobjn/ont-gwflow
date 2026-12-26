@@ -6,8 +6,8 @@ from gwflow_ont_unassessed import Resources, UnassessedModule, unassessed_module
 LOCUS = Locus("GENE1", "The copies of GENE1", ["GENE1"])
 
 
-def build(sample="S1", modules={"copies": UnassessedModule([LOCUS], "always", "Never.")}, resources=Resources(), image="/local/example.sif"):
-    return unassessed_modules(sample=sample, modules=modules, resources=resources, image=image)
+def build(sample="S1", modules={"copies": UnassessedModule([LOCUS], "always", "Never.")}, resources=Resources(), image="/local/example.sif", after=None):
+    return unassessed_modules(sample=sample, modules=modules, after=after, resources=resources, image=image)
 
 
 class UnassessedTests(unittest.TestCase):
@@ -26,3 +26,9 @@ class UnassessedTests(unittest.TestCase):
 
     def test_each_module_has_a_result_of_its_name(self):
         self.assertEqual(set(build().retained), {"copies", "versions"})
+
+    def test_it_can_wait_for_a_result_of_the_sample(self):
+        for after, inputs in ((None, []), ("/phase/calls.vcf.gz.tbi", ["/phase/calls.vcf.gz.tbi"])):
+            task = build(after=after)
+            self.assertEqual([str(path) for path in task.inputs], inputs)
+            self.assertEqual([str(path) for path in task.targets["write"].inputs], inputs)
