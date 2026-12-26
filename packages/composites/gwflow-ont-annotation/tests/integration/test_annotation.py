@@ -125,6 +125,11 @@ def test_every_tool_says_something_about_the_same_variant_and_none_has_a_network
     assert versions["exomiser_hg38", "exomiser"] == ("invented exomiser_hg38", True) and versions["svanna_similarity", "svanna"] == ("Made by the reference pipeline", True)
     assert versions["gnomad_sv_vcf", "known_variants"] == (None, False)
 
+    # Corrected symptoms repeat only what reads them, and not the hour of VEP.
+    run.write("referral.json", {"hpo_terms": [SEIZURE], "gene_panel": "epilepsy"})
+    again = {f"{ANNOTATION}/{child}" for child in ("exomiser", "svanna", "candidate_ranking")}
+    assert {name for name, action in run.plan().items() if action != "reuse"} == {ANNOTATION, *again}
+
 
 def test_a_result_without_any_tool_says_why_and_still_lists_the_candidates(run_directory, runtime_image):
     profile = with_images(switched(off=("vep",)), {"candidate_ranking": runtime_image(PACKAGES["candidate_ranking"])})

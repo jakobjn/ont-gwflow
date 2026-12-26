@@ -29,6 +29,8 @@ CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-
 BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
                    "verdict": "quality-gate"}
 MODULE_IMAGES = {child: child for child in ("locityper", "parakit", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed")}
+# The science profile switches the other three off, so their images are not needed.
+ANNOTATION_IMAGES = {"vep": "vep", "known_variants": "known-variants", "candidate_ranking": "candidate-ranking"}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "phase": "longphase", "haplotag": "longphase", "integration": "integration", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
@@ -43,7 +45,7 @@ def sha256(content):
 
 
 def write_bundle(directory, runtime_image):
-    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq. It has none for Locityper, Parakit, MitoScope, the repeats, and modkit."""
+    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq. It has none for Locityper, Parakit, MitoScope, the repeats, and modkit, and no database for the annotation."""
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()),
              "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n"),
              "tandem_repeats_bed": ("repeats.bed", "chr1\t5000\t5100\n"), "minigraph_gfa": ("graph.gfa", GENOME.graph())} | {
@@ -66,9 +68,14 @@ vg autoindex --threads 2 --workflow lr-giraffe --gbz pangenome.gbz --prefix pang
 
 
 def genes():
-    """One gene in the middle of each chromosome, with the name of its chromosome."""
-    return "##gff-version 3\n" + "".join(f"{name}\tinvented\tgene\t5001\t15000\t.\t+\t.\tID={name};gene_id={name};gene_type=protein_coding;gene_name={name}\n"
-                                        for name, _ in GENOME.lengths)
+    """One gene in the middle of each chromosome, with the name of its chromosome. Its only transcript codes for a protein from the first base to the last one but one."""
+    lines = ["##gff-version 3"]
+    for name, _ in GENOME.lengths:
+        gene, transcript = f"gene_id={name};gene_type=protein_coding;gene_name={name}", f"transcript_id=T{name};transcript_type=protein_coding;protein_id=P{name};tag=basic,Ensembl_canonical"
+        lines += [f"{name}\tinvented\t{kind}\t5001\t{end}\t.\t+\t{phase}\t{identity};{gene}" for kind, end, phase, identity in (
+            ("gene", 15000, ".", f"ID={name}"), ("transcript", 15000, ".", f"ID=T{name};Parent={name};{transcript}"), ("exon", 15000, ".", f"ID=E{name};Parent=T{name};{transcript}"),
+            ("CDS", 14999, "0", f"ID=C{name};Parent=T{name};{transcript}"))]
+    return "".join(f"{line}\n" for line in lines)
 
 
 @pytest.fixture
@@ -100,12 +107,13 @@ def prepare(keys, run_directory, runtime_image, stand_in, tmp_path):
     # The example is for full-size samples, and more than the local workers of a test have.
     site = (EXAMPLE / "site.toml").read_text()
     for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^(map_|methylation_|)cores = .*$", r"\1cores = 1"),
-                           (r"^(map_|split_|methylation_|)memory = .*$", r'\1memory = "700m"')):
+                           (r"^(map_|split_|methylation_|small_|)memory = .*$", r'\1memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'
     for heading, names in {"": STAGE_IMAGES, "[images.align]\n": IMAGES, "[images.sv]\n": SV_IMAGES, "[images.cnv]\n": CNV_IMAGES,
-                           "[images.calls]\n": CALL_IMAGES, "[images.backbone]\n": BACKBONE_IMAGES, "[images.modules]\n": MODULE_IMAGES}.items():
+                           "[images.calls]\n": CALL_IMAGES, "[images.backbone]\n": BACKBONE_IMAGES, "[images.modules]\n": MODULE_IMAGES,
+                           "[images.annotation]\n": ANNOTATION_IMAGES}.items():
         site += heading + "".join(f'{child} = "{runtime_image(f"gwflow-ont-{name}")}"\n' for child, name in names.items())
     path, containers = recording(tmp_path)
     run = run_directory(EXAMPLE, env={"PATH": path} | needed, cores=3, memory="3g",
@@ -172,7 +180,7 @@ def assert_the_third_sample_stops(run):
 
 def assert_the_sample_is_called(run, key, outcome):
     """Every caller of a usable sample has a result, and the merged callset holds all of them. The stopped sample has none, and does not get in the way."""
-    run.wait(f"integration__{key}.A3", timeout=900)
+    run.wait(f"annotation__{key}.A3", timeout=900)
     results = run.results / f"{key}/A3"
     verdict = read_verdict(run, key)
     assert verdict["outcome"] == outcome
@@ -209,7 +217,8 @@ def assert_the_sample_is_called(run, key, outcome):
     assert_the_merged_callset_is_phased(results)
     assert_every_module_has_a_result(results, key)
     assert_the_last_callset_has_everything(results, key)
-    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag", "modules", "integration"):
+    assert_the_candidates_are_ranked(results, key)
+    for stage in ("calls", "deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "haplotag", "modules", "integration", "annotation"):
         assert not (run.results / "S3/A3" / stage).exists(), stage
     return verdict
 
@@ -299,6 +308,28 @@ def assert_the_last_callset_has_everything(results, key):
     assert looked_at["chr1"]["copy_number"] == "no" and looked_at["chr1"]["copy_number_reasons"] == "not_judged", looked_at["chr1"]
 
 
+def assert_the_candidates_are_ranked(results, key):
+    """Every record of the last callset is a candidate, or says why it is none. The result names what the ranking could not use."""
+    ranking = json.loads((results / "annotation/candidate_ranking/ranking.json").read_text())
+    candidates = [json.loads(line) for line in (results / "annotation/candidate_ranking/candidates.jsonl").read_text().splitlines()]
+    annotated = records(results / "annotation/candidate_ranking/annotated.vcf.gz")
+    integrated = records(results / "integration/integrated.vcf.gz")
+    assert [record[:7] for record in annotated] == [record[:7] for record in integrated] and ranking["records"] == len(integrated)
+    assert {record[2] for record in annotated if "NOT_RANKED" not in fields(record)} == {candidate["id"] for candidate in candidates if candidate["kind"] == "variant"}
+    assert ranking["sample"] == key and [candidate["points"] for candidate in candidates] == sorted((candidate["points"] for candidate in candidates), reverse=True)
+    # The coding sequence is random, so most variants in the middle of a chromosome change an amino acid.
+    said = {reason["rule"] for candidate in candidates for reason in candidate["reasons"]}
+    assert "consequence" in said and not said & {"never_seen", "frequent", "panel_gene", "hpo_gene"}, said
+    tools = {tool["tool"]: tool["why_not"] for tool in ranking["tools"]}
+    assert tools["vep"] is None and tools["known_variants"].startswith("The reference bundle has none of the collections of variants")
+    assert all(tools[tool].startswith("The science profile of this pipeline switches this tool off.") for tool in ("annotsv", "exomiser", "svanna")), tools
+    # The result has the version of each file that a tool used, from the reference bundle.
+    version = FIXTURE["files"]["fasta"]["source"]["version"]
+    assert {entry["name"]: entry["version"] for entry in ranking["databases"] if entry["used"]} == {"fasta": version, "genes_gff3": version}
+    assert ranking["hpo_terms"] == [] and ranking["gene_panel"] is None
+    assert {(entry["what"], entry["name"]) for entry in ranking["not_used"]} >= {("tool", tool) for tool, why in tools.items() if why}
+
+
 def assert_every_call_is_in_the_merged_callset(results):
     """The merge has a line for each allele of each caller, and each variant that it kept has a tier."""
     names, *rows = [line.split("\t") for line in gzip.decompress((results / "backbone/merge/calls.tsv.gz").read_bytes()).decode().splitlines()]
@@ -326,9 +357,9 @@ def assert_only_settings_in_use_are_listed(report, planned):
     assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
             ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10"),
             ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000"), ("modules/homozygosity", "min snvs", "1,000"),
-            ("integration", "max distance", "500"), ("integration", "min calls against", "3")} <= rows
+            ("integration", "max distance", "500"), ("integration", "min calls against", "3"), ("annotation/vep", "distance", "0"), ("annotation/candidate ranking", "common share", "0.05")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
-    listed = {row[0] for row in rows}
+    listed = {row[0].replace(" ", "_") for row in rows}
     assert {child for child in children if "/".join(child) in listed} == {
         (stage, name) for stage, name in children if {f"calls__S2.A3/{stage}/{name}", f"{stage}__S2.A3/{name}"} & set(planned)}
     assert "{" not in "".join(cell for row in rows for cell in row), "A table of settings was written as text"

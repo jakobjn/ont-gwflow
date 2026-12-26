@@ -2,7 +2,7 @@
 
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
 a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. It then merges all callsets into one, in which each variant has its
-callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. The [integration](../../tools/gwflow-ont-integration) puts everything into one last callset, and lists every place that nobody could judge.
+callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. The [integration](../../tools/gwflow-ont-integration) puts everything into one last callset, and lists every place that nobody could judge. The [annotation](../../composites/gwflow-ont-annotation) ranks its candidates offline.
 Two people review the results, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
@@ -48,7 +48,7 @@ An aligned file or a file in another format is not read further, so its checksum
 ## Run
 
 Copy [workflow.py](example/workflow.py) and [site.toml](example/site.toml) into the run directory, beside `run.json`, and set the
-[site profile](#site-profile). gwflow loads `workflow.py` on every command, so it reads no large file. It checks the manifest's schema,
+[site profile](#site-profile). gwflow loads `workflow.py` on every command, so it reads no large file. It also keeps the symptoms and the gene panel of each open sample in `referrals/`, in a file that other users cannot read. That file always follows `run.json`. It checks the manifest's schema,
 that `validate` has read every open sample, that the bundle accepts their basecall models, and that the files of the bundle have the
 right size. The intake Task compares the reads with the digest again.
 
@@ -66,6 +66,7 @@ right size. The intake Task compares the reads with the digest again.
 | `haplotag` | `S1.A3` | `S1/A3/haplotag/` | A second copy of the alignment, in which the reads have the [haplotypes](../../tools/gwflow-ont-longphase/README.md#the-haplotagged-alignment) of these phase blocks. Later Tasks and the reviewers read this one. It needs as much disk as the first copy. |
 | `modules` | `S1.A3` | `S1/A3/modules/` | [What the callers cannot judge](#modules), such as the mitochondrial genome. It has a Task and a folder for each module. `unassessed` holds the results of what no module judged. |
 | `integration` | `S1.A3` | `S1/A3/integration/` | **[The callset to review](../../types/gwflow-ont-integrated-callset): `integrated.vcf.gz`.** It has every record of `phase`, every mosaic variant, and what only a module found, each with its last tier, the number of copies, every reason against it, and whether another method has to confirm it. `findings.json` has what the modules found, `unanswered.bed.gz` every place that nobody could judge, and `genes.tsv` says for each gene whether it was looked at. Every later step reads these files, and no earlier callset. |
+| `annotation` | `S1.A3` | `S1/A3/annotation/` | **[The candidates in the order in which to read them](../../types/gwflow-ont-ranked-candidates): `candidate_ranking/candidates.jsonl`**, each with every reason for its place. `ranking.json` beside it says what the ranking could not use, and `annotated.vcf.gz` has every other record with the reason why it is no candidate. [More below.](#annotation) |
 | `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
@@ -153,6 +154,17 @@ Every module writes [a document of the same form](../../types/gwflow-ont-module-
 - A module that the science profile switches off, or whose files the bundle lacks, does not run. Its result is then in `unassessed/`, with the cause `switched_off`, and the report gives the reason.
 - A module that crashes stops the integration, and so the review of the sample.
 - The gates do not read these results, and no flag comes from them.
+
+## Annotation
+
+It runs [without a network](../../composites/gwflow-ont-annotation#offline), and reads only the last callset, the referral, and files of the reference bundle.
+
+- **The rank is an order for reading, and no classification.** Nothing is removed: a frequent variant and one with `check` only have a later place. **Nobody has tested the points yet**, and no real sample was ranked. See [what a reader may conclude](../../types/gwflow-ont-ranked-candidates/README.md#what-a-reader-may-conclude).
+- **The report does not show the ranking yet.** The reviewers read the file, and the [review record](#review-and-report) has its checksum.
+- VEP and the comparison with collections of variants run. The [science profile](#science-profile) switches AnnotSV, Exomiser, and SvAnna off, because their licenses do not clearly allow our use. `ranking.json` gives this reason.
+- A tool whose files the bundle lacks does not run either, and `ranking.json` names the missing file. The bundle can lack all of these files. Without a collection of variants, no candidate has a frequency.
+- **To correct the symptoms or the gene panel, change `referral` of the sample in `run.json`**, and in the delivery manifest too. The next `gwflow run` repeats only what depends on them: the ranking, Exomiser, SvAnna, and the review. Reads are not checked again.
+- A tool that crashes stops the review of the sample, so nobody gets a ranking that silently lacks it.
 
 ## When a sample stops
 
@@ -250,10 +262,10 @@ avoids this, but then only as sure as these three. `./dev release` puts the SIF 
 | Table | Content |
 | --- | --- |
 | `workflow` | The arguments of gwflow's `Workflow`: storage roots, and the defaults of all jobs, such as `queue` (the partition) and `account` |
-| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. The module `mitoscope` runs only with `mitoscope_fasta`, `mitoscope_kmers_pre`, and `mitoscope_kmers_suf`, `parakit` only with `parakit_graph`, `parakit_nodes`, `parakit_config`, and `parakit_clinvar`, and `locityper` only with a [panel](../gwflow-ont-reference/README.md#add-a-locus-panel). |
+| `reference` | `bundle`, the manifest of the reference bundle. Use the one that `validate` used. A relative path starts at the run directory. For the stage `sv`, it must have `tandem_repeats_bed` and `minigraph_gfa`. The stage `backbone` needs the first one too, a [pangenome graph](../gwflow-ont-reference/README.md#add-a-pangenome-graph) with its indexes (`vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`), and `par_regions` if the reference has chrX or chrY. The stage `phase` needs `genes_gff3`. The module `mitoscope` runs only with `mitoscope_fasta`, `mitoscope_kmers_pre`, and `mitoscope_kmers_suf`, `parakit` only with `parakit_graph`, `parakit_nodes`, `parakit_config`, and `parakit_clinvar`, and `locityper` only with a [panel](../gwflow-ont-reference/README.md#add-a-locus-panel). The stage `annotation` can use [these files](../../composites/gwflow-ont-annotation#inputs), and runs without any of them. |
 | `release` | `manifest`, the manifest of the pipeline release. It is optional. With it, [the run needs the bundle of that release](#when-a-release-counts-as-accepted). |
-| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, `backbone`, and `modules`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
-| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, `backbone`, and `modules`, for development builds without published images |
+| `resources` | Cores, memory, and walltime of every stage, and of each Task within `align`, `sv`, `cnv`, `calls`, `backbone`, `modules`, and `annotation`. More memory or time keeps finished results. Another number of cores computes the stage again, with everything after it. |
+| `images` | Local images by stage, and by Task within `align`, `sv`, `cnv`, `calls`, `backbone`, `modules`, and `annotation`, for development builds without published images |
 
 ## Science profile
 
@@ -261,7 +273,7 @@ The parameters that decide results, such as the read-quality cut-off, are in [gw
 They change only with a release, and a run directory cannot override them.
 
 - The verdict of a sample marks the checks that use a value which the benchmark has not validated. So far, all limits of both gates and all values of longcallD and of
-  the stages `sv`, `cnv`, `backbone`, `phase`, `modules`, and `integration` are provisional.
+  the stages `sv`, `cnv`, `backbone`, `phase`, `modules`, `integration`, and `annotation` are provisional.
 - **That DeepVariant and longcallD make different mistakes is an assumption.** It decides which small variants pass. `deepvariant_error_mode` in the table `backbone` takes it back.
 - **That the genotype on the pangenome graph is independent of the callers is an assumption too.** It lets calls of one caller pass, and settles conflicts. `graph_error_mode` takes it back.
 - `min_reads` in the table `backbone` is the depth that the second look needs at a call. It settles little in a sample with a depth of 10 or less.
@@ -278,6 +290,8 @@ They change only with a release, and a run directory cannot override them.
 - **`with_modkit` is off, because the license of modkit allows its use for research only.** The plan is complete without it, and the report says that nobody assessed the methylation.
 - **`loci` in the table of `repeats` is empty until the laboratory has chosen the repeats.** Until then, no repeat is looked at, and the report says so. Three entries of STRchive v2.31.0 give everybody a finding, see
   [gwflow-ont-repeats](../../tools/gwflow-ont-repeats).
+
+- `with_vep`, `with_known_variants`, `with_annotsv`, `with_exomiser`, and `with_svanna` in the table `annotation` switch a tool on or off. **The last three are off, because of their licenses.** The comments there have the sentences. The points of each reason are in the table of `candidate_ranking`.
 
 ## Test a checkout
 

@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 17
+version = 18
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -328,6 +328,148 @@ reason = "The laboratory has not validated this pipeline for any kind of result 
 name = "check"
 reason = "There is only one kind of evidence for this variant, or something contradicts it."
 tiers = ["check"]
+
+# The annotation and the ranking of the candidates. The ranked result names each tool that did not run, with the reason. Without the last three, the ranking is complete, but it knows less.
+[annotation]
+with_vep = true
+with_known_variants = true
+# Nobody states a license for the annotations of AnnotSV. They contain data of OMIM and DECIPHER, which have terms of their own.
+with_annotsv = false
+# The documentation of Exomiser 15.1.0 says about its data: "REVEL scores are freely available for non-commercial use." AlphaMissense and SpliceAI are for non-commercial use too,
+# and nobody states a license for the data as a whole.
+with_exomiser = false
+# The license of SvAnna 1.2.1 is "for Non-Commercial purposes only", and says that the software "should not be relied on for any diagnostic or treatment purposes" (section 3.3).
+with_svanna = false
+
+[annotation.provisional.vep]
+# How many bases outside of a gene still count as near it. VEP takes 5000 by default. With 0, only a variant inside a gene belongs to it.
+distance = 0
+
+# When a structural variant of the sample is the same one as in a collection. Small variants must be equal.
+[annotation.provisional.known_variants]
+# The rule of PacBio's `svpack match` for insertions and deletions: at most 100 bases apart, and a ratio of the lengths of at least 0.7. github.com/PacificBiosciences/svpack.
+max_distance = 100
+min_size_ratio = 0.7
+# For duplications and inversions: the shared part of the bases that either of them covers. Exomiser compares structural variants with the same value.
+min_overlap = 0.8
+
+[annotation.provisional.annotsv]
+# The transcripts that AnnotSV uses. This is its default.
+genes = "RefSeq"
+# From this frequency on, AnnotSV takes a structural variant for benign. This is its default: -benignAF 0.01.
+benign_share = 0.01
+
+# The limits and the scores of the preset for genomes of Exomiser 15.1.0. Exomiser leaves a variant out if it is more frequent than these limits. The ranking still has it.
+[annotation.provisional.exomiser]
+# For one copy, for every copy, for two variants on different copies, and for the mitochondrial genome.
+dominant_share = 0.001
+homozygous_share = 0.001
+compound_share = 0.02
+mitochondrial_share = 0.002
+# The lowest score by the symptoms with which a gene stays in.
+min_gene_score = 0.501
+# The preset also has REVEL and REMM, and SpliceAI and AlphaMissense can be added. REVEL and the last two are for non-commercial or research use, and REMM needs another file.
+predictors = ["MVP"]
+
+[annotation.provisional.svanna]
+# The defaults of SvAnna 1.2.1: a structural variant counts as frequent from 1% on, if it shares 80% with the one in the database.
+frequent_share = 0.01
+min_overlap = 0.8
+
+# The order in which people look at the candidates. The points of all reasons are added up. EVERY VALUE HERE IS AN IDEA THAT NOBODY HAS TESTED. The benchmark has to compare the rank of
+# known causes with them. No limit removes a candidate, so a wrong value only changes the place in the list.
+[annotation.provisional.candidate_ranking]
+# The usual limit between rare and common variants. A frequent variant can still be the cause, such as one of a founder.
+frequent_share = 0.01
+# Above 5%, a frequency alone lets the ACMG call a variant benign: criterion BA1 in doi:10.1038/gim.2015.30.
+common_share = 0.05
+# An assumption. With 200 alleles, a variant of 1% is there twice on average, and chance alone can make a rare one look frequent in fewer.
+min_number = 200
+# An assumption about how many places of Exomiser and SvAnna a person would read.
+top_places = 10
+
+[annotation.provisional.candidate_ranking.points]
+# Nobody knows what the variant does, so a person has to look. The second one touches a gene, but no coding part.
+effect_unknown = 1
+structural_in_gene = 0
+# Somebody has judged this very variant before, which says more than any prediction.
+clinvar_pathogenic = 6
+clinvar_conflicting = 2
+clinvar_benign = -4
+# The question of the referral. The points for HPO depend on the share of the terms, and these are for all of them.
+panel_gene = 3
+hpo_gene = 3
+# How often the collections have it.
+never_seen = 1
+frequent = -3
+common = -6
+# What the genotype and the phase say. Two hits in one gene can cause a recessive disease.
+every_copy = 2
+other_copy = 3
+maybe_other_copy = 1
+# Two calls in one codon can have another effect together.
+same_codon = 1
+# Less sure, but never hidden.
+check = -1
+# The opinions of tools. A place in SvAnna does not show that the symptoms fit, because each structural variant that hits a gene gets a score there.
+annotsv_pathogenic = 4
+annotsv_benign = -2
+exomiser_top = 2
+svanna_top = 2
+
+# A variant whose consequences are all missing here is a candidate only for another reason, such as ClinVar. That includes every variant in an intron, in an untranslated region, and in a gene
+# without a protein, such as RNU4-2. There are too many of them in each genome. The names and the order are those of VEP 116.
+[annotation.provisional.candidate_ranking.consequences]
+# The transcript is lost, or its protein most likely is.
+transcript_ablation = 6
+splice_acceptor_variant = 6
+splice_donor_variant = 6
+stop_gained = 6
+frameshift_variant = 6
+# The protein has another start or end.
+start_lost = 5
+stop_lost = 4
+# A structural variant that hits a coding part, or a breakend in the gene. We gave VEP invented structural variants in SOD1. It has none of these terms for one inside an intron.
+feature_truncation = 4
+feature_elongation = 4
+coding_sequence_variant = 4
+# The gene has another copy. That matters in few genes.
+transcript_amplification = 2
+# The protein has other amino acids.
+missense_variant = 3
+inframe_insertion = 3
+inframe_deletion = 3
+protein_altering_variant = 3
+# Near the end of an exon. The fifth base of the intron matters more than the others.
+splice_donor_5th_base_variant = 3
+splice_donor_region_variant = 2
+splice_region_variant = 2
+splice_polypyrimidine_tract_variant = 1
+
+# What the modules found. Each looked only for something that is known to matter, so most have many points.
+[annotation.provisional.candidate_ranking.findings]
+# A repeat, by its range in STRchive.
+pathogenic_motif = 6
+repeat_length = 4
+longer_than_reads = 4
+# CYP21A2
+known_variant = 6
+fusion = 6
+# The mitochondrial genome
+mitochondrial_variant = 3
+mitochondrial_deletion = 5
+# Rearrangements
+inversion = 3
+translocation = 4
+complex_rearrangement = 4
+# A stretch in which both copies are the same is no cause alone. It says where a recessive one can be. The other one is a deletion.
+same_copies = 1
+missing_copy = 4
+# These are measurements and no findings. They are in the list, so that nobody overlooks them.
+panel_haplotypes = 0
+methylation = 0
+# A kind that this list does not know yet
+other = 2
 
 # The gate after the callers. A stop needs a value that no usable human genome has. Everything else is a flag at most. No value here assumes a depth of
 # the sample, so nothing limits a low number of variants or the callable fraction.

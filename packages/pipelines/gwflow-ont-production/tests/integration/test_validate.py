@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 import synthetic_reads as synthetic
+from gwflow_ont_annotation import AnnotationParameters, AnnotationReferences
+from gwflow_ont_annotation.resources import CHILDREN as ANNOTATION_CHILDREN
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
 from gwflow_ont_integration import IntegrationParameters
@@ -47,6 +49,10 @@ BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  
 BACKBONE_TABLES = BACKBONE_CHILDREN[:4]  # Those with a table in the science profile. `resolve` has the values of `tiers`.
 MODULE_CHILDREN = *MODULES, "unassessed"  # The Tasks of the stage `modules`. The last one writes the result of each module that does not run.
 MODULE_FILES = [name for module in MODULES.values() for name in module.files]  # The bundle in fixtures/reference has none of them.
+# The Tasks of the stage `annotation`. The last one always runs, and the others are tools with a switch.
+*TOOLS, _ = ANNOTATION_CHILDREN
+ANNOTATION_TABLES = [*ANNOTATION_CHILDREN, *(f"candidate_ranking.{name}" for name in ("points", "consequences", "findings"))]
+ANNOTATION_FILES = [field.name for field in dataclasses.fields(AnnotationReferences) if field.name not in ("fasta", "fai", "genes_gff3", "sources")]
 READ_WHEN_PLANNING = {"locityper_loci": b"chr6\t29941259\t29949572\tHLA-A\n",
                       "strchive_loci": json.dumps([{"id": "HD_HTT", "gene": "HTT", "chrom": "chr4", "start_hg38": 3074876, "stop_hg38": 3074933}]).encode(),
                       "imprinted_regions": b"Chromosome\tStart\tEnd\tMethylated_allele\tName\tReference\nchr15\t24954857\t24956829\tMaternal\tSNURF\tAda,Ben,Cy\n"}
@@ -102,7 +108,7 @@ def write_site(run, bundle):
     image = run.placeholder_image()
     single = "intake", "deepvariant", "longcalld", "phase", "haplotag", "integration", "review", "report"
     tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:],
-              "images.backbone": BACKBONE_CHILDREN, "images.modules": MODULE_CHILDREN}
+              "images.backbone": BACKBONE_CHILDREN, "images.modules": MODULE_CHILDREN, "images.annotation": ANNOTATION_CHILDREN}
     run.write("site.toml", f"{named}\n" + "".join(
         f"[{table}]\n" + "".join(f'{name} = "{image}"\n' for name in names) for table, names in tables.items()))
 
@@ -399,17 +405,18 @@ def aligned(key, children=WITHOUT_FILES):
     return [name, *(f"{name}/{child}" for child in children)]
 
 
-def called(key, cnv_children=("merge",), module_children=MODULES_WITHOUT_FILES):
-    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, the modules, the integration, and the review."""
-    name, backbone, modules = f"calls__{key}.A3", f"backbone__{key}.A3", f"modules__{key}.A3"
+def called(key, cnv_children=("merge",), module_children=MODULES_WITHOUT_FILES, tools=("vep",)):
+    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, the modules, the integration, the annotation, and the review."""
+    name, backbone, modules, annotation = f"calls__{key}.A3", f"backbone__{key}.A3", f"modules__{key}.A3", f"annotation__{key}.A3"
     return [f"review__{key}.A3", f"integration__{key}.A3", f"phase__{key}.A3", f"haplotag__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
-            *(f"{name}/cnv/{child}" for child in cnv_children), modules, *(f"{modules}/{child}" for child in module_children)]
+            *(f"{name}/cnv/{child}" for child in cnv_children), modules, *(f"{modules}/{child}" for child in module_children),
+            annotation, *(f"{annotation}/{child}" for child in (*tools, "candidate_ranking"))]
 
 
 def with_panels(run):
     """Give the run a bundle that has files for every check, caller, and module."""
     write_site(run, write_bundle(run, (*NEEDED_FILES, "contamination_ud", "contamination_mu", "contamination_bed", "depth_regions", "qdnaseq_bins",
-                                       "par_regions", *MODULE_FILES)))
+                                       "par_regions", *MODULE_FILES, *ANNOTATION_FILES)))
 
 
 def test_a_check_a_caller_or_a_module_is_planned_only_if_the_bundle_has_its_files(deliver):
@@ -418,7 +425,7 @@ def test_a_check_a_caller_or_a_module_is_planned_only_if_the_bundle_has_its_file
     assert run.plan().keys() == {"intake__S1.R1", *aligned("S1"), *called("S1")}
     with_panels(run)
     # Spectre is off in the science profile, because its license is not cleared for clinical use.
-    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"], PLANNED_MODULES)}
+    assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"], PLANNED_MODULES, ["vep", "known_variants"])}
 
 
 def with_science_parameters(run, stage, changes):
@@ -457,7 +464,8 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
         before |= inside
     whole = {name for name in dependencies if "/" not in name} - {"intake__S1.R1", "review__S1.A3"}
     assert dependencies["review__S1.A3"] == whole == {
-        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3", "modules__S1.A3", "integration__S1.A3"}, "The reviewers must know of every result"
+        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3", "modules__S1.A3", "integration__S1.A3",
+        "annotation__S1.A3"}, "The reviewers must know of every result"
     # The karyotype says how many copies of chrX and chrY to expect.
     assert dependencies["backbone__S1.A3/merge"] == {"calls__S1.A3", "align__S1.A3"}
     backbone = "backbone__S1.A3"
@@ -472,6 +480,8 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     assert dependencies["haplotag__S1.A3"] == {"align__S1.A3", "phase__S1.A3"}
     # The last callset has everything that was found, and needs all of it.
     assert dependencies["integration__S1.A3"] == {"align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "modules__S1.A3"}
+    # The annotation reads nothing else, so it cannot take a variant from an earlier callset.
+    assert dependencies["annotation__S1.A3/vep"] == dependencies["annotation__S1.A3/known_variants"] == {"integration__S1.A3"}
 
 
 def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
@@ -484,7 +494,7 @@ def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
     children = {f"{modules}/{child}" for child in PLANNED_MODULES}
     assert children <= dependencies[modules]
     later = {name for name in dependencies if children <= upstream(dependencies, name)} - {modules}
-    assert later == {"integration__S1.A3", "review__S1.A3"}
+    assert {name for name in later if "/" not in name} == {"integration__S1.A3", "annotation__S1.A3", "review__S1.A3"}
     assert dependencies[f"{modules}/locityper"] == {"align__S1.A3", "haplotag__S1.A3"}
     assert dependencies[f"{modules}/mitoscope"] == dependencies[f"{modules}/parakit"] == {"haplotag__S1.A3"}
     assert dependencies[f"{modules}/homozygosity"] == {"align__S1.A3", "calls__S1.A3", "phase__S1.A3"}
@@ -505,16 +515,48 @@ def test_a_laboratory_can_choose_repeats_and_use_modkit_for_research(deliver):
         assert dependencies[f"modules__S1.A3/{module}"] == {"align__S1.A3", "haplotag__S1.A3"}
 
 
+def test_a_laboratory_can_use_every_tool_of_the_annotation_once_the_licenses_are_clear(deliver):
+    """That needs a new release of the science profile, so the workflow file of this run changes it."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    with_panels(run)
+    with_science_parameters(run, "annotation", {f"with_{tool}": True for tool in TOOLS})
+    dependencies = run.dependencies()
+    assert set(called("S1", ["qdnaseq", "cnvpytor", "merge"], PLANNED_MODULES, TOOLS)) == dependencies.keys() - {"intake__S1.R1", *aligned("S1", CHILDREN)}
+    tools = {f"annotation__S1.A3/{tool}" for tool in TOOLS}
+    assert dependencies["annotation__S1.A3/candidate_ranking"] == {"integration__S1.A3", *tools}
+
+
+def test_the_annotation_reads_the_referral_from_a_closed_file_that_always_fits_the_manifest(deliver):
+    """Other users can read a command, so the symptoms are in none. The file follows `run.json`, so nobody ranks the candidates with symptoms that were corrected."""
+    run = deliver({"reads.bam": GOOD})
+    accepted(run)
+    run.plan()
+    path = run.path / "referrals/S1.json"
+    assert json.loads(path.read_text()) == {"hpo_terms": ["HP:0001250"], "gene_panel": None}
+    assert not path.stat().st_mode & 0o007
+    written = path.stat()
+    run.plan()
+    assert (path.stat().st_ino, path.stat().st_mtime_ns) == (written.st_ino, written.st_mtime_ns), "A file that is written again would make gwflow repeat the annotation"
+
+    manifest = json.loads((run.path / "run.json").read_text())
+    manifest["samples"][0]["referral"] |= {"hpo_terms": ["HP:0001263"], "gene_panel": "epilepsy"}
+    run.write("run.json", manifest)
+    run.plan()
+    assert json.loads(path.read_text()) == {"hpo_terms": ["HP:0001263"], "gene_panel": "epilepsy"} and not path.stat().st_mode & 0o007
+    assert [other.name for other in path.parent.iterdir()] == ["S1.json"]
+
+
 def test_the_report_names_the_results_of_every_caller():
     """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found.
 
     test_review.py checks what the report says about the modules.
 
-    The variants of DeepVariant and longcallD, and those of the stages `backbone` and `phase`, are in the integrated callset. test_run.py checks that it has all of them.
+    The annotation has no variant of its own. The variants of DeepVariant and longcallD, and those of the stages `backbone` and `phase`, are in the integrated callset. test_run.py checks that it has all of them.
     """
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
     merged = {"deepvariant", "longcalld", "backbone", "phase"}
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "review", "report"}
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "annotation", "review", "report"}
 
 
 def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
@@ -587,6 +629,21 @@ def test_the_values_of_the_integration_are_provisional_and_have_a_source():
     assert values.keys() == set(provisional_parameters("integration")) == {field.name for field in dataclasses.fields(IntegrationParameters)} - {"min_genotype_quality"}
     assert_every_value_has_a_comment("integration.provisional")
     IntegrationParameters(20, **values)
+
+
+@pytest.mark.parametrize("child", ANNOTATION_TABLES)
+def test_the_values_of_the_annotation_are_provisional_and_have_a_source(child):
+    """Whether a tool runs is a decision and no value, so nothing validates it."""
+    values = science_parameters("annotation")
+    assert values.keys() - set(provisional_parameters("annotation")) == {f"with_{tool}" for tool in TOOLS}
+    assert_every_value_has_a_comment(f"annotation.provisional.{child}")
+    AnnotationParameters.from_profile(values)
+
+
+def test_a_tool_whose_license_is_not_clear_is_off():
+    """These three wait for a decision about their licenses. The READMEs of the tools have the sentences."""
+    values = science_parameters("annotation")
+    assert {tool for tool in TOOLS if not values[f"with_{tool}"]} == {"annotsv", "exomiser", "svanna"}
 
 
 def test_everything_needs_confirmation_until_the_laboratory_has_validated_it():

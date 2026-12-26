@@ -17,5 +17,6 @@ register_production(
     resources=site["resources"],
     images=site.get("images"),
     reviews=here / "reviews",
+    referrals=here / "referrals",
     release_manifest=here / site["release"]["manifest"] if "release" in site else None,
 )
