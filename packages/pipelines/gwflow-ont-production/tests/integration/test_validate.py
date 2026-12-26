@@ -16,6 +16,7 @@ import synthetic_reads as synthetic
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
+from gwflow_ont_longphase import PhaseParameters
 from gwflow_ont_production.register import STAGES
 from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_read_intake import samtools_command
@@ -35,9 +36,9 @@ WITHOUT_FILES = CHILDREN[:5]
 # The Tasks of the Composite Task `calls`. Two of them are Composite Tasks too.
 CALLERS = "deepvariant", "longcalld", "sv", "cnv", "counts", "verdict", "gate"
 SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the stage `sv`
-# The files that production cannot do without, and that the bundle in fixtures/reference lacks: those of the callers of structural variants, and the graph
-# for the second look at the calls that do not pass
-NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes"
+# The files that production cannot do without, and that the bundle in fixtures/reference lacks: those of the callers of structural variants, the graph
+# for the second look at the calls that do not pass, and the genes whose phase is reported
+NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes", "genes_gff3"
 # The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
 BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  # The Tasks of the stage `backbone`
@@ -88,7 +89,7 @@ def write_site(run, bundle):
     named = re.sub('^bundle = .*$', f'bundle = "{bundle}"', example, flags=re.MULTILINE)
     assert named != example
     image = run.placeholder_image()
-    single = "intake", "deepvariant", "longcalld", "review", "report"
+    single = "intake", "deepvariant", "longcalld", "phase", "haplotag", "review", "report"
     tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:],
               "images.backbone": BACKBONE_CHILDREN}
     run.write("site.toml", f"{named}\n" + "".join(
@@ -388,9 +389,9 @@ def aligned(key, children=WITHOUT_FILES):
 
 
 def called(key, cnv_children=("merge",)):
-    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge and the review."""
+    """The names of the Tasks that call and judge the variants of a sample, and of those after them: the merge, the phase, and the review."""
     name, backbone = f"calls__{key}.A3", f"backbone__{key}.A3"
-    return [f"review__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
+    return [f"review__{key}.A3", f"phase__{key}.A3", f"haplotag__{key}.A3", backbone, *(f"{backbone}/{child}" for child in BACKBONE_CHILDREN), name, *(f"{name}/{child}" for child in CALLERS), *(f"{name}/sv/{child}" for child in SV_CHILDREN),
             *(f"{name}/cnv/{child}" for child in cnv_children)]
 
 
@@ -440,7 +441,8 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
             assert not dependencies[name] & (inside - {gate}), f"{name} does not wait for {gate}"
         before |= inside
     whole = {name for name in dependencies if "/" not in name} - {"intake__S1.R1", "review__S1.A3"}
-    assert dependencies["review__S1.A3"] == whole == {"align__S1.A3", "calls__S1.A3", "backbone__S1.A3"}, "The reviewers must know of every result"
+    assert dependencies["review__S1.A3"] == whole == {
+        "align__S1.A3", "calls__S1.A3", "backbone__S1.A3", "phase__S1.A3", "haplotag__S1.A3"}, "The reviewers must know of every result"
     # The karyotype says how many copies of chrX and chrY to expect.
     assert dependencies["backbone__S1.A3/merge"] == {"calls__S1.A3", "align__S1.A3"}
     backbone = "backbone__S1.A3"
@@ -450,21 +452,24 @@ def test_every_later_task_of_a_sample_depends_on_both_gates(deliver):
     assert dependencies[f"{backbone}/graph"] == {"align__S1.A3", f"{backbone}/tiers", f"{backbone}/windows"}
     assert dependencies[f"{backbone}/resolve"] == {"calls__S1.A3", f"{backbone}/merge", f"{backbone}/graph"}
     assert dependencies[f"{backbone}/verdict"] == {f"{backbone}/windows", f"{backbone}/graph"}
+    # The variants are phased once, after all callers and the second look. The reads get the haplotypes of that phase, and not of another one.
+    assert dependencies["phase__S1.A3"] == {"align__S1.A3", backbone}
+    assert dependencies["haplotag__S1.A3"] == {"align__S1.A3", "phase__S1.A3"}
 
 
 def test_the_report_names_the_results_of_every_caller():
     """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found.
 
-    The variants of DeepVariant and longcallD are shown as part of the stage `backbone`. test_run.py checks that it has all of them.
+    The variants of DeepVariant and longcallD are shown as part of the stages `backbone` and `phase`. test_run.py checks that these have all of them.
     """
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
     merged = {"deepvariant", "longcalld"}
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "review", "report"}
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "review", "report"}
 
 
 def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
     """The filter of a single caller says PASS for a variant that nobody confirmed."""
-    assert CALLSETS.keys() == {"backbone/resolve_vcf", "backbone/resolve_mosaic_vcf"}
+    assert CALLSETS.keys() == {"phase/vcf", "backbone/resolve_mosaic_vcf"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):
@@ -493,7 +498,8 @@ def upstream(dependencies, name):
 
 
 @pytest.mark.parametrize("stage, record", [
-    ("alignment_gate", GateParameters), ("longcalld", LongcalldParameters), ("calls_gate", CallGateParameters)])
+    ("alignment_gate", GateParameters), ("longcalld", LongcalldParameters), ("calls_gate", CallGateParameters),
+    ("phase", PhaseParameters)])
 def test_the_values_of_a_stage_are_provisional_and_have_a_source(stage, record):
     assert set(provisional_parameters(stage)) == science_parameters(stage).keys() == {
         field.name for field in dataclasses.fields(record)} - {"provisional"}

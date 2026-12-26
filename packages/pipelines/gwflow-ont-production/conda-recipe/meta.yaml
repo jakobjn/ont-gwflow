@@ -28,6 +28,7 @@ requirements:
     - gwflow-ont-gated-alignment ==0.1.0 py_0
     - gwflow-ont-gated-calls ==0.1.0 py_0
     - gwflow-ont-longcalld ==0.1.0 py_0
+    - gwflow-ont-longphase ==0.1.0 py_0
     - gwflow-ont-minimap2 ==0.1.0 py_0
     - gwflow-ont-read-intake ==0.1.0 py_0
     - gwflow-ont-read-qc ==0.1.0 py_0
