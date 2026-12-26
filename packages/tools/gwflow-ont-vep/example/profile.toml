@@ -1,0 +1,10 @@
+# Values for this small example. Those of a pipeline belong to its science profile.
+[vep]
+distance = 0
+
+[resources]
+cores = 2
+memory = "2g"
+walltime = "00:10:00"
+small_memory = "1g"
+small_walltime = "00:10:00"

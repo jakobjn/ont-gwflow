@@ -93,3 +93,11 @@ def annotated_records(path):
 def json_lines(path):
     text = gzip.open(path, "rt").read() if str(path).endswith(".gz") else path.read_text()
     return [json.loads(line) for line in text.splitlines()]
+
+
+def open_to_others(run, secret):
+    """The files of a run directory that other users can read and that have `secret` in them, also compressed ones. Each test calls it with the name of a variant."""
+    readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*") if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o007]
+    assert readable, "No file is readable, not even a job log. The umask of this test closes them."
+    contents = ((path, path.read_bytes()) for path in readable)
+    return [path for path, content in contents if secret.encode() in (gzip.decompress(content) if content.startswith(b"\x1f\x8b") else content)]

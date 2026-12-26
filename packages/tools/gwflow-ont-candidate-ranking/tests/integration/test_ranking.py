@@ -524,7 +524,6 @@ def test_a_wrong_result_of_a_tool_stops_the_ranking_and_the_job_log_names_nobody
 
 def test_other_users_can_read_neither_the_files_nor_the_referral_in_the_command(rank):
     run, _ = rank(bundle=BUNDLE, S1=referred({"hpo_terms": ["HP:0001250"], "gene_panel": "epilepsy 3.1"}))
-    for name in ("candidates.jsonl", "ranking.json", "annotated.vcf.gz", "annotated.vcf.gz.tbi"):
-        assert (run.results / "S1" / name).resolve().stat().st_mode & 0o007 == 0, name
+    assert {secret: files.open_to_others(run, secret) for secret in ("HP:0001250", "epilepsy", "in_G1")} == {"HP:0001250": [], "epilepsy": [], "in_G1": []}
     commands = [path.read_text() for path in run.path.glob(".gwf*/**/*") if path.is_file() and b"\0" not in path.read_bytes()[:1000] and "rank.log" in path.read_text()]
     assert commands and not any(text in command for command in commands for text in ("HP:0001250", "epilepsy", "in_G1"))
