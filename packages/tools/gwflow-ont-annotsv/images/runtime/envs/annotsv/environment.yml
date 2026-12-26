@@ -1,0 +1,7 @@
+name: annotsv
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - annotsv =3.5.11

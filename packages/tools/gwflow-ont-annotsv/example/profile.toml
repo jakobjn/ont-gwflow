@@ -1,0 +1,8 @@
+# Values for this small example. Those of a pipeline belong to its science profile.
+[annotsv]
+genes = "RefSeq"
+benign_share = 0.01
+
+[resources]
+memory = "1g"
+walltime = "00:10:00"
