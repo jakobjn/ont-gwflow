@@ -149,7 +149,7 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
                  "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
                  "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs.",
                  "The reference bundle has no mitoscope_fasta.", "Read the result modules/homozygosity_result.", "Read the result modules/severus_result.",
-                 "The laboratory has not chosen which repeats to look at.", "The license of modkit allows its use for research only.", "Not assessed: SMN1 and SMN2"):
+                 "The reference bundle has no strchive_loci.", "The license of modkit allows its use for research only.", "Not assessed: SMN1 and SMN2"):
         assert text in report, text
     assert not (run.results / "S3/A3/report").exists()
     assert_only_settings_in_use_are_listed(report, planned=run.plan())
@@ -257,7 +257,7 @@ def assert_the_merged_callset_is_phased(results):
 def assert_every_module_has_a_result(results, key):
     """Homozygosity runs, but the invented chromosomes have too few variants to judge. Severus uses only the middle of these short chromosomes, where the first sample has too few reads.
 
-    Locityper, Parakit, and MitoScope lack their files, nobody has chosen repeats, and modkit is off.
+    Locityper, Parakit, MitoScope, and the repeats lack their files, and modkit is off.
     """
     documents = [json.loads((results / "modules" / path).read_text())
                  for path in ("homozygosity/result.json", "severus/result.json",
