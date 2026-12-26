@@ -39,7 +39,6 @@
 "depth_*" = "B3"
 "qdnaseq_bins" = "B3"
 "tandem_repeats_bed" = "B3"
-"severus_pon" = "B3"
 "parakit_*" = "B3"
 "locityper_*" = "B3"
 "pathstr_controls" = "B3"

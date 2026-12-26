@@ -483,7 +483,7 @@ def test_a_module_that_crashes_stops_what_comes_after_the_modules(deliver):
     later = {name for name in dependencies if children <= upstream(dependencies, name)} - {modules}
     assert later == {"review__S1.A3"}
     assert dependencies[f"{modules}/locityper"] == {"align__S1.A3", "haplotag__S1.A3"}
-    assert dependencies[f"{modules}/mitoscope"] == {"haplotag__S1.A3"}
+    assert dependencies[f"{modules}/mitoscope"] == dependencies[f"{modules}/parakit"] == {"haplotag__S1.A3"}
     assert dependencies[f"{modules}/homozygosity"] == {"align__S1.A3", "calls__S1.A3", "phase__S1.A3"}
     assert dependencies[f"{modules}/severus"] == {"align__S1.A3", "phase__S1.A3"}, "Severus reads the haplotypes without their phase set, so it gets the reads without them"
     assert dependencies[f"{modules}/unassessed"] == {"phase__S1.A3"}, "A stopped sample would get results that say what was not assessed"
@@ -620,7 +620,7 @@ def test_a_bundle_that_does_not_fit_the_run_is_not_used(deliver, before, after, 
     ("[resources.sv.svpg]", "[resources.sv.svim]", "Provide resources for exactly sniffles2, cutesv, svpg, consensus, not sniffles2, cutesv, svim"),
     ("[resources.cnv.merge]", "[resources.cnv.join]", "There are resources for join, but the children are coverage, spectre"),
     ("[resources.calls.counts]", "[resources.calls.count]", "Provide resources for exactly deepvariant, longcalld, sv, cnv, counts, verdict, gate"),
-    ("[resources.modules.mitoscope]", "[resources.modules.baldur]", "There are resources for baldur, but the children are locityper, mitoscope, homozygosity"),
+    ("[resources.modules.mitoscope]", "[resources.modules.baldur]", "There are resources for baldur, but the children are locityper, parakit, mitoscope, homozygosity"),
     ("[resources.backbone.tiers]", "[resources.backbone.tier]", "Provide resources for exactly merge, tiers, windows, graph, resolve, verdict, not merge, tier, windows"),
     ("intake = ", "reads = ", "There is no stage named reads"),
     ("contamination = ", "verifybamid2 = ", "There are images for verifybamid2, but the children are align, read_qc"),

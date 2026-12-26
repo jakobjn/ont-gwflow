@@ -179,6 +179,11 @@ cores = 8
 memory = "32g"
 walltime = "08:00:00"
 
+# Parakit aligns the reads near CYP21A2 with one core.
+[resources.modules.parakit]
+memory = "4g"
+walltime = "04:00:00"
+
 # Baldur, the caller of MitoScope, holds all reads of the mitochondrial genome in memory.
 [resources.modules.mitoscope]
 memory = "8g"
@@ -261,6 +266,7 @@ walltime = "01:00:00"
 # verdict = "/shared/images/gwflow-ont-quality-gate.sif"
 # [images.modules]
 # locityper = "/shared/images/gwflow-ont-locityper.sif"
+# parakit = "/shared/images/gwflow-ont-parakit.sif"
 # mitoscope = "/shared/images/gwflow-ont-mitoscope.sif"
 # homozygosity = "/shared/images/gwflow-ont-homozygosity.sif"
 # repeats = "/shared/images/gwflow-ont-repeats.sif"

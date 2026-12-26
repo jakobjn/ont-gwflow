@@ -59,7 +59,7 @@ such reads. Production refuses reads from any other model. The definition of the
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 86 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the genes, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 85 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the genes, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
 Every file named `benchmark_stratum_…` is a stratum of the benchmark. The 15 files of the release are a choice from the 1.3 GB of GIAB's archive; add others in the same way.
 Apart from the ten files behind the [depth windows](#the-windows-for-the-depth) and the genes, nothing has been fetched yet, and no human graph has been indexed.
@@ -175,7 +175,7 @@ It refuses a sample at two points:
   T2T-CHM13v2.0, which is that of HG002. Without this Task there is no manifest. Its result is in the bundle as `loo_samples`.
 
 If the Task names something unexpected that is not a sample, add it to the list after you have made sure what it is.
-Parakit's graph of the RCCX locus has no version without the benchmark samples, so results for them at that locus are too good.
+Parakit's graph of the RCCX locus does not need this. It has 41 samples of the HPRC, and none of them is in the list.
 
 ## Test a checkout
 

@@ -24,7 +24,7 @@ one such document, whether it ran or not.** Whoever combines or reports the resu
     {"name": "chrX", "title": "…", "genes": [], "regions": ["…"],
      "state": "not_assessed", "not_assessed": {"cause": "gate_failed", "reason": "The sample has one copy of chrX, so there are no two copies to compare."}, "findings": null}
   ],
-  "measurements": [{"metric": "stretches_shortened_by_deletions", "value": 0, "reason": null}],
+  "measurements": [{"metric": "stretches_that_are_mostly_deletions", "value": 0, "reason": null}],
   "limitations": ["…"]
 }
 ```
@@ -33,7 +33,7 @@ one such document, whether it ran or not.** Whoever combines or reports the resu
 - **`loci` has every locus of the module, in every sample.** So a locus that is missing is an error, and never means that there is nothing.
 - `regions` says where the module decides, and `genes` names every gene that this concerns, also one that only shares the region.
 - A finding is something to tell. It is not always abnormal: the alleles of an HLA gene are a finding too. `summary` is a sentence for the reader, and `details` has the values behind it.
-- `measurements` are values that a reader should know. A limit on the depth is not validated yet, so the depth belongs here, and decides nothing.
+- `measurements` are values that a reader should know. No limit on the depth is validated yet, so the depth belongs here. Only two things about the depth can decide that a locus is not assessed: the smallest number of reads that a tool itself uses, and a place or a haplotype without any read.
 - **`limitations` belongs to the findings.** Whoever shows one must show the other.
 
 ## A locus that was not assessed

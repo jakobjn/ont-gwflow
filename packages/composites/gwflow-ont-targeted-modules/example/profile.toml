@@ -1,5 +1,6 @@
 [modules]
 with_locityper = true
+with_parakit = true
 with_mitoscope = true
 with_homozygosity = true
 with_repeats = true
@@ -8,6 +9,9 @@ with_modkit = false
 
 [modules.locityper]
 background_region = "chr17:72062001-76562000"
+
+[modules.parakit]
+markers = 20
 
 [modules.mitoscope]
 min_kmers = 2500
@@ -27,6 +31,7 @@ min_reported_share = 0.05
 [modules.homozygosity]
 min_length = 200000
 max_gap = 100000
+max_break = 10000
 min_snvs = 100
 allele_frequency = 0.4
 genotype_error = 30

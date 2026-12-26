@@ -28,7 +28,7 @@ CNV_IMAGES = {"qdnaseq": "qdnaseq", "cnvpytor": "cnvpytor", "merge": "cnv-merge"
 CALL_IMAGES = {"counts": "call-qc", "verdict": "quality-gate", "gate": "quality-gate"}
 BACKBONE_IMAGES = {"merge": "aardvark", "tiers": "support-tiers", "windows": "graph-genotype", "graph": "graph-genotype", "resolve": "support-tiers",
                    "verdict": "quality-gate"}
-MODULE_IMAGES = {child: child for child in ("locityper", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed")}
+MODULE_IMAGES = {child: child for child in ("locityper", "parakit", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed")}
 STAGE_IMAGES = {"intake": "read-intake", "longcalld": "longcalld", "phase": "longphase", "haplotag": "longphase", "review": "clinical-report", "report": "clinical-report"}
 GENOME = Genome.invent(3, length=20000, spacing=300)
 # The reads of a good sample, of one with a finding, and of one whose reads do not fit the reference. The depth is that of each copy.
@@ -43,7 +43,7 @@ def sha256(content):
 
 
 def write_bundle(directory, runtime_image):
-    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq. It has none for Locityper, MitoScope, the repeats, and modkit."""
+    """A reference bundle with files for every check of the gate, and for every caller but QDNAseq. It has none for Locityper, Parakit, MitoScope, the repeats, and modkit."""
     files = {"fasta": ("genome.fa", GENOME.fasta()), "fai": ("genome.fa.fai", GENOME.fai()),
              "depth_regions": ("windows.bed", GENOME.windows(8000, 12000, 1000)), "par_regions": ("par.bed", "chrX\t0\t1000\nchrY\t0\t1000\n"),
              "tandem_repeats_bed": ("repeats.bed", "chr1\t5000\t5100\n"), "minigraph_gfa": ("graph.gfa", GENOME.graph())} | {
@@ -257,13 +257,13 @@ def assert_the_merged_callset_is_phased(results):
 def assert_every_module_has_a_result(results, key):
     """Homozygosity runs, but the invented chromosomes have too few variants to judge. Severus uses only the middle of these short chromosomes, where the first sample has too few reads.
 
-    Locityper and MitoScope lack their files, nobody has chosen repeats, and modkit is off.
+    Locityper, Parakit, and MitoScope lack their files, nobody has chosen repeats, and modkit is off.
     """
     documents = [json.loads((results / "modules" / path).read_text())
                  for path in ("homozygosity/result.json", "severus/result.json",
-                              *(f"unassessed/{name}.json" for name in ("locityper", "mitoscope", "repeats", "modkit", "never_assessed")))]
+                              *(f"unassessed/{name}.json" for name in ("locityper", "parakit", "mitoscope", "repeats", "modkit", "never_assessed")))]
     causes = {document["module"]: {(locus["not_assessed"] or {}).get("cause") for locus in document["loci"]} for document in documents}
-    off = dict.fromkeys(("locityper", "mitoscope", "repeats", "modkit"), {"switched_off"})
+    off = dict.fromkeys(("locityper", "parakit", "mitoscope", "repeats", "modkit"), {"switched_off"})
     severus = {"S1": {"gate_failed"}, "S2": {None}}[key]
     assert causes == off | {"homozygosity": {"gate_failed"}, "severus": severus, "never_assessed": {"always"}}, causes
     assert {document["sample"] for document in documents} == {key}

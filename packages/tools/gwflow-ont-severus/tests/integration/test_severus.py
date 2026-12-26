@@ -50,6 +50,7 @@ def test_each_rearrangement_is_told_together_with_what_the_merged_callset_says(j
         ("chr3", 110000, "DEL", 130000, "check", "cnvpytor"),
         ("chr2", 60000, "BND", "N]chrX:30000]", "check", "svpg"),
         ("chr4", 70000, "INV", 75000, "check", "cutesv"),
+        ("chr1", 0, "BND", ".[chr4:80000[", "check", "sniffles2"),
     ])
     inversion, only_there = loci["inversions"]["findings"]
     assert inversion["kind"] == "inversion" and inversion["details"]["tier"] == "check"
@@ -64,10 +65,12 @@ def test_each_rearrangement_is_told_together_with_what_the_merged_callset_says(j
     assert only_there["details"]["seen_by"] == ["cutesv"] and "Severus does not report it" in only_there["summary"]
 
     # The callset has one record for the two junctions, which are at the same place.
-    translocation, other = loci["translocations"]["findings"]
+    translocation, other, at_the_end = loci["translocations"]["findings"]
     assert {region["chromosome"] for region in translocation["regions"]} == {"chr1", "chr2"} and len(translocation["details"]["junctions"]) == 2
     assert "The merged callset has it too: BND at chr1:40,000, check, from sniffles2." in translocation["summary"]
     assert {region["chromosome"] for region in other["regions"]} == {"chr2", "chrX"} and other["details"]["seen_by"] == ["svpg"]
+    # VCF writes the position 0 for a breakend at the very end of a chromosome.
+    assert at_the_end["regions"] == [{"chromosome": "chr1", "start": 0, "end": 1}, {"chromosome": "chr4", "start": 79999, "end": 80000}]
 
     event, = loci["complex"]["findings"]
     assert event["kind"] == "complex_rearrangement" and len(event["details"]["junctions"]) == 4

@@ -4,6 +4,7 @@ from gwflow_ont_homozygosity import HomozygosityParameters
 from gwflow_ont_locityper import GenotypeParameters
 from gwflow_ont_mitoscope import MitoscopeParameters
 from gwflow_ont_modkit import ModkitParameters
+from gwflow_ont_parakit import ParakitParameters
 from gwflow_ont_repeats import RepeatParameters
 from gwflow_ont_severus import SeverusParameters
 
@@ -13,12 +14,14 @@ class ModuleParameters:
     """Which modules run, and the parameters of each. There are no defaults, because these belong to the science profile of a pipeline."""
 
     with_locityper: bool
+    with_parakit: bool
     with_mitoscope: bool
     with_homozygosity: bool
     with_repeats: bool
     with_severus: bool
     with_modkit: bool
     locityper: GenotypeParameters
+    parakit: ParakitParameters
     mitoscope: MitoscopeParameters
     homozygosity: HomozygosityParameters
     repeats: RepeatParameters

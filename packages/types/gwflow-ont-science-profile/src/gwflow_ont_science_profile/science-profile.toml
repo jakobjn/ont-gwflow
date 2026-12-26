@@ -218,10 +218,11 @@ max_sv_length = 10000
 # the types of cells, and nobody has measured what that does.
 use_methylation = true
 
-# The modules judge what the callers of the whole genome cannot. A module that is switched off has a result too, which says that it was not assessed. Limits that
-# depend on the depth are not validated yet, so no value here is one: a module measures its depth and only reports it.
+# The modules judge what the callers of the whole genome cannot. A module that is switched off has a result too, which says that it was not assessed. A module
+# measures its depth and reports it. No limit on the depth is validated yet, so the only ones here are the smallest numbers of reads that the tools themselves use.
 [modules]
 with_locityper = true
+with_parakit = true
 with_mitoscope = true
 with_homozygosity = true
 with_repeats = true
@@ -232,6 +233,10 @@ with_modkit = false
 [modules.provisional.locityper]
 # What Locityper 1.8.2 itself takes for GRCh38, from src/command/preproc.rs. It learns the depth and the errors of the reads there.
 background_region = "chr17:72062001-76562000"
+
+[modules.provisional.parakit]
+# The default of `parakit call -m` in Parakit 0.2.0, from src/parakit/main.py. Its authors give no reason for it.
+markers = 20
 
 [modules.provisional.mitoscope]
 # These are the values of MitoScope 0.6.3 itself, from its nextflow.config at the tag v0.6.3. It gives no reason for them, and we found no measurement for nanopore
@@ -258,6 +263,9 @@ min_reported_share = 0.05
 min_length = 5000000
 # The largest gap between two variants in a stretch in PLINK 1.9: --homozyg-gap, 1000 kb.
 max_gap = 1000000
+# The most bases between two pieces of one stretch. `bcftools roh` cuts long stretches at a few wrong variants. We joined its pieces in 9 public nanopore callsets of the
+# 1000 Genomes Project (Clair3). All values from 50000 to 200000 restored the long stretches. With 500000, short stretches of ordinary genomes joined too.
+max_break = 100000
 # An assumption. Every chromosome of a person has tens of thousands, so fewer mean that something went wrong.
 min_snvs = 1000
 # What the HOWTO of `bcftools roh` uses for a single sample whose variants have no known frequency: --AF-dflt 0.4.
@@ -271,7 +279,7 @@ imprinted_chromosomes = ["chr6", "chr7", "chr11", "chr14", "chr15", "chr20"]
 # The laboratory must choose, because each of these repeats answers a question about a disease that somebody must have asked, such as HD_HTT. The names are those in the
 # field `id` of STRchive-loci.json. No module looks at a repeat that is not in this list.
 loci = []
-# Defaults of STRdust 1.7.1: --support and --mapq. LongTR 1.2 gets the same values.
+# Defaults of STRdust 1.7.1: --support and --mapq. LongTR 1.2 gets the same values. Its own smallest number is 10 reads of both copies, which would leave out samples of a low depth.
 min_reads = 3
 min_mapping_quality = 10
 # LongTR 1.2 leaves out reads with a mean quality below 30 (--min-mean-qual), which most nanopore reads have. The intake has removed the bad reads already.

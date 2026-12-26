@@ -12,8 +12,10 @@ from gwflow_ont_reference_fetch import load_bundle
 from gwflow_ont_targeted_modules import MODULES
 
 here = Path(__file__).resolve().parent
-# The results that the pipeline has besides those of the merged callset. Two modules do not run here, but they have a result too.
-SKIPPED = {"locityper": "The reference bundle has no locityper_loci.", "mitoscope": "The reference bundle has no mitoscope_fasta."}
+# The results that the pipeline has besides those of the merged callset. Five modules do not run here, but they have a result too.
+SKIPPED = {"locityper": "The reference bundle has no locityper_loci.", "parakit": "The reference bundle has no parakit_graph.",
+           "mitoscope": "The reference bundle has no mitoscope_fasta.", "repeats": "The laboratory has not chosen which repeats to look at.",
+           "modkit": "The science profile of this pipeline switches this module off. The license of modkit allows its use for research only."}
 MODULE_RESULTS = [f"modules/{name}_result" for name in (*MODULES, "never_assessed")]
 site = tomllib.loads((here / "site.toml").read_text())
 image = os.environ["WORKFLOW_SIF"]

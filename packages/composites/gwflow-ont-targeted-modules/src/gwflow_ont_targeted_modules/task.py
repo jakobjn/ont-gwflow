@@ -7,6 +7,7 @@ from gwflow_ont_locityper import Panel, locus_genotypes
 from gwflow_ont_mitoscope import MitoscopeReference, mitoscope, mitoscope_loci
 from gwflow_ont_modkit import Reference as MethylationReference
 from gwflow_ont_modkit import modkit
+from gwflow_ont_parakit import ParakitReference, parakit, parakit_loci
 from gwflow_ont_repeats import Reference as RepeatReference
 from gwflow_ont_repeats import repeats
 from gwflow_ont_samples import AlignedSample, Callset
@@ -31,9 +32,11 @@ class Module:
 # The modules that can run
 MODULES = {
     "locityper": Module("Genes with very different haplotypes, such as those of HLA", ("locityper_loci", "locityper_kmers", "locityper_db")),
+    "parakit": Module("Some known variants of CYP21A2, and its fusions with the pseudogene (congenital adrenal hyperplasia)",
+                      ("parakit_graph", "parakit_nodes", "parakit_config", "parakit_clinvar")),
     "mitoscope": Module("Small variants and large deletions of the mitochondrial genome", ("mitoscope_fasta", "mitoscope_kmers_pre", "mitoscope_kmers_suf")),
     "homozygosity": Module("Long stretches in which both copies of a chromosome are the same"),
-    "repeats": Module("The length of the repeats that the laboratory has chosen", ("strchive_loci",)),
+    "repeats": Module("The length of repeats that can cause a disease", ("strchive_loci",)),
     "severus": Module("Inversions, translocations, and complex rearrangements", ("tandem_repeats_bed",)),
     "modkit": Module("The methylation of imprinted regions in each haplotype", ("imprinted_regions",),
                      why_off="The license of modkit allows its use for research only."),
@@ -56,7 +59,8 @@ def targeted_modules(
 ) -> CompositeTask:
     """Judge what the callers of the whole genome cannot, and retain a module result for every module, also for one that does not run.
 
-    `alignment` has the reads with their haplotypes, `untagged_alignment` has the same reads without them, and `callset` is the phased callset. `contigs` holds the length of each contig of the reference.
+    `alignment` has the reads with their haplotypes, `untagged_alignment` has the same reads without them, and `callset` is the phased callset.
+    `contigs` holds the length of each contig of the reference.
     `resources` and `images` are keyed by child.
     """
     for value, kind in ((alignment, AlignedSample), (untagged_alignment, AlignedSample), (callset, Callset), (references, ModuleReferences),
@@ -86,12 +90,21 @@ def targeted_modules(
                 retained = f"{alias}_{name}"
             modules.retain(retained, source=output)
 
-    loci = {"locityper": locityper_loci(references.locityper_loci), "mitoscope": mitoscope_loci(), "homozygosity": homozygosity_loci(contigs),
-            "repeats": chosen_repeats(references, parameters.repeats.loci), "severus": rearrangement_loci(contigs),
-            "modkit": imprinted_loci(references, parameters.modkit.min_studies)}
+    loci = {
+        "locityper": locityper_loci(references.locityper_loci),
+        "parakit": parakit_loci(),
+        "mitoscope": mitoscope_loci(),
+        "homozygosity": homozygosity_loci(contigs),
+        "repeats": chosen_repeats(references, parameters.repeats.loci),
+        "severus": rearrangement_loci(contigs),
+        "modkit": imprinted_loci(references, parameters.modkit.min_studies),
+    }
     if "locityper" in running:
         add("locityper", locus_genotypes, sample=alignment, karyotype=karyotype, loci=loci["locityper"], parameters=parameters.locityper,
             panel=Panel(references.fasta, references.fai, references.locityper_kmers, references.locityper_db))
+    if "parakit" in running:
+        add("parakit", parakit, sample=alignment, parameters=parameters.parakit,
+            reference=ParakitReference(references.parakit_graph, references.parakit_nodes, references.parakit_config, references.parakit_clinvar))
     if "mitoscope" in running:
         add("mitoscope", mitoscope, sample=alignment, parameters=parameters.mitoscope,
             reference=MitoscopeReference(references.fasta, references.fai, references.mitoscope_fasta, references.mitoscope_kmers_pre, references.mitoscope_kmers_suf))

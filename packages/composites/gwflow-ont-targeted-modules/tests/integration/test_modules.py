@@ -7,6 +7,7 @@ import pytest
 import synthetic_graph as graph
 import synthetic_methylation as methylation
 import synthetic_panel as panel
+import synthetic_rccx as rccx
 import synthetic_rearrangements as rearrangements
 import synthetic_repeats as expansions
 from gwflow_ont_module_result import MODULE_RESULT_SCHEMA, broken_rules
@@ -16,7 +17,7 @@ from in_image import in_image
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 PROFILE = (EXAMPLE / "profile.toml").read_text()
 WORKFLOW = (EXAMPLE / "workflow.py").read_text()
-CHILDREN = "locityper", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed"
+CHILDREN = "locityper", "parakit", "mitoscope", "homozygosity", "repeats", "severus", "modkit", "unassessed"
 WITH_FILES_IN_THE_EXAMPLE = {"mitoscope", "homozygosity", "unassessed"}
 MODULES = "modules__S1.A3"
 KMERS = {"MT.kmc_pre": b"unused", "MT.kmc_suf": b"unused"}
@@ -28,14 +29,21 @@ WITH_PANEL = WORKFLOW.replace('"genome.fa.fai", ', '"genome.fa.fai", locityper_l
 FILES_OF_LISTS = """"genome.fa.fai", strchive_loci="catalogue.json", tandem_repeats_bed="repeats.bed", imprinted_regions="regions.tsv",
                                     versions={"strchive_loci": "STRchive v0.0.0", "imprinted_regions": "PatMat v0.0.0"}, """
 WITH_LISTS = WORKFLOW.replace('"genome.fa.fai", ', FILES_OF_LISTS)
-WITH_EVERYTHING = WITH_PANEL.replace('"genome.fa.fai", ', FILES_OF_LISTS)
+FILES_OF_PARAKIT = '"genome.fa.fai", parakit_graph="graph.gfa", parakit_nodes="nodes.tsv", parakit_config="config.json", parakit_clinvar="clinvar.tsv", '
+WITH_PARAKIT = WORKFLOW.replace('"genome.fa.fai", ', FILES_OF_PARAKIT)
+WITH_EVERYTHING = WITH_PANEL.replace('"genome.fa.fai", ', FILES_OF_LISTS).replace('"genome.fa.fai", ', FILES_OF_PARAKIT)
 
 
 def resources(*modules):
-    return "".join(f'[resources.{module}]\ncores = 1\nmemory = "1g"\nwalltime = "00:10:00"\n\n' for module in modules)
+    """One core for each. Parakit always has one, so it takes no number."""
+    tables = []
+    for module in modules:
+        cores = "" if module == "parakit" else "cores = 1\n"
+        tables.append(f'[resources.{module}]\n{cores}memory = "1g"\nwalltime = "00:10:00"\n\n')
+    return "".join(tables)
 
 
-PANEL_RESOURCES = resources("locityper")
+RESOURCES = resources("locityper", "parakit", "repeats", "severus", "modkit")
 
 
 def without(*modules, text=PROFILE):
@@ -63,16 +71,20 @@ def images(paths):
     (PROFILE, WITH_EVERYTHING, {*CHILDREN} - {"repeats", "modkit"}),
     (without("repeats", "severus", text=EVERYTHING), WITH_EVERYTHING, {*CHILDREN} - {"repeats", "severus"}),
     (PROFILE, WORKFLOW, WITH_FILES_IN_THE_EXAMPLE),
+    (PROFILE, WITH_PANEL, {"locityper", *WITH_FILES_IN_THE_EXAMPLE}),
     (without("locityper"), WITH_PANEL, {"mitoscope", "homozygosity", "unassessed"}),
     (without("mitoscope"), WITH_PANEL, {"locityper", "homozygosity", "unassessed"}),
     (without("homozygosity"), WITH_PANEL, {"locityper", "mitoscope", "unassessed"}),
+    (PROFILE, WITH_PARAKIT, {"parakit", "mitoscope", "homozygosity", "unassessed"}),
+    (without("parakit"), WITH_PARAKIT, {"mitoscope", "homozygosity", "unassessed"}),
     (PROFILE, WITH_PANEL.replace(', mitoscope_kmers_suf="MT.kmc_suf"', ""), {"locityper", "homozygosity", "unassessed"}),
-], ids=["everything", "no chosen repeats, and no modkit", "without repeats and Severus", "without files", "without Locityper", "without MitoScope", "without homozygosity", "without the k-mers of MitoScope"])
+], ids=["everything", "no chosen repeats, and no modkit", "without repeats and Severus", "without files", "with a panel", "without Locityper", "without MitoScope",
+        "without homozygosity", "with the graph of Parakit", "without Parakit", "without the k-mers of MitoScope"])
 def test_everything_after_the_modules_waits_for_each_of_them(run_directory, profile, workflow, children):
     """The composite is complete only with all its children. So a module that crashes stops what takes a result from it."""
-    assert len({WORKFLOW, WITH_PANEL, WITH_LISTS, WITH_EVERYTHING}) == 4
-    run = run_directory(EXAMPLE, files={"workflow.py": workflow} | KMERS | PANEL | LISTS)
-    run.write("profile.toml", resources("locityper", "repeats", "severus", "modkit") + profile + images(dict.fromkeys(CHILDREN, run.placeholder_image())))
+    assert len({WORKFLOW, WITH_PANEL, WITH_PARAKIT, WITH_LISTS, WITH_EVERYTHING}) == 5
+    run = run_directory(EXAMPLE, files={"workflow.py": workflow} | KMERS | PANEL | LISTS | rccx.graph_files())
+    run.write("profile.toml", RESOURCES + profile + images(dict.fromkeys(CHILDREN, run.placeholder_image())))
     assert run.plan() == dict.fromkeys({MODULES} | {f"{MODULES}/{child}" for child in children}, "run")
     assert run.dependencies()[MODULES] == {f"{MODULES}/{child}" for child in children}
 
@@ -89,6 +101,7 @@ def test_a_module_that_does_not_run_says_so_for_each_locus(run_directory, runtim
         assert document["loci"] and all(locus["state"] == "not_assessed" for locus in document["loci"])
     reasons = {name: {tuple(locus["not_assessed"].values()) for locus in document["loci"]} for name, document in found.items()}
     assert reasons["locityper"] == {("switched_off", "The reference bundle has no locityper_loci.")}
+    assert reasons["parakit"] == {("switched_off", "The reference bundle has no parakit_graph.")}
     assert reasons["mitoscope"] == {("switched_off", "The reference bundle has no mitoscope_kmers_suf.")}
     assert reasons["homozygosity"] == {("switched_off", "The science profile of this pipeline switches this module off.")}
     assert reasons["severus"] == {("switched_off", "The reference bundle has no tandem_repeats_bed.")}
@@ -111,7 +124,7 @@ def test_a_module_that_does_not_run_names_the_loci_that_nobody_judged(run_direct
 
 
 def test_locityper_gets_the_files_of_the_sample_and_of_the_panel(run_directory, runtime_image, tmp_path):
-    """The other modules run in the example. This one needs a panel, which its own package builds."""
+    """This module does not run in the example. It needs a panel, which its own package builds."""
     image = runtime_image("gwflow-ont-locityper")
     genome = panel.genome(30_000)
     (tmp_path / "genome.fa").write_text(panel.fasta(genome))
@@ -127,7 +140,7 @@ database = gwf.task(locus_database(pangenome=Pangenome("pangenome.vcf.gz", "geno
 gwf.task(
 """
     workflow = WITH_PANEL.replace('"counts.jf"', "counts").replace('"database.tar"', "database").replace("gwf.task(\n", build, 1)
-    profile = PANEL_RESOURCES + without("mitoscope", "homozygosity").replace("chr17:72062001-76562000", "chr3:1-30000")
+    profile = RESOURCES + without("mitoscope", "homozygosity").replace("chr17:72062001-76562000", "chr3:1-30000")
     files = {path.name: path for path in tmp_path.glob("*") if path.is_file()}
     run = run_directory(EXAMPLE, files=files | {"loci.bed": PANEL["loci.bed"], "workflow.py": workflow, "profile.toml": profile + images(
         {"locityper": image, "unassessed": runtime_image("gwflow-ont-unassessed")})})
@@ -181,3 +194,17 @@ def test_modkit_gets_the_haplotypes_and_the_list_of_regions(judge, runtime_image
     loci = judge("modkit", files, PROFILE.replace("with_modkit = false", "with_modkit = true"), {name: 20_000 for name in ("chr11", "chr20")})
     states = {locus["genes"][0]: locus["state"] for locus in loci.values()}
     assert states == {"GENE11": "finding", "GENE20": "not_assessed"} and "PatMat v0.0.0" in loci["GENE11_chr11_8001"]["title"]
+
+
+def test_parakit_gets_the_files_of_the_sample_and_of_the_graph(run_directory, runtime_image, tmp_path):
+    """This module does not run in the example either."""
+    image = runtime_image("gwflow-ont-parakit")
+    (tmp_path / "reads.sam").write_text(rccx.reads("S1", [rccx.NORMAL, rccx.haplotype({0: 1, 26_500: 2})], depth=20))
+    in_image(image, tmp_path, "samtools view --no-PG -bo alignment.bam reads.sam\nsamtools index alignment.bam")
+    profile = RESOURCES + without("mitoscope", "homozygosity") + images({"parakit": image, "unassessed": runtime_image("gwflow-ont-unassessed")})
+    alignment = {name: tmp_path / name for name in ("alignment.bam", "alignment.bam.bai")}
+    run = run_directory(EXAMPLE, files=rccx.graph_files() | alignment | {"workflow.py": WITH_PARAKIT, "profile.toml": profile})
+    run.run()
+    run.wait()
+    _, fusions = json.loads((run.results / "S1/A3/modules/parakit/result.json").read_text())["loci"]
+    assert [finding["kind"] for finding in fusions["findings"]] == ["fusion"], fusions

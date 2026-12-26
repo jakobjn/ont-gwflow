@@ -49,7 +49,8 @@ If Severus cannot read the alignment, the Task fails.
 ## How Severus runs
 
 - **Without a control sample it calls germline variants**, as its README says ("Without `--control-bam`, only germline variants will be called"). Its authors measured this with HG002.
-- **It needs no panel of normals.** That one removes variants that are common, from the calls that only a tumor has. The panel has an unclear license.
+- **It gets no panel of normals, and the reference bundle has none.** Severus takes the panel for a tumor without a control sample, to leave out the variants that are common in the population. This module looks for the variants that a person
+  was born with. The panel that Severus publishes (`PoN_1000G_hg38.tsv.gz`) is made from 1KG_ONT_VIENNA, whose data reuse policy does not mention clinical use.
 - It reads the alignment as if no read had a haplotype, and gets no phased callset. In our tests, it found the same events with and without haplotypes. With `--phasing-vcf`, version 1.7 wrote the wrong phase set for an event near the
   end of a phase set.
 - It reports no messages to the job log, because they can hold findings. They are in `severus.log` in the work directory of the job. The plots of the events are there too, in `severus/all_SVs/plots`, until the directory is cleaned.

@@ -161,7 +161,7 @@
       "checksum": "git-blob:7910eb2d7968344d44992286a79bc36d1aacba76",
       "version": "Parakit v0.2.0",
       "license": "MIT",
-      "note": "The checksum is the one that the GitHub API lists for this file. The graph is made from HPRC haplotypes, and there is no version without the benchmark samples."
+      "note": "The checksum is the one that the GitHub API lists for this file. The graph has 41 samples of the HPRC. HG001 to HG007, the samples of the benchmark, are not among them."
     },
     "parakit_nodes": {
       "file": "rccx.grch38_hprc.mc.node_info.tsv",
@@ -169,7 +169,7 @@
       "checksum": "git-blob:801a62022189dff9829354470858e17c5058bbe3",
       "version": "Parakit v0.2.0",
       "license": "MIT",
-      "note": "The checksum is the one that the GitHub API lists for this file. The graph is made from HPRC haplotypes, and there is no version without the benchmark samples."
+      "note": "The checksum is the one that the GitHub API lists for this file. The graph has 41 samples of the HPRC. HG001 to HG007, the samples of the benchmark, are not among them."
     },
     "parakit_config": {
       "file": "rccx.grch38_hprc.mc.config.json",
@@ -177,7 +177,7 @@
       "checksum": "git-blob:44e54099f50b05f9594eed3ac9a6ce35ca791587",
       "version": "Parakit v0.2.0",
       "license": "MIT",
-      "note": "The checksum is the one that the GitHub API lists for this file. The graph is made from HPRC haplotypes, and there is no version without the benchmark samples."
+      "note": "The checksum is the one that the GitHub API lists for this file. The graph has 41 samples of the HPRC. HG001 to HG007, the samples of the benchmark, are not among them."
     },
     "parakit_clinvar": {
       "file": "CYP21A2.pathogenic.variant_summary.2024_09_03.tsv",
@@ -218,15 +218,6 @@
       "version": "MitoScope v0.6.3",
       "license": "MIT",
       "note": "The checksum is the one that the GitHub API lists for this file. The k-mers of mitoscope_fasta, as a KMC database of two files."
-    },
-    "severus_pon": {
-      "file": "PoN_1000G_hg38.tsv.gz",
-      "url": "https://raw.githubusercontent.com/KolmogorovLab/Severus/1.7/pon/PoN_1000G_hg38.tsv.gz",
-      "checksum": "git-blob:109303f2333cd28bf8190ae930c4c189112f62f6",
-      "version": "Severus 1.7",
-      "license": "BSD-3-Clause for the repository",
-      "clinical_use": "unclear",
-      "note": "The checksum is the one that the GitHub API lists for this file. It is made from data of 1KG_ONT_VIENNA, whose data reuse policy is about research and publication, and does not mention clinical use. No module reads it: Severus finds the variants of one sample without it."
     },
     "tandem_repeats_bed": {
       "file": "human_GRCh38_no_alt_analysis_set.trf.bed",

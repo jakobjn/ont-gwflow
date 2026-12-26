@@ -26,15 +26,25 @@ Finds long stretches of a chromosome in which both copies are the same, with `bc
 
 ## The rule
 
-1. `bcftools roh` finds the stretches from the genotypes.
-2. A stretch ends where the next variant is more than `max_gap` bases away. Nothing is known about a centromere.
-3. **A deletion looks the same as two equal copies**, because only one copy is left. So the deletions of the merged callset and of the CNV callset are cut out of the stretches, whatever their evidence.
-   `stretches_shortened_by_deletions` counts the stretches that this changed. If no CNV caller judged the chromosome, the finding says that one copy could be missing.
-4. What is left and has at least `min_length` bases is a finding of the kind `same_copies`.
+1. `bcftools roh` finds pieces of a stretch from the genotypes.
+2. A piece ends where the next variant is more than `max_gap` bases away. Nothing is known about a centromere.
+3. Pieces with at most `max_break` bases between them are one stretch. **Without this step, long stretches are missed**, because `bcftools roh` ends a piece at a few wrong variants, such as those of reads from another copy
+   of a repeated sequence. In a public nanopore callset it cut a stretch of 12.3 Mb at four places with together 14,000 bases, and the longest piece had 4.8 Mb.
+4. A stretch whose pieces together have at least `min_length` bases is a finding. The bases between the pieces do not count.
+
+**A deletion looks the same as two equal copies**, because only one copy is left. So every finding says how many of its bases are in deletions of the merged callset and of the CNV callset, whatever their evidence. A deletion never
+hides a stretch: every genome has about three deletions of 50 bases or more in each megabase, and a wrong one can be very long.
+
+| Kind | When |
+| --- | --- |
+| `same_copies` | Deletions cover at most half of the stretch. The text names them from 100,000 bases on. If no CNV caller judged the chromosome, it says that one copy could be missing. |
+| `missing_copy` | Deletions cover more than half of the stretch. The text says that one copy is probably missing. `stretches_that_are_mostly_deletions` counts these findings. |
 
 | Detail | Meaning |
 | --- | --- |
 | `length`, `share_of_chromosome` | The number of bases, and their share of the whole chromosome in the reference |
+| `bases_in_deletions` | The bases of the stretch that at least one deletion covers |
+| `interruptions`, `bases_in_interruptions` | The places between the pieces, where the two copies seem to differ |
 | `checked_for_deletions` | Whether a caller of copy-number variants judged this chromosome |
 | `imprinted_chromosome` | Whether the chromosome is one of the `imprinted_chromosomes`, on which some genes depend on the parent that they come from |
 
@@ -52,8 +62,21 @@ places with a variant, so BCFtools cannot know how common a variant is, and assu
 
 ## What was tested
 
-The tests run the real BCFtools on invented callsets of 30 Mb for each chromosome, with stretches, gaps, deletions, a third copy, one copy, and no variants at all. **It has not run on a real callset**, and no value is validated.
-A sample with a uniparental disomy that another test confirmed is what is missing.
+The tests run the real BCFtools on invented callsets of 30 Mb for each chromosome, with stretches, gaps, a large deletion, ordinary deletions, wrong variants, many short stretches, a third copy, one copy, and no variants at all.
+
+By hand, the program ran on the SNVs of 10 public callsets of the 1000 Genomes Project (nanopore, Clair3), with invented deletions, three in each megabase. It found no stretch of 5 Mb in eight of them, and some in two.
+
+`max_break` was chosen with a script that joins the pieces of `bcftools roh` in the same way. It ran on nine public callsets, seven of them among the ten. The table has the longest stretch of one of them. With 500,000 bases, short
+stretches of ordinary genomes joined: one on chr11 went over 11.5 Mb with 48 interruptions, which were 7.3 Mb of it. No value made a wrong stretch of 5 Mb, because the interruptions do not count.
+
+| `max_break` | The stretch of 12.3 Mb |
+| --- | --- |
+| 0 | Not found |
+| 50,000 | Found, with 4 interruptions |
+| 100,000 | The same |
+| 200,000 | The same, and 0.2 Mb longer |
+
+**No value is validated**, and no callset of this pipeline was used. A sample with a uniparental disomy that another test confirmed is what is missing.
 
 ## Install for a workflow
 

@@ -1,0 +1,11 @@
+name: runtime
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - graphaligner =1.0.20
+  - networkx =3
+  - pyfaidx =0.9
+  - python >=3.12.12,<3.13
+  - samtools =1.25

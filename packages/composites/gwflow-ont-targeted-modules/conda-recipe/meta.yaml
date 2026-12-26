@@ -25,6 +25,7 @@ requirements:
     - gwflow-ont-locityper ==0.1.0 py_0
     - gwflow-ont-mitoscope ==0.1.0 py_0
     - gwflow-ont-modkit ==0.1.0 py_0
+    - gwflow-ont-parakit ==0.1.0 py_0
     - gwflow-ont-module-result ==0.1.0 py_0
     - gwflow-ont-repeats ==0.1.0 py_0
     - gwflow-ont-samples ==0.1.0 py_0

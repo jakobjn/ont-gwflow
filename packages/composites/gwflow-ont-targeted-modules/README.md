@@ -5,6 +5,7 @@ Judges the genes and regions that the callers of the whole genome cannot, and sa
 | Child | Tool package | What it judges |
 | --- | --- | --- |
 | `locityper` | [locityper](../../tools/gwflow-ont-locityper) | Which haplotypes of a pangenome fit genes such as those of HLA best |
+| `parakit` | [parakit](../../tools/gwflow-ont-parakit) | Some known variants of CYP21A2, and its fusions with the pseudogene |
 | `mitoscope` | [mitoscope](../../tools/gwflow-ont-mitoscope) | Small variants and large deletions of the mitochondrial genome |
 | `homozygosity` | [homozygosity](../../tools/gwflow-ont-homozygosity) | Long stretches in which both copies of a chromosome are the same |
 | `repeats` | [repeats](../../tools/gwflow-ont-repeats) | The length of the repeats that the laboratory has chosen, with LongTR and STRdust |
@@ -48,7 +49,7 @@ The result `never_assessed_result` has them, with the cause `always`: SMN1 and S
 
 ## Tests
 
-The [example](example/workflow.py) runs the real tools on invented data, but not Locityper, LongTR, STRdust, Severus, and modkit, because it has no files for them. The tests run each of them on data of its own. Development builds need the images of the tool packages in an `[images]` table in [profile.toml](example/profile.toml), and the k-mers that the README of
+The [example](example/workflow.py) runs the real tools on invented data, but not Locityper, Parakit, LongTR, STRdust, Severus, and modkit, because it has no files for them. The tests run each of them on data of its own. Development builds need the images of the tool packages in an `[images]` table in [profile.toml](example/profile.toml), and the k-mers that the README of
 [mitoscope](../../tools/gwflow-ont-mitoscope#install-for-a-workflow) explains.
 
 Run `./dev check gwflow-ont-targeted-modules` from the repository root. It installs this package and builds the images of the tool packages,

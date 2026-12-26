@@ -11,6 +11,7 @@ TABLE = tomllib.loads((Path(__file__).resolve().parents[2] / "example/profile.to
 REFERENCES = {"fasta": "/bundle/genome.fa", "fai": "/bundle/genome.fa.fai", "mitoscope_fasta": "/bundle/MT.fasta", "mitoscope_kmers_pre": "/bundle/MT.pre",
               "mitoscope_kmers_suf": "/bundle/MT.suf"}
 PANEL = {"locityper_kmers": "/bundle/counts.jf", "locityper_db": "/bundle/panel.tar"}
+GRAPH = {"parakit_graph": "/bundle/graph.gfa", "parakit_nodes": "/bundle/nodes.tsv", "parakit_config": "/bundle/config.json", "parakit_clinvar": "/bundle/clinvar.tsv"}
 ONE = {"memory": "8g", "walltime": "01:00:00"}
 CHILDREN = *MODULES, "unassessed"
 CATALOGUE = [{"id": "HD_HTT", "gene": "HTT", "chrom": "chr4", "start_hg38": 3074876, "stop_hg38": 3074933}]
@@ -35,8 +36,8 @@ class ModuleTests(unittest.TestCase):
         catalogue, regions = Path(directory.name, "catalogue.json"), Path(directory.name, "regions.tsv")
         catalogue.write_text(json.dumps(CATALOGUE))
         regions.write_text(IMPRINTED)
-        self.everything = REFERENCES | PANEL | {"locityper_loci": self.bed, "tandem_repeats_bed": "/bundle/repeats.bed", "strchive_loci": catalogue, "imprinted_regions": regions,
-                                                "versions": {"strchive_loci": "STRchive v1.0.0", "imprinted_regions": "PatMat v1.0.0"}}
+        self.everything = REFERENCES | PANEL | GRAPH | {"locityper_loci": self.bed, "tandem_repeats_bed": "/bundle/repeats.bed", "strchive_loci": catalogue,
+                                                        "imprinted_regions": regions, "versions": {"strchive_loci": "STRchive v1.0.0", "imprinted_regions": "PatMat v1.0.0"}}
 
     def test_validate_before_submission(self):
         for build_invalid in (

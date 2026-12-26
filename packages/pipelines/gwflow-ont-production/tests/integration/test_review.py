@@ -119,6 +119,9 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
                  "Read the result cnv/cnvs.", ">Flag<",
                  "Not assessed: Small variants and large deletions of the mitochondrial genome. The reference bundle has no mitoscope_fasta.",
                  "Long stretches in which both copies of a chromosome are the same: this report cannot show them.", "Read the result modules/homozygosity_result.",
+                 "Inversions, translocations, and complex rearrangements: this report cannot show them.", "Read the result modules/severus_result.",
+                 "Not assessed: The length of repeats that can cause a disease. The laboratory has not chosen which repeats to look at.",
+                 "Not assessed: The methylation of imprinted regions in each haplotype. The science profile of this pipeline switches this module off. The license of modkit allows",
                  "Not assessed: SMN1 and SMN2 (spinal muscular atrophy), PMS2 (Lynch syndrome), GBA1 (Gaucher disease). ",
                  "Checks after the alignment", "Checks after the variant calling", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
         assert text in report, text
