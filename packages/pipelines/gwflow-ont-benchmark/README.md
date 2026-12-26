@@ -131,6 +131,9 @@ The [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) pass a
 The strata are all files of the bundle whose names start with `benchmark_stratum_`. The truth of HG002 is v5.0q, a draft with chrX and chrY. That of the others is v4.2.1, which has only chr1 to chr22.
 So `chrX_PAR` and the like have no truth for them, and the scores say so.
 
+[gwflow-ont-acceptance](../../tools/gwflow-ont-acceptance) decides with the scores of HG003, and with variants that another method confirmed in patients, what a laboratory can claim. It counts no
+scores with the purpose `fit`.
+
 ## Licenses
 
 - The public reads are under CC BY-NC 4.0. See [what a person must decide](#what-a-person-must-decide).

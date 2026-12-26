@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "genome": "HG003",
+  "purpose": "test",
+  "callset": "HG003.A3.tiers_pass",
+  "truth": "v4.2.1",
+  "scorer": "hap.py with vcfeval",
+  "unit": "variants",
+  "min_sv_length": 50,
+  "input": {
+    "truth": {
+      "records": 4000000,
+      "not_pass": 0,
+      "no_alternative": 0,
+      "symbolic": 0,
+      "large": 0,
+      "scored": 4000000,
+      "haploid": 0,
+      "half_missing": 0,
+      "spanning_deletion": 0,
+      "unphased": 0
+    },
+    "calls": {
+      "records": 4000000,
+      "not_pass": 0,
+      "no_alternative": 0,
+      "symbolic": 0,
+      "large": 0,
+      "scored": 4000000,
+      "haploid": 0,
+      "half_missing": 0,
+      "spanning_deletion": 0,
+      "unphased": 0
+    }
+  },
+  "rows": [
+    {
+      "stratum": "all",
+      "type": "SNP",
+      "confident_bases": 2500000000,
+      "truth_tp": 3300000,
+      "truth_fn": 20000,
+      "calls_tp": 3300000,
+      "calls_fp": 10000,
+      "wrong_genotype": 0,
+      "outside_confident": 0,
+      "phase_dependent_fn": null,
+      "phase_dependent_fp": null,
+      "recall": {
+        "value": 0.993976,
+        "reason": null
+      },
+      "precision": {
+        "value": 0.996979,
+        "reason": null
+      }
+    },
+    {
+      "stratum": "all",
+      "type": "INDEL",
+      "confident_bases": 2500000000,
+      "truth_tp": 450000,
+      "truth_fn": 50000,
+      "calls_tp": 450000,
+      "calls_fp": 40000,
+      "wrong_genotype": 0,
+      "outside_confident": 0,
+      "phase_dependent_fn": null,
+      "phase_dependent_fp": null,
+      "recall": {
+        "value": 0.9,
+        "reason": null
+      },
+      "precision": {
+        "value": 0.918367,
+        "reason": null
+      }
+    }
+  ],
+  "limitations": [
+    "HG003 is the father of HG002, so half of the variants of HG003 are also in a genome that rules are fitted on."
+  ]
+}

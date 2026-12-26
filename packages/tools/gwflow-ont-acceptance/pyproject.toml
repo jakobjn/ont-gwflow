@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gwflow-ont-acceptance"
+version = "0.1.0"
+description = "Judge whether the evidence supports the accuracy that a laboratory claims for a release"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gwflow>=1.2.0,<2",
+    "gwflow-ont-release-manifest==0.1.0",
+    "gwflow-ont-samples==0.1.0",
+    "gwflow-ont-scores==0.1.0",
+]
+
+[project.scripts]
+gwflow-ont-acceptance = "gwflow_ont_acceptance.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gwflow_ont_acceptance = ["criteria.schema.json", "evidence.schema.json", "image-manifest.json"]

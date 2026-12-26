@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "genome": "HG002",
+  "purpose": "fit",
+  "callset": "HG002.A3.tiers_pass",
+  "truth": "v5.0q",
+  "scorer": "truvari",
+  "min_length": 50,
+  "input": {
+    "truth": {
+      "records": 10000,
+      "not_accepted": 0,
+      "no_alternative": 0,
+      "shorter": 0,
+      "without_length": 0,
+      "without_truth": [],
+      "read_depth": 0,
+      "not_a_copy": 0,
+      "far": 0,
+      "scored": 10000
+    },
+    "calls": {
+      "records": 10000,
+      "not_accepted": 0,
+      "no_alternative": 0,
+      "shorter": 0,
+      "without_length": 0,
+      "without_truth": [],
+      "read_depth": 0,
+      "not_a_copy": 0,
+      "far": 0,
+      "scored": 10000
+    }
+  },
+  "rows": [
+    {
+      "stratum": "all",
+      "type": "DEL",
+      "size": "all",
+      "confident_bases": 2500000000,
+      "truth_tp": 9950,
+      "truth_fn": 50,
+      "calls_tp": 9950,
+      "calls_fp": 50,
+      "outside_confident": 0,
+      "truth_tp_refined": 0,
+      "calls_tp_refined": 0,
+      "genotype_right": 9950,
+      "genotype_wrong": 0,
+      "genotype_missing": 0,
+      "genotype_not_compared": 0,
+      "recall": {
+        "value": 0.995,
+        "reason": null
+      },
+      "precision": {
+        "value": 0.995,
+        "reason": null
+      }
+    },
+    {
+      "stratum": "all",
+      "type": "DEL",
+      "size": "50-99",
+      "confident_bases": 2500000000,
+      "truth_tp": 4000,
+      "truth_fn": 0,
+      "calls_tp": 4000,
+      "calls_fp": 0,
+      "outside_confident": 0,
+      "truth_tp_refined": 0,
+      "calls_tp_refined": 0,
+      "genotype_right": 4000,
+      "genotype_wrong": 0,
+      "genotype_missing": 0,
+      "genotype_not_compared": 0,
+      "recall": {
+        "value": 1.0,
+        "reason": null
+      },
+      "precision": {
+        "value": 1.0,
+        "reason": null
+      }
+    }
+  ],
+  "limitations": [
+    "The ONT model of DeepVariant 1.10 was trained on this genome, without chr20 to chr22, so its scores here are better than on a new genome."
+  ]
+}

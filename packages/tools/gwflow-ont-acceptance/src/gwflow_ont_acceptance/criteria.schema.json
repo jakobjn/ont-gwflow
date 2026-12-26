@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:acceptance-criteria:1",
+  "title": "Criteria for the acceptance of a release",
+  "description": "What the laboratory wants to claim, fixed before the validation. Nothing here has a default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "fixed_on", "other_basecall_models", "classes"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "name": {"description": "The document of the laboratory that holds the criteria", "type": "string", "minLength": 1},
+    "fixed_on": {"description": "The date on which the criteria were fixed, such as 2027-01-10", "type": "string", "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}"},
+    "other_basecall_models": {
+      "description": "Whether evidence from reads of a basecall model counts that the release does not accept for patients, such as the public reads of GIAB",
+      "type": "string",
+      "enum": ["count", "do_not_count"]
+    },
+    "classes": {
+      "description": "Every class of variants that a report can show. A class that is missing here is not validated.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "title", "sensitivity", "precision", "scores"],
+        "properties": {
+          "key": {"description": "Lowercase letters, digits, and underscores", "type": "string", "pattern": "[a-z0-9_]+"},
+          "title": {"description": "The class as a report names it", "type": "string", "minLength": 1},
+          "sensitivity": {"$ref": "#/$defs/criterion", "description": "The share of the known variants that is found", "type": "object"},
+          "precision": {"$ref": "#/$defs/criterion", "description": "The share of the calls that is true. Null if the laboratory sets no target.", "type": ["object", "null"]},
+          "scores": {
+            "description": "The scores of a benchmark genome that belong to this class, or null",
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["callset", "scorer", "stratum", "type", "size"],
+            "properties": {
+              "callset": {"description": "The key of the callset without the genome, such as A3.tiers_pass", "type": "string", "minLength": 1},
+              "scorer": {"description": "As in the scores, such as hap.py with vcfeval", "type": "string", "minLength": 1},
+              "stratum": {"description": "As in the scores, such as all", "type": "string", "minLength": 1},
+              "type": {"description": "As in the scores, such as SNP", "type": "string", "minLength": 1},
+              "size": {"description": "As in the scores of large variants, such as 1000-9999. Null for small variants.", "type": ["string", "null"], "minLength": 1}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "criterion": {
+      "additionalProperties": false,
+      "required": ["target", "shown_by"],
+      "properties": {
+        "target": {"description": "A share between 0 and 1, which the lower bound must reach", "type": "number"},
+        "shown_by": {
+          "description": "The evidence that decides: the scores of a benchmark genome, or what another method confirmed in patients. The two are never added.",
+          "type": "string",
+          "enum": ["scores", "confirmed"]
+        }
+      }
+    }
+  }
+}
