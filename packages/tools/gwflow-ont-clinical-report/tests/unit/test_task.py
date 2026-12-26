@@ -260,18 +260,21 @@ class ReportTests(unittest.TestCase):
         # The reader learns which kinds of variants were validated, and that nothing is known about the others.
         self.assertIn("This release was validated for these classes of variants: Small deletions. Nothing shows how well it finds any other kind",
                       page.sections["Reported variants"])
-        self.assertIn(["Small deletions", "at least 99.14% (target 99%), 350 of 350 in 12 people", "No target was set"], page.rows)
+        self.assertIn(["Small deletions", "At least 99.14% (target 99%), 350 of 350 in 12 people", "No target was set"], page.rows)
 
     def test_a_class_that_was_not_validated_keeps_the_mark_in_every_part(self):
         """The evidence shows small deletions only, so no part of the report may read as if the others were validated too."""
         few = validated("Large deletions", claimable=False, right=40, total=40, lower_bound=0.927842, reason="Too few known variants.")
-        page = self.page(acceptance=Acceptance("ACC-7", "2027-03-01", [validated("Small deletions"), few, few | {"title": "Copy-number variants"}]))
+        none = validated("Copy-number variants", claimable=False, right=0, total=0, lower_bound=0.0, reason="No evidence counts.")
+        page = self.page(acceptance=Acceptance("ACC-7", "2027-03-01", [validated("Small deletions"), few, none]))
         self.assertGreater(len(page.sections), 4)
         for title, text in page.sections.items():
             self.assertTrue(text.startswith(f"{title} {MARK}: Large deletions; Copy-number variants. The acceptance record covers only other classes."), text[:300])
         self.assertTrue(page.title.startswith(f"{MARK}: Large deletions; Copy-number variants"))
         self.assertIn("these classes of variants: Small deletions. Nothing", page.sections["Reported variants"])
-        self.assertIn(["Large deletions", "Not validated. Too few known variants.", "No target was set"], page.rows)
+        # The reader still sees what the evidence shows.
+        self.assertIn(["Large deletions", "Not validated. Too few known variants. At least 92.78% (target 99%), 40 of 40 in 12 people", "No target was set"], page.rows)
+        self.assertIn(["Copy-number variants", "Not validated. No evidence counts.", "No target was set"], page.rows)
 
     def test_a_reported_variant_is_taken_from_its_callset(self):
         page = self.page(candidates=[candidate(comment="Fits the referral"), candidate(200, "C", "G"), candidate(300, "C", "T", "leave_out"), candidate(310, "C", "T"),

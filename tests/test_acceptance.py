@@ -74,11 +74,11 @@ def test_an_accepted_release_takes_the_mark_off_the_report(evaluated, written_re
     assert read_acceptance(changed, release, local_images=False) == "The release manifest changed after the acceptance."
 
     report = written_report(read_acceptance(manifest, release, local_images=False))
-    assert "ACC-7, 2027-03-01" in report and "at least 95.04% (target 95%), 59 of 59 in 12 people" in report
+    assert "ACC-7, 2027-03-01" in report and "At least 95.04% (target 95%), 59 of 59 in 12 people" in report
     assert "validated for these classes of variants: Class snv." in report
     if unclaimed:
         assert report.count(MARK) == report.count(f"{MARK}: {unclaimed}") > 4
-        assert "58 known variants are too few to show the target. 1 more is needed" in report
+        assert "58 known variants are too few to show the target. 1 more is needed, if all of them are found. At least 94.96%" in report
     else:
         assert MARK not in report
 

@@ -291,14 +291,18 @@ def write_origin(page, record, runs, request):
 
 
 def performance(measure):
-    """What the validation showed. The bound is rounded down, because 98.999% must not look like 99%."""
+    """What the validation showed, also if it was not enough. The bound is rounded down, because 98.999% must not look like 99%."""
     if measure is None:
         return "No target was set"
+    parts = []
     if not measure["shown"]:
-        return f"Not validated. {measure['reason']}"
-    bound = (Decimal(repr(measure["lower_bound"])) * 100).quantize(Decimal("0.01"), ROUND_FLOOR)
-    people = f"{measure['samples']:,} {'person' if measure['samples'] == 1 else 'people'}"
-    return f"at least {bound}% (target {float(100 * Decimal(repr(measure['target']))):g}%), {measure['right']:,} of {measure['total']:,} in {people}"
+        parts.append(f"Not validated. {measure['reason']}")
+    if measure["total"]:
+        bound = (Decimal(repr(measure["lower_bound"])) * 100).quantize(Decimal("0.01"), ROUND_FLOOR)
+        target = float(100 * Decimal(repr(measure["target"])))
+        people = f"{measure['samples']:,} {'person' if measure['samples'] == 1 else 'people'}"
+        parts.append(f"At least {bound}% (target {target:g}%), {measure['right']:,} of {measure['total']:,} in {people}")
+    return " ".join(parts)
 
 
 def write_review(page, signatures):

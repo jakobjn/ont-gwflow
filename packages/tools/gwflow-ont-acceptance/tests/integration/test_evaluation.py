@@ -48,7 +48,7 @@ def test_the_page_for_a_person_says_the_same(run_directory, runtime_image):
     assert "299 of 299 known variants found, in 12 people. This shows at least 99.00%." in text
     assert "298 of 298 known variants found, in 12 people. This shows at least 98.99%." in text, "It is 98.9998%"
     assert "The 298 known variants are too few to show the target. 1 more is needed" in text
-    assert "2 without a result" in text
+    assert "2 without a result" in text and "judges the sensitivity and the precision only" in text
     for limitation in json.loads((run.results / "acceptance/evaluation.json").read_text())["limitations"]:
         assert limitation in text
     assert "<script" not in text and "&lt;script" in text and "&amp;lt;" in text and "VAL-&lt;b&gt;" in text

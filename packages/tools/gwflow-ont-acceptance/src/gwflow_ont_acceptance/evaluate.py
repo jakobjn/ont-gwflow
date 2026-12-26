@@ -20,6 +20,8 @@ LIMITATIONS = [
     "other people. So read the number of people beside it.",
     "The bound is only right if the number of variants was fixed before the first result. Variants that are added to a failed validation until it passes "
     "show nothing.",
+    "This judges the sensitivity and the precision only. The agreement of repeated runs, the lowest depth that is enough, and each type of specimen need their "
+    "own studies.",
     "A person stated which release made the evidence, which basecall model its reads have, and that no confirmed variant helped to choose a rule. Nothing "
     "checks this.",
 ]

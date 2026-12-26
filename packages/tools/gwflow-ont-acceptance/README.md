@@ -30,11 +30,12 @@ cannot be claimed. **Production has more conditions, and one of them cannot be m
 
 ## What the laboratory decides
 
-Nothing here has a default, and a file without one of these is refused. The numbers in the example are invented.
+Nothing here has a default, and a file without one of these is refused. The numbers in the example are invented. The design of the pipeline proposes more than 99% for SNVs, and more than 98%
+for indels, structural and copy-number variants, and repeat expansions. It also says that some laboratories accept 95 to 98%. The laboratory has to confirm them.
 
 | Field of the [criteria](src/gwflow_ont_acceptance/criteria.schema.json) | Question |
 | --- | --- |
-| `classes` | Which classes of variants can a report show? A class that is missing here does not appear in the evaluation, so nobody is warned about it. |
+| `classes` | Which classes of variants can a report show? A class that is missing here does not appear in the evaluation, so nobody is warned about it. A class can also be one range of lengths or one kind of region, such as indels in homopolymers. |
 | `sensitivity.target` | Which share of the known variants must be found at least? |
 | `precision.target` | Which share of the calls must be true at least? Or `"precision": null` for no target. |
 | `shown_by` | Which evidence decides: `scores` of a benchmark genome, or variants that another method `confirmed` in patients? |
@@ -69,6 +70,7 @@ that is good enough.
 
 ## What the numbers cannot show
 
+- **They are only the sensitivity and the precision.** The design also asks for repeated runs, the lowest depth that is enough, every type of specimen, and the ranking of variants. A person judges these.
 - **The bound takes the variants for independent.** Those of one person are not. Three million SNVs of one genome give a very narrow bound, and say little about other people. So each number has the number of people
   beside it.
 - **The number of variants must be fixed before the first result.** If a laboratory adds variants until the target is reached, the 95% no longer hold. The program cannot see this.
