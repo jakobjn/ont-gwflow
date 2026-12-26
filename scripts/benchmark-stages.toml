@@ -18,6 +18,7 @@
 # It has no modules either, and so no integrated callset.
 "modules.*" = "B6"
 "integration.*" = "B6"
+"annotation.*" = "B6"
 # These decide the karyotype, which DeepVariant reads.
 "alignment_gate.min_depth_mapping_quality" = "B3"
 "alignment_gate.min_karyotype_depth" = "B3"
@@ -53,10 +54,12 @@
 "strchive_*" = "B6"
 "imprinted_*" = "B6"
 "colorsdb_*" = "B6"
-"gnomad_sv_*" = "B6"
+"gnomad_*" = "B6"
 "ont1000g_sv_vcf" = "B6"
 "clinvar_vcf" = "B6"
 "exomiser_*" = "B6"
-"svanna_db" = "B6"
-"vep_cache" = "B6"
+"svanna_*" = "B6"
+"hpo_*" = "B6"
+"mim2gene" = "B6"
+"gene_*" = "B6"
 "annotsv_annotations" = "B6"

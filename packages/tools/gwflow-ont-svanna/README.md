@@ -54,7 +54,7 @@ What was measured on 2026-12-26 with the real database 2605 and invented variant
 
 **The whole table has never been made or read here**, so both defaults for the memory are guesses:
 
-- `SimilarityResources`: 48 GB and 12 hours. With 3 GB for Java, SvAnna was stopped for lack of memory after two minutes. The release 2026-12-09 of HPO has 19,254 symptoms, and up to 27 million pairs of them have something in common.
+- `SimilarityResources`: 48 GB and 12 hours, with one core. With 3 GB for Java, SvAnna was stopped for lack of memory after two minutes. The release 2026-12-09 of HPO has 19,254 symptoms, and up to 27 million pairs of them have something in common.
 - `Resources`: 32 GB and 4 hours, because SvAnna reads the whole table into memory for each sample.
 
 Java gets three quarters of the memory of the job. Each job of a sample unpacks its own copy of the database, 1.4 GB, into its work directory, and removes it at the end.

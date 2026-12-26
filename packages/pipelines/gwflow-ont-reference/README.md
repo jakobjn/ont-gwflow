@@ -1,7 +1,7 @@
 # gwflow-ont-reference
 
 The reference pipeline fetches the published files of a release, checks them, indexes the genome and the graphs, builds a panel of haplotypes
-at hard loci, and writes a bundle manifest. Everything except the genome is optional. Production and benchmark read references only
+at hard loci and a table of related symptoms, and writes a bundle manifest. Everything except the genome is optional. Production and benchmark read references only
 through that manifest.
 
 ## Build a release
@@ -27,6 +27,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | `minigraph` | `minigraph/KEY/` | name of the graph and a digest. Only for a definition with an [SV graph](#add-an-sv-graph) |
 | `vg`, `vg_map` | `vg/KEY/`, `vg_map/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
 | `locityper_kmers`, `locityper_db` | `locityper/KEY/` | `fasta` or name of the VCF, and a digest. Only for a definition with a [locus panel](#add-a-locus-panel) |
+| `svanna_similarity` | `svanna/KEY/` | `hpo_json` and a digest. Only for a definition with [the diseases of each gene](#add-the-table-of-related-symptoms) |
 | `windows` | `windows/KEY/` | `depth_regions` and a digest. Only for a definition with [windows for the depth](#the-windows-for-the-depth) |
 | `samples` | `samples/KEY/` | `leave_one_out` and a digest. Only for a definition with [files for the benchmark](#add-files-for-the-benchmark) |
 | `bundle` | `bundles/RELEASE/` | release |
@@ -59,7 +60,7 @@ such reads. Production refuses reads from any other model. The definition of the
 
 ### The human genome
 
-[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 85 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the genes, the graphs of the HPRC, the panels of
+[GRCh38_GIABv3.json](definitions/GRCh38_GIABv3.json) has 90 sources of 69 GB in all: the genome and its pseudoautosomal regions, the regions for the depth windows, the bins of QDNAseq, the genes, the graphs of the HPRC, the panels of
 the modules and of the contamination check, the databases for annotation, and the truth sets and strata of GIAB, whose names start with `benchmark_`. Every checksum is from the publisher.
 Every file named `benchmark_stratum_…` is a stratum of the benchmark. The 15 files of the release are a choice from the 1.3 GB of GIAB's archive; add others in the same way.
 Apart from the ten files behind the [depth windows](#the-windows-for-the-depth) and the genes, nothing has been fetched yet, and no human graph has been indexed.
@@ -151,6 +152,14 @@ Locityper genotypes hard loci with the haplotypes of a pangenome. Add the varian
 [gwflow-ont-locityper](../../tools/gwflow-ont-locityper#the-inputs) states what the files must look like. `site.toml` needs
 `[resources.locityper]`, and a development build also the image `locityper`. This has been run with the real Locityper on a synthetic genome only.
 
+### Add the table of related symptoms
+
+[SvAnna](../../tools/gwflow-ont-svanna) orders structural variants by the symptoms of the patient, and reads a table of all pairs of symptoms that have something in common. The table depends on the ontology and not on a sample, so production never makes it.
+The human definition already has three of its four sources: `hpo_json`, `hpo_annotations`, and `gene_names`. Add NCBI's `mim2gene_medgen` as `mim2gene`, and the pipeline makes the table, `svanna_similarity`. Without `mim2gene` it makes none, and SvAnna does not run in production.
+NCBI replaces that file every day and publishes no checksum, so [the laboratory has to keep one copy](#the-human-genome).
+
+`site.toml` needs `[resources.svanna]`, and a development build also the image `svanna`. **Nobody has made the whole table here. The default of 48 GB and 12 hours is a guess**, because 3 GB were not enough. A test makes the table of eight invented symptoms with the real SvAnna.
+
 A release can have any of these parts. `site.toml` may keep the settings for a part that a release lacks.
 
 ### Add files for the benchmark
@@ -181,4 +190,4 @@ Parakit's graph of the RCCX locus does not need this. It has 41 samples of the H
 
 Run `./dev check gwflow-ont-reference` from the repository root. `run_local.py` executes the example with the real tools and
 compares the results with [fixtures/reference](../../../fixtures/reference). `test_leave_one_out.py` runs the real tools on a synthetic
-pangenome of three samples. The other tests only plan.
+pangenome of three samples, and `test_symptoms.py` the real SvAnna on an invented ontology. The other tests only plan.

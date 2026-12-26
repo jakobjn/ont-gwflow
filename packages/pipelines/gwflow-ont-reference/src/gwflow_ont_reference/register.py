@@ -4,16 +4,18 @@ from gwflow_ont_minimap2 import INDEX_FILES, IndexParameters, ReferenceFasta, mi
 from gwflow_ont_minimap2 import Resources as IndexResources
 from gwflow_ont_reference_fetch import BundledFile, FetchParameters, SourceFile, reference_fetch, reference_manifest
 from gwflow_ont_reference_fetch import Resources as FetchResources
+from gwflow_ont_svanna import SimilarityResources
 from gwflow_ont_vg_giraffe import Resources as VgResources
 
 from .depth_windows import register_windows
 from .leave_one_out import PREFIXES, register_samples
 from .locityper import LOCI, VCF, register_locityper
 from .minigraph import GFA, register_minigraph
+from .svanna import DISEASE_GENES, register_similarity
 from .vg import GBZ, register_vg
 
 STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "minigraph": GraphResources, "vg": VgResources,
-          "locityper": PanelResources, "manifest": FetchResources}
+          "locityper": PanelResources, "svanna": SimilarityResources, "manifest": FetchResources}
 # What is made of the pangenome, which is optional: the source of each stage, and the function that registers its Tasks
 PANGENOME = {"minigraph": (GFA, register_minigraph), "vg": (GBZ, register_vg), "locityper": (VCF, register_locityper)}
 
@@ -21,12 +23,16 @@ PANGENOME = {"minigraph": (GFA, register_minigraph), "vg": (GBZ, register_vg), "
 def register_reference(gwf, definition, *, resources, images=None):
     """Register the Tasks of a reference release.
 
-    They fetch every source, index the FASTA and the graphs, build the panels, and write the manifest.
+    They fetch every source, index the FASTA and the graphs, build the panels and the table of related symptoms, and write the manifest.
     `resources` holds the cores, memory, and walltime of every stage. `images` names local images by package.
     A stage that the definition does not need may have settings, so that a site profile can serve several releases.
     """
     builds = pangenome_builds(definition)
-    needed = [stage for stage in STAGES if stage in builds or stage not in PANGENOME]
+    makes_similarity = DISEASE_GENES in definition.sources
+    unused = PANGENOME.keys() - builds.keys()
+    if not makes_similarity:
+        unused |= {"svanna"}
+    needed = [stage for stage in STAGES if stage not in unused]
     if not set(needed) <= resources.keys() <= STAGES.keys():
         raise ValueError(f"Provide resources for {', '.join(needed)}, not {', '.join(resources)}")
     resources = {stage: STAGES[stage](**options) for stage, options in resources.items()}
@@ -68,6 +74,8 @@ def register_reference(gwf, definition, *, resources, images=None):
         _, register = PANGENOME[stage]
         for prefix in prefixes:
             files |= register(gwf, definition, files, prefix=prefix, resources=resources[stage], image=images.get(stage))
+    if makes_similarity:
+        files |= register_similarity(gwf, definition, files, resources=resources["svanna"], image=images.get("svanna"))
     if definition.depth_windows:
         files |= register_windows(gwf, definition, files, resources=resources["manifest"], image=images.get("fetch"))
     if definition.leave_one_out:

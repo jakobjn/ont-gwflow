@@ -1,5 +1,6 @@
 import json
 import shlex
+from dataclasses import asdict
 from importlib.resources import files
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def term_similarity(*, ontology: Ontology, resources: SimilarityResources = Simi
     staged = _ontology(ontology)
     versions = json.dumps({"svanna": "1.2.1"}, indent=2)
     task = Task(inputs=[*staged.values()])
-    target = task.target("table", inputs=[*staged.values()], stage_as=staged, outputs=[TABLE, "versions.json"], cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
+    target = task.target("table", inputs=[*staged.values()], stage_as=staged, outputs=[TABLE, "versions.json"], **asdict(resources), image=_image(image))
     # SvAnna downloads each of the four files that is not there. All of them are, so it uses no network.
     script = f"""mkdir -p data/phenotype
 for name in {shlex.join(staged)}; do ln -s "../../$name" "data/phenotype/$name"; done
@@ -98,7 +99,7 @@ def svanna(*, callset: IntegratedCallset, referral: object, database: Database, 
         raise ValueError("Provide the file with the referral of the sample")
     staged = {"integrated.vcf.gz": callset.vcf, "referral.json": referral, "svanna.zip": database.archive, TABLE: database.similarity} | _ontology(database.ontology)
     task = Task(inputs=[*staged.values()])
-    target = task.target("judge", inputs=[*staged.values()], stage_as=staged, outputs=[*RETAINED.values()], cores=resources.cores, memory=resources.memory, walltime=resources.walltime, image=_image(image))
+    target = task.target("judge", inputs=[*staged.values()], stage_as=staged, outputs=[*RETAINED.values()], **asdict(resources), image=_image(image))
     prioritize = _svanna(resources.heap, "prioritize", "--data-directory", "data", "--phenopacket", "phenopacket.json", "--vcf", "given.vcf", "--out-dir", "judged", "--prefix", "result", "--output-format", "tsv",
                          "--uncompressed-output", "--n-threads", str(resources.cores), "--frequency-threshold", f"{100 * parameters.frequent_share:.10g}", "--overlap-threshold", f"{100 * parameters.min_overlap:.10g}")
     script = f"""umask o=

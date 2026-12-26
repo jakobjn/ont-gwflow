@@ -4,13 +4,6 @@
       "file": "locityper_loci.bed",
       "unconfirmed": "The laboratory must choose the loci. The authors of Locityper publish a finished database, but no list of loci. Without this file no panel is built, and the module does not run. Choose loci of at least 10,000 bases, and none in the regions of SMN1, SMN2, PMS2, and GBA1, which production refuses."
     },
-    "vep_cache": {
-      "file": "homo_sapiens_vep_116_GRCh38.tar.gz",
-      "url": "https://ftp.ensembl.org/pub/release-116/variation/indexed_vep_cache/homo_sapiens_vep_116_GRCh38.tar.gz",
-      "version": "Ensembl 116",
-      "license": "No restrictions by Ensembl. Data of third parties may have some (https://www.ensembl.org/info/about/legal/disclaimer.html)",
-      "unconfirmed": "Ensembl publishes only the output of `sum` (56036 26996736), which has 16 bits and identifies no file."
-    },
     "annotsv_annotations": {
       "file": "Annotations_Human_3.5.tar.gz",
       "url": "https://cstb-icube.fr/~geoffroy/Annotations/Annotations_Human_3.5.tar.gz",
@@ -18,7 +11,27 @@
       "license": "Not stated",
       "clinical_use": "unclear",
       "note": "The license of AnnotSV itself is GPL-3.0. Nothing found states one for the annotations, which come from several databases.",
-      "unconfirmed": "No checksum is published. The URL is from the Makefile of AnnotSV v3.5.11."
+      "unconfirmed": "No checksum is published. The URL is from the Makefile of AnnotSV v3.5.11. Without this file AnnotSV does not run, and the result of each sample says so."
+    },
+    "mim2gene": {
+      "file": "mim2gene_medgen",
+      "url": "https://ftp.ncbi.nlm.nih.gov/gene/DATA/mim2gene_medgen",
+      "version": "The date of the download",
+      "license": "No restrictions by NCBI. It has numbers of OMIM (https://www.ncbi.nlm.nih.gov/home/about/policies/)",
+      "clinical_use": "unclear",
+      "note": "The genes of each disease of OMIM, for SvAnna. NCBI refers to the terms of OMIM for data of OMIM.",
+      "unconfirmed": "NCBI replaces the file every day and publishes no checksum. The laboratory has to keep one copy and its checksum, and to look at the terms of OMIM. Without this file no table of related symptoms is made, and SvAnna does not run."
+    },
+    "gene_panels": {
+      "file": "gene_panels.tsv",
+      "unconfirmed": "The laboratory must make this table with the columns panel and gene, with the panel names of its referrals. Without it a gene panel has no effect on the ranking, and the result says so."
+    },
+    "gnomad_small_vcf": {
+      "file": "gnomad.genomes.v4.1.sites.small.vcf.gz",
+      "version": "gnomAD v4.1",
+      "license": "CC0 1.0",
+      "note": "Made from the files of gnomAD for each chromosome (https://gnomad.broadinstitute.org/data). The README of gwflow-ont-known-variants has the commands.",
+      "unconfirmed": "The files of gnomAD have 563 GB together. The laboratory must make this smaller file of about 9 GB from them once. Without it there is no short-read frequency for a small variant, and the result says so."
     },
     "pathstr_controls": {
       "file": "pathstr_controls",
