@@ -34,6 +34,9 @@ A repeat is *no finding* only if both tools found each copy, every length is in 
 - The number of units is a whole number: the bases of the allele without the part of a unit that the region has in the reference.
 - `reads_across_…` has the number of reads that cross each repeat. Nothing is judged by a depth, except by the smallest number of reads for which STRdust reports a copy (`min_reads`).
 
+**The module has the last word about small and structural variants in the chosen repeats**, because the other callers cannot measure a length there. The [integration](../gwflow-ont-integration) gives their calls in these places the tier
+`check`. A finding is no variant in a VCF file, because it is a length and not a sequence, so it is only in the list of findings.
+
 ## When a repeat is not assessed
 
 | Reason | What the tools do then |

@@ -37,6 +37,9 @@ rearrangements too. So most samples have findings here, and nothing says which o
 
 Two calls are of the same junction if both places differ by at most `max_distance` bases. Their directions are not compared, because callers describe them in different ways.
 
+**The module decides about no call of the merged callset**, because its loci are whole chromosomes. Each junction is also a variant of its finding, with the names of the records that are the same event. The
+[integration](../gwflow-ont-integration) links them, and adds the junctions that the merged callset does not have.
+
 Deletions, insertions, and duplications that belong to no event are left to the merged callset. `left_to_the_callset` counts them, and `severus.vcf` has them.
 
 ## When nothing is assessed

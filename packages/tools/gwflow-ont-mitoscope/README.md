@@ -21,6 +21,9 @@ Finds small variants and large deletions of the mitochondrial genome with the st
 | `large_deletions` | Findings of the kind `mitochondrial_deletion` with `length`, `share`, and `reads` |
 | `origin` | Always not assessed, see [below](#the-ends-of-the-circular-genome) |
 
+**The module has the last word about small and structural variants of `chrM`.** No other caller of this pipeline looks for them there. Should a callset have such a variant anyway, the [integration](../gwflow-ont-integration)
+gives it the tier `check`, unless this module found it too. Each finding is a variant too, with its `share`, and the integration adds it to the callset.
+
 ## The reference
 
 `chrM` of GRCh38 is the revised Cambridge Reference Sequence (rCRS, NC_012920.1, 16,569 bases), and so is `MT.fasta` of MitoScope. **Positions are therefore those of the rCRS**, which reports and databases use. The job
