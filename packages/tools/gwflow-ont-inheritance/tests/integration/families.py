@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from gwflow import Workflow
-from gwflow_ont_inheritance import ComparisonParameters, NotCompared, Parent, Person, Reference, Resources, inheritance
+from gwflow_ont_inheritance import ComparisonParameters, Person, Reference, Resources, inheritance
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_samples import AlignedSample, Callset
 
@@ -21,10 +21,9 @@ def files(person):
 
 
 for name, case in given["cases"].items():
-    parents = {role: NotCompared(says) if isinstance(says, str) else Parent(*files(role), secondary_findings=says) for role, says in case["parents"].items()}
-    compared = any(isinstance(parent, Parent) for parent in parents.values())
+    parents = {role: Person(*files(role)) if role in case["compared"] else None for role in ("mother", "father")}
     gwf.task(
-        inheritance(family="F1", child=Person(*files("child")), **parents, check=f"{name}.check.json" if compared else None,
+        inheritance(family="F1", child=Person(*files("child")), **parents, parents=f"{name}.parents.json", check=f"{name}.check.json" if case["compared"] else None,
                     joint=Callset("F1.A3", "joint.vcf.gz", "joint.vcf.gz.tbi") if case["joint"] else None,
                     reference=Reference("genome.fa", "genome.fa.fai", "repeats.bed", "par.bed"), parameters=ComparisonParameters(**given["parameters"]),
                     resources=Resources(cores=2, memory="2g"), image=os.environ["WORKFLOW_SIF"]),

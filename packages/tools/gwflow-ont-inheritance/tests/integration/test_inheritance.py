@@ -3,6 +3,7 @@
 import csv
 import gzip
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from gwflow_ont_samples import schema_problems
 from invented_reads import GENOME, Family, joint_calls, prepare
 
 PARAMETERS = {"max_distance": 500, "min_similarity": 0.7, "min_overlap": 0.5, "min_mapping_quality": 5, "long_run": 7, "votes_each_side": 5, "min_agreement": 0.8, "modules": ["repeats"]}
-BOTH = {"mother": True, "father": False}
+BOTH = {"mother": {"secondary_findings": True}, "father": {"secondary_findings": False}}
 
 
 class Result:
@@ -50,8 +51,11 @@ def compare(run_directory, runtime_image, tmp_path):
     def compare(family, cases=None, files={}, **parameters):
         cases = cases or {"F1": {}}
         given = prepare(runtime_image("gwflow-ont-inheritance"), runtime_image("gwflow-ont-minimap2"), tmp_path, family) | files
-        given["family.json"] = {"parameters": PARAMETERS | parameters, "cases": {name: {"parents": case.get("parents", BOTH), "joint": "joint.vcf.gz" in files} for name, case in cases.items()}}
+        parents = {name: case.get("parents", BOTH) for name, case in cases.items()}
+        given["family.json"] = {"parameters": PARAMETERS | parameters, "cases": {
+            name: {"compared": case.get("compared") or [role for role, says in parents[name].items() if "cause" not in says], "joint": "joint.vcf.gz" in files} for name, case in cases.items()}}
         for name, case in cases.items():
+            given[f"{name}.parents.json"] = parents[name]
             given[f"{name}.check.json"] = {"schema_version": 1, "outcome": case.get("outcome", "fits"), "segments": case.get("segments", [])}
         run = run_directory(Path(__file__).with_name("families.py"), files=given, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-inheritance")}, cores=2, memory="4g")
         run.run()
@@ -345,7 +349,7 @@ def test_one_parent_a_question_of_the_laboratory_and_no_parent(compare):
     segment = {"chromosome": "chr2", "start": 0, "end": 30_000, "missing": "mother", "kind": "missing_copy", "informative": 40, "not_shared": 20}
     run, found = compare(family, {
         "both": {}, "not_checked": {"outcome": "not_checked"}, "does_not_fit": {"outcome": "does_not_fit", "segments": [segment]},
-        "mother_alone": {"parents": {"mother": True, "father": "stopped"}}, "nobody": {"parents": {"mother": "closed", "father": "not_listed"}}})
+        "mother_alone": {"parents": BOTH | {"father": {"cause": "stopped"}}}, "nobody": {"parents": {"mother": {"cause": "closed"}, "father": {"cause": "not_listed"}}}})
 
     alone = found["mother_alone"]
     assert alone.says("mother_0", "father_0", "one_of_two", "new_on_X") == {
@@ -373,7 +377,9 @@ def test_one_parent_a_question_of_the_laboratory_and_no_parent(compare):
 
     # No name of a file, no state of a job, and no message says which family it was.
     logs = "".join(path.read_text() for path in run.path.rglob("*") if path.is_file() and path.suffix in (".stdout", ".stderr", ".log") and path.name != "workers.log")
-    assert [line for line in logs.splitlines() if not line.startswith("Task inheritance__") and "gocryptfs" not in line] == []
+    # The names of the cases are in the first lines. The other lines are of Apptainer, and of micromamba, whose jobs wait for each other.
+    said = [line for line in logs.splitlines() if not line.startswith("Task inheritance__")]
+    assert not [line for line in said if re.search("mother|father|parent|child|family|fit|belong|check|closed|stopped|listed|withheld|consent|sample|chr", line, re.IGNORECASE)], said
     assert [*sorted(path.name for path in (run.results / "both").iterdir())] == [*sorted(path.name for path in (run.results / "does_not_fit").iterdir())]
 
 
@@ -435,3 +441,11 @@ def test_a_parent_without_a_call_can_still_have_given_a_large_variant(compare):
     family.say("father", "in_both", call=None)
     _, found = compare(family)
     assert found["F1"].says() == {"in_both": ("inherited", "some_copies", "reads")}
+
+
+@pytest.mark.parametrize("father", [{"cause": "closed"}, {"cause": "died"}, {"secondary_findings": None}, {"secondary_findings": True, "cause": "closed"}, None],
+                         ids=["compared but closed", "unknown cause", "no answer", "both", "missing"])
+def test_a_wrong_file_about_the_parents_is_refused(compare, father):
+    with pytest.raises(AssertionError) as failure:
+        compare(Family(), {"F1": {"compared": ["mother", "father"], "parents": BOTH | {"father": father}}})
+    assert "The file about the parents is not what this Task expects" in str(failure.value)

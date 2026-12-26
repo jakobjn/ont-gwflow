@@ -9,6 +9,7 @@ TIERS = "PASS", "check", "mosaic"
 
 def main(options):
     findings = read_document("child/findings.json")
+    options["parents"] = read_parents(options["compared"])
     check = read_document("check.json") if options["compared"] else {"outcome": "fits", "segments": []}
     options["withheld"], options["sexes"] = check["outcome"] == "does_not_fit", findings["sex_chromosomes"]
     lengths = {}
@@ -40,6 +41,20 @@ def main(options):
         "segments": [segment_document(segment, lengths) for segment in options["segments"]] if state == "compared" else [],
         "findings": compare_findings(findings, options) if state == "compared" else [],
         "limitations": limitations(check["outcome"], options, state)})
+
+
+def read_parents(compared):
+    """What the run manifest says about each parent: the consent if this parent is compared, and otherwise the cause."""
+    parents = json.loads(Path("parents.json").read_text())
+    for role in PARENTS:
+        says = parents.get(role)
+        if role in compared:
+            expected = isinstance(says, dict) and [*says] == ["secondary_findings"] and isinstance(says["secondary_findings"], bool)
+        else:
+            expected = says in [{"cause": cause} for cause in REASONS]
+        if not expected:
+            raise Refused("The file about the parents is not what this Task expects")
+    return parents
 
 
 def compare(options, contig, number):

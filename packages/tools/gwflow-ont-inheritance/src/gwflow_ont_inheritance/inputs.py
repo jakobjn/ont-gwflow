@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 
-from gwflow_ont_family_result import CAUSES
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_samples import AlignedSample
 
@@ -17,24 +16,6 @@ class Person:
             raise TypeError("Expected IntegratedCallset and AlignedSample")
         if self.calls.key != self.alignment.key:
             raise ValueError(f"The callset and the alignment are of different samples: {self.calls.key}, {self.alignment.key}")
-
-
-@dataclass(frozen=True)
-class Parent(Person):
-    """A parent who can be compared. `secondary_findings` is the consent of this parent from the run manifest."""
-
-    secondary_findings: bool
-
-
-@dataclass(frozen=True)
-class NotCompared:
-    """A parent who cannot be compared, with one of the CAUSES of gwflow-ont-family-result."""
-
-    cause: str
-
-    def __post_init__(self):
-        if self.cause not in CAUSES:
-            raise ValueError(f"The cause must be {', '.join(CAUSES)}, not {self.cause!r}")
 
 
 @dataclass(frozen=True)

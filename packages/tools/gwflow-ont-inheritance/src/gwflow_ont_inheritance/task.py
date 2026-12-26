@@ -9,7 +9,7 @@ from gwflow_ont_family_result import INFO, JOINT_COLUMNS, NEW_COLUMNS, STATES
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_samples import Callset
 
-from .inputs import NotCompared, Parent, Person, Reference
+from .inputs import Person, Reference
 from .parameters import CheckParameters, ComparisonParameters
 from .resources import CheckResources, Resources
 
@@ -88,8 +88,9 @@ def inheritance(
     *,
     family: str,
     child: Person,
-    mother: Parent | NotCompared,
-    father: Parent | NotCompared,
+    mother: Person | None = None,
+    father: Person | None = None,
+    parents: object,
     check: object | None = None,
     joint: Callset | None = None,
     reference: Reference,
@@ -97,24 +98,26 @@ def inheritance(
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain the files of a FamilyResult. `check` is check.json of `family_check`, and `joint` the joint structural variants of the sample and all compared parents, in this order.
+    """Retain the files of a FamilyResult. `mother` and `father` are the parents who can be compared, and without any, the Task only retains family.json, which says why.
 
-    Without any parent to compare, the Task only retains family.json, which says why.
+    `parents` is a file with the consent of each compared parent, and why another one is not compared. The README shows it. It is a file because other users can read the command of a job.
+    `check` is check.json of `family_check`, and `joint` the joint structural variants of the sample and all compared parents, in this order.
     """
-    parents = dict(zip(PARENTS, (mother, father)))
-    if not isinstance(child, Person) or not all(isinstance(parent, (Parent, NotCompared)) for parent in parents.values()):
-        raise TypeError("Expected Person for the child, and Parent or NotCompared for each parent")
+    compared = {role: parent for role, parent in zip(PARENTS, (mother, father)) if parent is not None}
+    if not all(isinstance(person, Person) for person in (child, *compared.values())):
+        raise TypeError("Expected Person for the child and each compared parent")
     if joint is not None and not isinstance(joint, Callset) or not isinstance(reference, Reference):
         raise TypeError("Expected Callset and Reference")
     if not isinstance(parameters, ComparisonParameters) or not isinstance(resources, Resources):
         raise TypeError("Expected ComparisonParameters and Resources")
-    compared = {role: parent for role, parent in parents.items() if isinstance(parent, Parent)}
+    if not parents:
+        raise ValueError("inheritance needs the file about the parents")
     if bool(compared) != bool(check):
         raise ValueError("inheritance needs check exactly if a parent is compared")
     if len({_sample(person.calls) for person in (child, *compared.values())}) < 1 + len(compared):
         raise ValueError("The people of a family must be different samples")
 
-    staged = {"child/findings.json": child.calls.findings}
+    staged = {"child/findings.json": child.calls.findings, "parents.json": parents}
     if compared:
         staged |= {"check.json": check, "genome.fa": reference.fasta, "genome.fa.fai": reference.fai, "repeats.bed": reference.tandem_repeats}
         staged |= {"par.bed": reference.par_regions} if reference.par_regions else {}
@@ -128,7 +131,6 @@ def inheritance(
     cores = resources.cores if compared else 1
     options = {
         "family": family, "sample": _sample(child.calls), "compared": [*compared], "joint": joint is not None, "cores": cores, **asdict(parameters), "modules": [*parameters.modules],
-        "parents": {role: {"cause": parent.cause} if isinstance(parent, NotCompared) else {"secondary_findings": parent.secondary_findings} for role, parent in parents.items()},
         "states": STATES, "info": INFO, "new_columns": NEW_COLUMNS, "joint_columns": JOINT_COLUMNS}
     task = Task(inputs=[*staged.values()])
     target = task.target("compare", inputs=task.inputs, stage_as=staged, outputs=[*outputs.values()], cores=cores, memory=resources.memory, walltime=resources.walltime, image=_image(image))

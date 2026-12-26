@@ -7,10 +7,17 @@ Compares the variants of a sample with those of its parents, and checks whether 
 | Task | Retains | Reader |
 | --- | --- | --- |
 | `family_check(family=, child=, mother=, father=, parameters=CheckParameters(...), resources=, image=)` | `check`: `check.json`, with the Mendelian errors of each chromosome | Only the laboratory |
-| `inheritance(family=, child=Person(...), mother=, father=, check=, joint=, reference=, parameters=ComparisonParameters(...), resources=, image=)` | The files of `FamilyResult` under the names of its fields, and `versions` | The reviewers of the sample |
+| `inheritance(family=, child=Person(...), mother=, father=, parents=, check=, joint=, reference=, parameters=ComparisonParameters(...), resources=, image=)` | The files of `FamilyResult` under the names of its fields, and `versions` | The reviewers of the sample |
 
 - `child`, `mother`, and `father` of `family_check` are integrated callsets. `inheritance` also needs the alignment of each person, with the haplotype of each read (the tags `HP` and `PS`).
-- A parent is a `Parent(calls, alignment, secondary_findings=)`, or a `NotCompared(cause)` that says why not. Without any parent to compare, the Task only writes `family.json`.
+- `mother` and `father` are the parents who can be compared, each as a `Person(calls, alignment)`. Without any of them, the Task only writes `family.json`.
+- **`parents` is a file, because other users can read the command of a job.** It has the consent to secondary findings of each parent who is compared, and why another one is not. Let other users not read it either.
+
+  ```json
+  {"mother": {"secondary_findings": false}, "father": {"cause": "closed"}}
+  ```
+
+  The causes are `CAUSES` of gwflow-ont-family-result. gwflow notices a change of this file, and then repeats only `inheritance`.
 - `joint` has the joint calls of `sniffles2_joint` for the child and each compared parent, in this order.
 
 ## How a variant is compared
@@ -115,7 +122,11 @@ Real files have more in them, and a slower disk. **No whole genome was run.** Ea
 
 ## Privacy
 
-The files hold findings about three people, and other users get no access to them. The messages stay in a file of the work directory. The job log gets only a reason that names no person and no result. A withheld result takes as long as any other one, so not even the time of the job tells it.
+The files hold findings about three people, and other users get no access to them.
+
+- **The commands have the keys of the family and of the samples, which of the parents are compared, and the parameters.** They have no consent, and do not say why a parent is not compared.
+- The messages stay in a file of the work directory. The job log gets only a reason, which is always the same sentence without a person, a place, or a number.
+- A withheld result takes as long as any other one, so not even the time of the job tells it.
 
 ## Install for a workflow
 

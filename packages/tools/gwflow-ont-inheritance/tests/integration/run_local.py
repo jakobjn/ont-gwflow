@@ -19,7 +19,7 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASK = "inheritance__F1.A3"
+TASK = "inheritance__S1.A3"
 
 
 def gwflow(*args):
@@ -58,7 +58,7 @@ def exercise(work):
     # The new variant on the only chrX of a boy comes first, although his father says nothing about it.
     assert [(name, row["mother_reads_with"], row["mother_reads_reference"], row["repeat"]) for name, row in new.items()] == [("v4", "0", "20", "no"), ("v3", "3", "17", "no")], new
     family = json.loads((results / "family.json").read_text())
-    check = json.loads((work / "results/family_F1/A3/check/check.json").read_text())
+    check = json.loads((work / "results/families/F1/A3/check/check.json").read_text())
     # Five variants cannot show whether three samples are of one family.
     assert check["outcome"] == "not_checked" and family["state"] == "compared" and "could not check" in family["limitations"][-1], family
 

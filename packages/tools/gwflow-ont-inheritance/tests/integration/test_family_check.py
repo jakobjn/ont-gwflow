@@ -60,7 +60,6 @@ def test_few_reads_do_not_make_a_stranger_of_a_parent(check):
         families |= {f"{role}_{depth}": {"child": people["child"], "father": people[role]} for role in roles}
     _, found = check(families, min_informative=20, part_length=4_000_000, min_parts=50)
     pairs = {name: document["pairs"][0] for name, document in found.items()}
-    print({name: (pair["outcome"], pair["parts"], pair["share"]) for name, pair in pairs.items()})
     assert {name: pair["outcome"] for name, pair in pairs.items()} == {
         f"{role}_{depth}": "not_checked" if depth == 4 else "fits" if role == "father" else "does_not_fit" for depth in (4, 6, 10) for role in roles}
 
