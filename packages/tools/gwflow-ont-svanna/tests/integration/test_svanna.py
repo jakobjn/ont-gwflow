@@ -83,6 +83,12 @@ def test_a_frequent_variant_comes_after_every_other_one(judge):
     assert "place 3 of 3" in sample.statements["frequent"]["text"] and "more than 1%" in sample.statements["frequent"]["text"] and "%" not in sample.statements["rare"]["text"]
 
 
+def test_a_gene_without_a_link_to_the_symptoms_has_a_place_too_and_the_result_says_so(judge):
+    _, found = judge(S1=[deletion("chr1", 10_500, 19_500, name="only_seizures"), deletion("chr1", 38_000, 80_000, name="heart")], terms=[HEART])
+    assert found["S1"].places == {"heart": 1, "only_seizures": 2}
+    assert any("without any link to the symptoms" in limitation for limitation in found["S1"].summary["limitations"])
+
+
 def test_terms_that_svanna_does_not_know_and_a_referral_without_terms(judge):
     records = [deletion("chr1", 10_500, 19_500, name="seizures"), record("chr1", 900, name="snv")]
     # The first is an earlier name of Seizure, the second is obsolete, and the third does not exist.
@@ -94,7 +100,7 @@ def test_terms_that_svanna_does_not_know_and_a_referral_without_terms(judge):
     run.wait()
     sample = Sample(run.results / "S1")
     assert (sample.summary["given"], sample.lines) == (0, {})
-    assert sample.left_out == {SMALL: 1, ("not_given", "The referral has no HPO term that SvAnna knows, and SvAnna judges a variant only by the symptoms."): 1}
+    assert sample.left_out == {SMALL: 1, ("not_given", "The referral has no HPO term that SvAnna knows, and without one SvAnna gives every variant the score 0."): 1}
 
 
 def test_a_sample_without_structural_variants(judge):

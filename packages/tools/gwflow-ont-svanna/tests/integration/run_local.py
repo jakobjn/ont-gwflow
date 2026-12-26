@@ -43,18 +43,18 @@ def exercise(work):
         return row["attempt_id"], {line["id"]: line["statements"][0]["value"] for line in lines}
 
     first, places = run()
-    assert places == {"seizures": 1}, places
+    assert places == {"seizures": 1, "heart": 2}, places
     summary = json.loads((results / "svanna.json").read_text())
-    assert (summary["records"], summary["given"], summary["nothing"]) == (3, 2, 1), summary
+    assert (summary["records"], summary["given"], summary["nothing"]) == (4, 3, 1), summary
     assert json.loads((results / "versions.json").read_text()) == {"svanna": "1.2.1"}
     gwflow("clean", TASK, "--delete")
     assert status()["next_action"] == "reuse"
     assert run() == (first, places)
-    # With other symptoms, the same variant means nothing.
+    # With other symptoms, the order is the other way around.
     (work / "referral.json").write_text('{"hpo_terms": ["HP:0001627"], "gene_panel": null}')
     assert status()["next_action"] == "run"
     second, places = run()
-    assert first != second and places == {}, places
+    assert first != second and places == {"heart": 1, "seizures": 2}, places
     return {"initial_attempt": first, "changed_attempt": second}
 
 

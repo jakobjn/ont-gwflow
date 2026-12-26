@@ -24,7 +24,8 @@ There are two Tasks:
 Each variant with a score above 0 gets a statement `place`: 1 for the highest score. The same score has the same place. SvAnna marks a variant that is frequent in its collections and leaves it where it is. Here it comes after all others, and the text says why.
 `frequent_share` and `min_overlap` decide what counts as frequent. The scale of the score has no end, and SvAnna gives no limit for it, so only the place counts.
 
-A score of 0 means that SvAnna found no link between the variant and the symptoms. Such a variant has no statement and counts as `nothing`.
+**A place does not say that the symptoms fit.** A variant that changes a gene has a score with any symptom, and a link between the gene and the symptoms adds to it. In a test, the deletion of a gene had the score 1 with an unrelated symptom and 2 with a fitting one.
+So if nothing fits, the first places go to the variants with the largest effect on genes. `limitations` says so. A variant with the score 0, such as one far from genes and enhancers, has no statement and counts as `nothing`.
 
 ## What SvAnna gets
 
@@ -43,7 +44,7 @@ SvAnna does not use the genotype for its score. So the result says nothing about
 
 ## The symptoms
 
-An HPO term that was merged or replaced counts as its successor. SvAnna stops at a term that it does not know, so such a term is left out, and `limitations` has their number. Without any usable term every score would be 0. So SvAnna does not run then, and the result gives this reason for each structural variant.
+An HPO term that was merged or replaced counts as its successor. SvAnna stops at a term that it does not know, so such a term is left out, and `limitations` has their number. Without any term every score is 0. So SvAnna does not run then, and the result gives this reason for each structural variant.
 
 The Task refuses a table that names another release of `phenotype.hpoa` than the file that it gets.
 

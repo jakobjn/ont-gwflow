@@ -16,6 +16,7 @@ HEADER = """##fileformat=VCFv4.2
 """
 LIMITATIONS = [
     "SvAnna orders the variants by their effect on genes and enhancers and by the symptoms. The place is no classification, and says nothing about a disease whose symptoms the referral does not name.",
+    "It also gives a score to a variant that changes a gene without any link to the symptoms, so a place, even the first one, does not say that the symptoms fit.",
     "It does not know on how many copies a variant is, or if the parents have it.",
     "Its genes are those of GENCODE 38, and not those of the reference bundle.",
     "Its license allows only non-commercial use, and says that nobody should rely on it for a diagnosis.",
@@ -37,7 +38,7 @@ def why_not_given(record):
     if record.kind == "small":
         return "SvAnna gets only structural variants.", True
     if not symptoms()["used"]:
-        return "The referral has no HPO term that SvAnna knows, and SvAnna judges a variant only by the symptoms.", True
+        return "The referral has no HPO term that SvAnna knows, and without one SvAnna gives every variant the score 0.", True
     if record.type == "INS" and record.length is None:
         return "SvAnna needs the length of an insertion, and nobody knows it.", False
     if record.type == "BND" and (mate := re.search(r"[\[\]](.+):", record.alt)) and mate[1] == record.contig:
