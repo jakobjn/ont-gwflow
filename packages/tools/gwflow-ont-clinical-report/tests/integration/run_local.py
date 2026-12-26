@@ -65,7 +65,9 @@ def exercise(work):
     gwflow("clean", "--delete")
     assert run() == first and report.read_text() == text
     profile = work / "profile.toml"
-    profile.write_text(profile.read_text().replace("# [acceptance]", "[acceptance]").replace("# record", "record").replace("# accepted", "accepted"))
+    # Only the acceptance record is commented out.
+    comment, accepted = profile.read_text().split("\n", 1)
+    profile.write_text(f"{comment}\n{accepted.replace('# ', '')}")
     assert actions() == {REVIEW: "reuse", REPORT: "run"}, status()
     second = run()
     assert first[REPORT] != second[REPORT] and MARK not in report.read_text()

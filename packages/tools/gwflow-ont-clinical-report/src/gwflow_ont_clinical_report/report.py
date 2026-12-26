@@ -11,6 +11,7 @@ import re
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
+from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 
 MARK = "Not validated for clinical use"
@@ -54,14 +55,22 @@ def main():
     reported = [(candidate, look_up(candidate, number, request["callsets"]))
                 for number, candidate in enumerate(record["candidates"], start=1) if candidate["decision"] == "report"]
     signed_on = max(signature["signed_on"] for signature in record["signatures"])
-    mark = None if request["acceptance"] else f"{MARK}. {request['not_accepted']}"
-    page = Page(f"Report on sample {stated['sample_id']}", f"Signed on {signed_on}", mark)
-    write_variants(page, record, reported, request["callsets"])
+    page = Page(f"Report on sample {stated['sample_id']}", f"Signed on {signed_on}", *mark(request))
+    write_variants(page, record, reported, request)
     write_quality(page, verdicts)
     write_limits(page, verdicts, request)
     write_origin(page, record, stated["runs"], request)
     write_review(page, record["signatures"])
     Path("report.html").write_text(page.html(), encoding="utf-8")
+
+
+def mark(request):
+    """The mark, and its reason. An accepted release has it only for the classes of variants that the evidence does not support."""
+    if not request["acceptance"]:
+        return MARK, request["not_accepted"]
+    if titles := [entry["title"] for entry in request["acceptance"]["classes"] if not entry["claimable"]]:
+        return f"{MARK}: {'; '.join(titles)}", "The acceptance record covers only other classes."
+    return None, None
 
 
 def read(path):
@@ -117,23 +126,23 @@ def support(info):
 class Page:
     """An HTML document. Its text is escaped when it is written, so no text can change the structure.
 
-    Without an acceptance record, the mark is in the title, in every section, and on every printed page. A new section gets it by itself.
+    A mark is in the title, in every section with its reason, and on every printed page. A new section gets it by itself.
     """
 
-    def __init__(self, title, date, mark):
-        self.mark = mark
+    def __init__(self, title, date, mark, reason):
+        self.mark = mark and f"{mark}. {reason}"
         self.root = ET.Element("html", lang="en")
         head = add(self.root, "head")
         add(head, "meta", charset="utf-8")
         # Nothing may be loaded or run, even if a mistake here lets a text through.
         add(head, "meta", http_equiv="Content-Security-Policy", content="default-src 'none'; style-src 'unsafe-inline'")
         add(head, "meta", name="viewport", content="width=device-width")
-        add(head, "title", f"{MARK}: {title}" if mark else title)
+        add(head, "title", f"{mark}. {title}" if mark else title)
         ET.SubElement(head, "style").text = STYLE
         pages = add(add(self.root, "body"), "table", class_="pages", role="presentation")
         if mark:
             # Browsers print the head of a table again on every page.
-            add(add(add(add(pages, "thead"), "tr"), "td"), "p", MARK, class_="mark")
+            add(add(add(add(pages, "thead"), "tr"), "td"), "p", mark, class_="mark")
         self.content = add(add(add(pages, "tbody"), "tr"), "td")
         add(self.content, "h1", title)
         add(self.content, "p", date)
@@ -177,8 +186,12 @@ def add_table(section, heads, rows, outcomes=None):
             add(line, "td", text, **style)
 
 
-def write_variants(page, record, reported, callsets):
-    section = page.section("Reported variants")
+def write_variants(page, record, reported, request):
+    section, callsets = page.section("Reported variants"), request["callsets"]
+    if request["acceptance"]:
+        validated = [entry["title"] for entry in request["acceptance"]["classes"] if entry["claimable"]]
+        add(section, "p", f"This release was validated for these classes of variants: {'; '.join(validated)}. "
+                          "Nothing shows how well it finds any other kind, also if this report has a variant of it.")
     if reported:
         add_table(section, ["Variant", "Copies", "Filter", "Callers", "Kinds of evidence", "Callset", "Comment of the reviewers"], [
             [f"{candidate['chromosome']}:{candidate['position']} {allele(candidate['reference'])} > {allele(candidate['alternative'])}",
@@ -270,6 +283,11 @@ def write_origin(page, record, runs, request):
         ["Science profile", f"version {release['science_profile']}"],
         ["Reference bundle", release["reference_bundle"]],
         ["Acceptance record", f"{acceptance['record']}, {acceptance['accepted_on']}" if acceptance else f"None. {request['not_accepted']}"]])
+    if acceptance:
+        add(section, "h3", "Validated performance")
+        add_table(section, ["Class of variants", "Known variants that were found", "Calls that were true"], [
+            [entry["title"], performance(entry["sensitivity"]), performance(entry["precision"])] for entry in acceptance["classes"]])
+        add(section, "p", "The percentages are one-sided 95% lower bounds.")
     add(section, "h3", "Sequencing runs")
     add_table(section, ["Run", "Run ID", "Basecall model", "Modified-base model", "Sequencer software"], [
         [run["key"], run["run_id"], run["basecall_model"], run["modified_base_model"], run["sequencer_software"]] for run in runs])
@@ -279,6 +297,21 @@ def write_origin(page, record, runs, request):
         add(section, "h3", "Settings that have not been validated")
         add_table(section, ["Stage", "Setting", "Value"], [[spaced(stage), spaced(name), shown(value)]
                                                           for stage, values in request["provisional"].items() for name, value in values.items()])
+
+
+def performance(measure):
+    """What the validation showed, also if it was not enough. The bound is rounded down, because 98.999% must not look like 99%."""
+    if measure is None:
+        return "No target was set"
+    parts = []
+    if not measure["shown"]:
+        parts.append(f"Not validated. {measure['reason']}")
+    if measure["total"]:
+        bound = (Decimal(repr(measure["lower_bound"])) * 100).quantize(Decimal("0.01"), ROUND_FLOOR)
+        target = float(100 * Decimal(repr(measure["target"])))
+        people = f"{measure['samples']:,} {'person' if measure['samples'] == 1 else 'people'}"
+        parts.append(f"At least {bound}% (target {target:g}%), {measure['right']:,} of {measure['total']:,} in {people}")
+    return " ".join(parts)
 
 
 def write_review(page, signatures):

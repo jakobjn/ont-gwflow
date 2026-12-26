@@ -13,10 +13,18 @@ class Release:
 
 @dataclass(frozen=True)
 class Acceptance:
-    """The acceptance record of a release: its name, and the date."""
+    """The acceptance record of a release: its name, the date, and the classes of variants.
+
+    Each class has at least `title`, `claimable`, `sensitivity`, and `precision`, as in the schema of the record. A class that cannot be claimed keeps the mark.
+    """
 
     record: str
     accepted_on: str
+    classes: Sequence[Mapping]
+
+    def __post_init__(self):
+        if not any(entry["claimable"] for entry in self.classes):
+            raise ValueError("An acceptance needs a class of variants that can be claimed")
 
 
 @dataclass(frozen=True)

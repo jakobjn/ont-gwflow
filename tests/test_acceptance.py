@@ -1,0 +1,122 @@
+"""From the evidence for a release to a report without its mark. Several packages take part, so the test is here."""
+
+import json
+from dataclasses import asdict
+
+import pytest
+from acceptance_evidence import EXAMPLE, RELEASE, confirmed, criterion, documents, start
+from gwflow_ont_clinical_report import Release
+from gwflow_ont_production.release import read_acceptance
+from gwflow_ont_reference_bundle import schema_problems as release_problems
+from gwflow_ont_release_manifest import ACCEPTANCE_SCHEMA, RELEASE_SCHEMA, content_sha256
+from gwflow_ont_samples import schema_problems
+from gwflow_ont_scores import SCORES_SCHEMA, SV_SCORES_SCHEMA
+from workspace import ROOT
+
+REPORT = "gwflow-ont-clinical-report"
+MARK = "Not validated for clinical use"
+
+ATTACH = "gwflow-ont-acceptance", "attach", "release.json", "--evaluation", "results/acceptance/evaluation.json"
+SIGNED = "--record", "ACC-7", "--accepted-on", "2027-03-01"
+
+
+@pytest.fixture
+def evaluated(run_directory, runtime_image):
+    """A run directory with a finished evaluation. `found` has the known variants that were found of each class, out of the same number."""
+    def evaluated(**found):
+        run = start(run_directory, runtime_image, documents([criterion(key, 0.95) for key in found], [confirmed(key, number) for key, number in found.items()]))
+        run.run()
+        run.wait()
+        return run
+    return evaluated
+
+
+def released(run):
+    return json.loads((run.path / "release.json").read_text())
+
+
+@pytest.fixture
+def written_report(run_directory, runtime_image):
+    """Sign the review in the example of the report package, and return the report for an acceptance."""
+    def written_report(acceptance):
+        example = ROOT / "packages/tools" / REPORT / "example"
+        read_profile = 'profile = tomllib.loads((here / "profile.toml").read_text())'
+        workflow = (example / "workflow.py").read_text()
+        assert read_profile in workflow
+        workflow = workflow.replace(read_profile, f'{read_profile}\nimport json\nprofile["acceptance"] = json.loads((here / "acceptance.json").read_text())')
+        run = run_directory(example, files={"workflow.py": workflow, "acceptance.json": asdict(acceptance)}, env={"WORKFLOW_SIF": runtime_image(REPORT)})
+        run.run()
+        run.wait()
+        record = json.loads((run.results / "S1/review/unsigned.json").read_text())
+        signatures = [{"name": f"Person {number}", "staff_id": f"P{number}", "signed_on": "2027-03-02", "comment": ""} for number in (1, 2)]
+        run.write("signed.json", record | {"sample_id": "LAB-1", "signatures": signatures})
+        run.run()
+        run.wait()
+        return (run.results / "S1/report/report.html").read_text()
+    return written_report
+
+
+@pytest.mark.parametrize("found, unclaimed", [({"snv": 59}, None), ({"snv": 59, "cnv": 58}, "Class cnv")])
+def test_an_accepted_release_takes_the_mark_off_the_report(evaluated, written_report, monkeypatch, found, unclaimed):
+    """59 of 59 shows 95%, and 58 of 58 does not. So the mark then stays for that class, and names it."""
+    # The installation cannot be that of an invented release. tests/test_release.py tests its check in real Conda environments.
+    monkeypatch.setattr("gwflow_ont_production.release.installation_problem", lambda manifest: None)
+    release = Release(**RELEASE["release"])
+    run = evaluated(**found)
+    assert read_acceptance(released(run), release, local_images=False) == "The release manifest has no acceptance record."
+
+    run.command(*ATTACH, *SIGNED)
+    manifest = released(run)
+    assert schema_problems(manifest["acceptance"], ACCEPTANCE_SCHEMA) == []
+    assert content_sha256(manifest) == content_sha256(RELEASE), "The acceptance is not a part of the content"
+    # The evaluation belongs to this release only.
+    changed = manifest | {"source": {"commit": "b" * 40}}
+    assert read_acceptance(changed, release, local_images=False) == "The release manifest changed after the acceptance."
+
+    report = written_report(read_acceptance(manifest, release, local_images=False))
+    assert "ACC-7, 2027-03-01" in report and "At least 95.04% (target 95%), 59 of 59 in 12 people" in report
+    assert "validated for these classes of variants: Class snv." in report
+    if unclaimed:
+        assert report.count(MARK) == report.count(f"{MARK}: {unclaimed}") > 4
+        assert "58 known variants are too few to show the target. 1 more is needed, if all of them are found. At least 94.96%" in report
+    else:
+        assert MARK not in report
+
+
+def test_what_cannot_be_accepted_leaves_the_manifest_as_it_was(evaluated):
+    run = evaluated(snv=59)
+    before = (run.path / "release.json").read_text()
+
+    def refused(message, *args):
+        result = run.command(*(args or (*ATTACH, *SIGNED)), check=False)
+        assert result.returncode and message in result.stderr, result.stderr
+        assert (run.path / "release.json").read_text() == before
+
+    refused("--accepted-on", *ATTACH, "--record", "ACC-7", "--accepted-on", "1 March")
+    refused("--record", *ATTACH, "--record", " ", "--accepted-on", "2027-03-01")
+    refused("before the first result", *ATTACH, "--record", "ACC-7", "--accepted-on", "2027-01-31")
+    refused("is not the manifest of a release", "gwflow-ont-acceptance", "attach", "criteria.json", *ATTACH[3:], *SIGNED)
+    refused("is not an evaluation", *ATTACH[:4], "criteria.json", *SIGNED)
+
+    evaluation = (run.results / "acceptance/evaluation.json").read_text()
+    # What gwflow retains is read-only, so the changed copies are other files.
+    none = run.write("none.json", evaluation.replace('"claimable": true', '"claimable": false'))
+    refused("No class of variants can be claimed", *ATTACH[:4], none, *SIGNED)
+    other = run.write("other.json", evaluation.replace(content_sha256(RELEASE), "0" * 64))
+    refused("The evaluation is for another release", *ATTACH[:4], other, *SIGNED)
+
+    run.command(*ATTACH, *SIGNED)
+    before = (run.path / "release.json").read_text()
+    refused("has an acceptance record already, ACC-7")
+
+
+def test_the_checksum_of_a_release_is_printed_for_the_evidence(run_directory):
+    run = run_directory(EXAMPLE)
+    assert run.command("gwflow-ont-acceptance", "checksum", "release.json").stdout == f"{content_sha256(RELEASE)}\n"
+
+
+def test_the_example_has_documents_as_the_real_programs_write_them():
+    """The scorers and `./dev release` follow these schemas, so the evaluation can read what they write."""
+    assert release_problems(RELEASE, RELEASE_SCHEMA) == []
+    for name, schema in ("HG003.happy", SCORES_SCHEMA), ("HG002.truvari", SV_SCORES_SCHEMA):
+        assert schema_problems(json.loads((EXAMPLE / f"scores/{name}.json").read_text()), schema) == []

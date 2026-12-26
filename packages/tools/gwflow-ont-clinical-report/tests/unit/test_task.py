@@ -56,6 +56,13 @@ def signature(name, staff_id, signed_on="2026-12-20", comment=""):
     return {"name": name, "staff_id": staff_id, "signed_on": signed_on, "comment": comment}
 
 
+def validated(title, claimable=True, right=350, total=350, lower_bound=0.991477, reason=None):
+    """A class of variants in an acceptance record, with a target for the sensitivity only."""
+    return {"key": "a_class", "title": title, "claimable": claimable, "precision": None, "sensitivity": {
+        "target": 0.99, "shown_by": "confirmed", "source": "VAL-1", "samples": 12, "right": right, "total": total, "no_call": 0, "lower_bound": lower_bound,
+        "lower_bound_with_no_calls": lower_bound, "shown": claimable, "still_needed": 0 if claimable else 259, "reason": reason}}
+
+
 LIMITS = "What was not assessed, and the limits of this report"
 SIGNATURES = [signature("Ada Example", "AE1"), signature("Bo Sample", "BS2", "2026-12-21")]
 
@@ -249,10 +256,29 @@ class ReportTests(unittest.TestCase):
         self.assertIn(f'<table class="pages" role="presentation"><thead><tr><td><p class="mark">{MARK}</p></td></tr></thead><tbody>', report()[1])
 
     def test_an_accepted_release_has_no_mark_and_names_its_record(self):
-        completed, text = report(acceptance=Acceptance("ACC-7", "2027-03-01"))
+        completed, text = report(acceptance=Acceptance("ACC-7", "2027-03-01", [validated("Small deletions")]))
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertNotIn(MARK, text)
-        self.assertIn(["Acceptance record", "ACC-7, 2027-03-01"], Page(text).rows)
+        page = Page(text)
+        self.assertIn(["Acceptance record", "ACC-7, 2027-03-01"], page.rows)
+        # The reader learns which kinds of variants were validated, and that nothing is known about the others.
+        self.assertIn("This release was validated for these classes of variants: Small deletions. Nothing shows how well it finds any other kind",
+                      page.sections["Reported variants"])
+        self.assertIn(["Small deletions", "At least 99.14% (target 99%), 350 of 350 in 12 people", "No target was set"], page.rows)
+
+    def test_a_class_that_was_not_validated_keeps_the_mark_in_every_part(self):
+        """The evidence shows small deletions only, so no part of the report may read as if the others were validated too."""
+        few = validated("Large deletions", claimable=False, right=40, total=40, lower_bound=0.927842, reason="Too few known variants.")
+        none = validated("Copy-number variants", claimable=False, right=0, total=0, lower_bound=0.0, reason="No evidence counts.")
+        page = self.page(acceptance=Acceptance("ACC-7", "2027-03-01", [validated("Small deletions"), few, none]))
+        self.assertGreater(len(page.sections), 4)
+        for title, text in page.sections.items():
+            self.assertTrue(text.startswith(f"{title} {MARK}: Large deletions; Copy-number variants. The acceptance record covers only other classes."), text[:300])
+        self.assertTrue(page.title.startswith(f"{MARK}: Large deletions; Copy-number variants"))
+        self.assertIn("these classes of variants: Small deletions. Nothing", page.sections["Reported variants"])
+        # The reader still sees what the evidence shows.
+        self.assertIn(["Large deletions", "Not validated. Too few known variants. At least 92.78% (target 99%), 40 of 40 in 12 people", "No target was set"], page.rows)
+        self.assertIn(["Copy-number variants", "Not validated. No evidence counts.", "No target was set"], page.rows)
 
     def test_a_reported_variant_is_taken_from_its_callset(self):
         page = self.page(candidates=[candidate(comment="Fits the referral"), candidate(200, "C", "G"), candidate(300, "C", "T", "leave_out"), candidate(310, "C", "T"),

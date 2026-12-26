@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:acceptance:1",
+  "title": "Acceptance record, version 1",
+  "description": "What the laboratory accepted for clinical use, and for which classes of variants. `gwflow-ont-acceptance attach` adds it to a release manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "outcome", "release", "manifest_sha256", "record", "accepted_on", "criteria", "evaluation_sha256", "classes"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "outcome": {"const": "accepted"},
+    "release": {
+      "description": "The names in the release manifest",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pipeline", "science_profile", "reference_bundle"],
+      "properties": {
+        "pipeline": {"type": "string", "minLength": 1},
+        "science_profile": {"type": "integer"},
+        "reference_bundle": {"type": "string", "minLength": 1}
+      }
+    },
+    "manifest_sha256": {"description": "`content_sha256` of the manifest that was accepted", "type": "string", "pattern": "[0-9a-f]{64}"},
+    "record": {"description": "The document of the laboratory that people signed", "type": "string", "minLength": 1},
+    "accepted_on": {"type": "string", "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}"},
+    "criteria": {"description": "The name of the criteria", "type": "string", "minLength": 1},
+    "evaluation_sha256": {"description": "The file with the evaluation that the classes come from", "type": "string", "pattern": "[0-9a-f]{64}"},
+    "classes": {
+      "description": "Every class of variants in the criteria, also those that cannot be claimed. A class that is missing was not validated.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "title", "claimable", "sensitivity", "precision"],
+        "properties": {
+          "key": {"type": "string", "minLength": 1},
+          "title": {"type": "string", "minLength": 1},
+          "claimable": {"description": "Whether the evidence shows every target of the class", "type": "boolean"},
+          "sensitivity": {"$ref": "#/$defs/measure", "type": "object"},
+          "precision": {"$ref": "#/$defs/measure", "description": "Null if the laboratory set no target", "type": ["object", "null"]}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "measure": {
+      "additionalProperties": false,
+      "required": ["target", "shown_by", "source", "samples", "right", "total", "no_call", "lower_bound", "lower_bound_with_no_calls", "shown", "still_needed", "reason"],
+      "properties": {
+        "target": {"type": "number"},
+        "shown_by": {"description": "The evidence that decides, as the criteria say", "type": "string", "enum": ["scores", "confirmed"]},
+        "source": {"description": "Null if no evidence counts", "type": ["string", "null"], "minLength": 1},
+        "samples": {"description": "The number of different people", "type": "integer", "minimum": 0},
+        "right": {"description": "The known variants that were found, or the calls that are true", "type": "integer", "minimum": 0},
+        "total": {"description": "All known variants, or all calls that were checked", "type": "integer", "minimum": 0},
+        "no_call": {"description": "The known variants at places that the pipeline did not assess. They are not in the total.", "type": "integer", "minimum": 0},
+        "lower_bound": {"description": "The exact (Clopper-Pearson) one-sided 95% lower bound of right / total", "type": "number", "minimum": 0},
+        "lower_bound_with_no_calls": {"description": "The same bound if those without a result counted as missed", "type": "number", "minimum": 0},
+        "shown": {"description": "Whether the lower bound reaches the target", "type": "boolean"},
+        "still_needed": {
+          "description": "How many more are needed, if all of them are right. Null if the evidence is below the target itself, so more of the same would not help.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "reason": {"description": "Why the target is not shown. Null if it is.", "type": ["string", "null"], "minLength": 1}
+      }
+    }
+  }
+}

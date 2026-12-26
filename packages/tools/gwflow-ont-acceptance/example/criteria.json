@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "name": "CRITERIA-1",
+  "fixed_on": "2027-01-10",
+  "other_basecall_models": "do_not_count",
+  "classes": [
+    {
+      "key": "snv",
+      "title": "Single-nucleotide variants",
+      "sensitivity": {
+        "target": 0.99,
+        "shown_by": "scores"
+      },
+      "precision": {
+        "target": 0.99,
+        "shown_by": "scores"
+      },
+      "scores": {
+        "callset": "A3.resolve_pass",
+        "scorer": "hap.py with vcfeval",
+        "stratum": "all",
+        "type": "SNP",
+        "size": null
+      }
+    },
+    {
+      "key": "indel",
+      "title": "Insertions and deletions below 50 bases",
+      "sensitivity": {
+        "target": 0.98,
+        "shown_by": "scores"
+      },
+      "precision": {
+        "target": 0.98,
+        "shown_by": "scores"
+      },
+      "scores": {
+        "callset": "A3.resolve_pass",
+        "scorer": "hap.py with vcfeval",
+        "stratum": "all",
+        "type": "INDEL",
+        "size": null
+      }
+    },
+    {
+      "key": "deletion",
+      "title": "Deletions of 50 bases or more",
+      "sensitivity": {
+        "target": 0.98,
+        "shown_by": "scores"
+      },
+      "precision": {
+        "target": 0.98,
+        "shown_by": "scores"
+      },
+      "scores": {
+        "callset": "A3.resolve_pass",
+        "scorer": "truvari",
+        "stratum": "all",
+        "type": "DEL",
+        "size": "all"
+      }
+    },
+    {
+      "key": "repeat_expansion",
+      "title": "Repeat expansions at the listed loci",
+      "sensitivity": {
+        "target": 0.95,
+        "shown_by": "confirmed"
+      },
+      "precision": null,
+      "scores": null
+    }
+  ]
+}

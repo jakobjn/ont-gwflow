@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "release": {
+    "pipeline": "1.0.0",
+    "science_profile": 12,
+    "reference_bundle": "tiny_1"
+  },
+  "source": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "engine": {
+    "gwflow": {
+      "version": "1.2.0",
+      "code_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "conda_package": "gwflow-1.2.0-py_0.conda",
+      "conda_sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    "gwf": {
+      "version": "3.0.0",
+      "code_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "conda_package": "gwf-3.0.0-py_0.conda",
+      "conda_sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    "python": "3.12.13",
+    "apptainer": "1.6.0"
+  },
+  "environment": {
+    "lock_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "packages": {
+      "python": {
+        "version": "3.12.13",
+        "build": "h1",
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+      }
+    }
+  },
+  "packages": {
+    "gwflow-ont-production": {
+      "version": "1.0.0",
+      "build": "py_0",
+      "conda_sha256": "00000000000000000000000000000000000000000000000000000000000000c0",
+      "code_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "requires": {}
+    }
+  },
+  "images": {},
+  "profiles": {
+    "science-profile": {
+      "version": 12,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "values": {}
+    }
+  },
+  "reference_bundle": {
+    "release": "tiny_1",
+    "basecall_models": [
+      {
+        "basecall": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
+        "modified": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2",
+        "caller_models": {
+          "deepvariant": "ONT_R104"
+        }
+      }
+    ],
+    "files": {
+      "fasta": {
+        "sha256": "04262e0b3e37dc1fb1300ed5bd170367e8e9a6a30b9bc6df9a79c4a3f99b5625",
+        "version": "1"
+      },
+      "minimap2_index": {
+        "sha256": "0e6dc6d16ea7cb7c3bceb1eb638065df7d61a7850701dff05a7e07dbe5d32b45",
+        "version": "1"
+      },
+      "fai": {
+        "sha256": "5edf92d01021cfe95404980110d75855e9f5d383558dc535118d533d4090e6f5",
+        "version": "1"
+      },
+      "dict": {
+        "sha256": "33a16430c9308cc8660e0c486d6694d8772f2c0e0802b592aa44b99cdbd19161",
+        "version": "1"
+      }
+    }
+  }
+}

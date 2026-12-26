@@ -412,7 +412,7 @@
       }
     },
     "acceptance": {
-      "description": "What a person adds after the validation. It is not a part of the content, and its reader judges it. A new manifest has none."
+      "description": "What a person adds after the validation. It follows acceptance.schema.json, and its reader judges it. It is not a part of the content. A new manifest has none."
     }
   }
 }

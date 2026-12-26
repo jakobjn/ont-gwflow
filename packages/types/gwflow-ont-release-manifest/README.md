@@ -81,17 +81,14 @@ same source, are no change. [AGENTS.md](../../../AGENTS.md#benchmark-stages) say
 
 ## Acceptance record
 
-A new manifest never has one. After the validation, a person adds it as `acceptance`:
+A new manifest never has one. After the validation, a person adds it as `acceptance` with
+[gwflow-ont-acceptance attach](../../tools/gwflow-ont-acceptance/README.md#accept-a-release). It follows
+[acceptance.schema.json](src/gwflow_ont_release_manifest/acceptance.schema.json), and has:
 
-```json
-{
-  "outcome": "accepted",
-  "release": {"pipeline": "1.0.0", "science_profile": 8, "reference_bundle": "GRCh38_GIABv3_1"},
-  "manifest_sha256": "content_sha256 of the manifest that was accepted",
-  "record": "ACC-7",
-  "accepted_on": "2027-03-01"
-}
-```
+- the names of the release, and the checksum of the manifest that was accepted;
+- the name and the date of the document that people signed;
+- the name of the criteria, and the checksum of the evaluation;
+- every class of variants in the criteria: whether it can be claimed, the counts, and the bounds.
 
 `content_sha256(manifest)` leaves out `acceptance`, the layout, and the order of the names. So a manifest that changes in any other way loses its acceptance.
 [Production](../../pipelines/gwflow-ont-production/README.md#when-a-release-counts-as-accepted) checks the record.

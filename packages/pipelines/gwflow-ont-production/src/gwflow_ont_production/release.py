@@ -7,7 +7,8 @@ from pathlib import Path
 
 from gwflow_ont_clinical_report import Acceptance, Release
 from gwflow_ont_reference_bundle import schema_problems
-from gwflow_ont_release_manifest import RELEASE_SCHEMA, content_sha256
+from gwflow_ont_release_manifest import ACCEPTANCE_SCHEMA, RELEASE_SCHEMA, content_sha256
+from gwflow_ont_samples import schema_problems as record_problems
 from gwflow_ont_science_profile import profile_version
 
 from .installation import installation_problem
@@ -74,11 +75,12 @@ def read_acceptance(manifest, release, *, local_images):
         return f"The acceptance record is for another release than {release.pipeline} with the reference bundle {release.reference_bundle}."
     if record.get("manifest_sha256") != content_sha256(manifest):
         return "The release manifest changed after the acceptance."
-    found = [record.get("record"), record.get("accepted_on")]
-    if not all(isinstance(text, str) and text for text in found):
-        return "The acceptance record lacks its name or its date."
+    if problems := record_problems(record, ACCEPTANCE_SCHEMA):
+        return f"The acceptance record cannot be used: {problems[0]}."
+    if not any(entry["claimable"] for entry in record["classes"]):
+        return "The acceptance record claims no class of variants."
     if problem := installation_problem(manifest):
         return problem
     if local_images:
         return "The site profile names local images, so these may not be the accepted ones."
-    return Acceptance(*found)
+    return Acceptance(record["record"], record["accepted_on"], record["classes"])
