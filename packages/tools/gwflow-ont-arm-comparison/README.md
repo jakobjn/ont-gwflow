@@ -12,7 +12,7 @@ The rule: an arm replaces the arm of production only if it is **non-inferior in 
 | `comparison` | `comparison.json` | The same, for a program |
 | `versions` | `versions.json` | |
 
-`scores` and `places` are outputs of the same Task: `scores` and `annotated` of [gwflow-ont-score-small](../gwflow-ont-score-small), or `scores` and `events` of
+`scores` and `places` are outputs of the same Task: `scores` and `annotated_vcf` of [gwflow-ont-score-small](../gwflow-ont-score-small), or `scores` and `events` of
 [gwflow-ont-score-svs](../gwflow-ont-score-svs). [gwflow-ont-benchmark](../../pipelines/gwflow-ont-benchmark#compare-the-arms) finds them for you.
 
 ## What the laboratory must decide
@@ -76,6 +76,7 @@ they were not measured. The comparison fails if they lack an arm or a genome.
 - **How the difference varies between people.** The bootstrap draws regions, not genomes. There are at most six genomes, and HG005, HG006, and HG007 are one family, as HG002 and HG004 are.
 - **HG003 is refused.** It is the test genome, so it must not take part in the choice of an arm.
 - What is outside the confident regions of the truth.
+- **The phase.** It reads only documents with a recall and a precision, so not those of `phase_errors`.
 
 ## What was tested
 
@@ -84,6 +85,7 @@ they were not measured. The comparison fails if they lack an arm or a genome.
 - It also checks the chances of the table above with 20 independent data sets.
 - [test_comparison.py](tests/integration/test_comparison.py) applies the rule to invented arms with numbers that were worked out by hand, and checks that the same seed gives the same files.
 - By hand, once, with two invented files of 4.5 million variants: 46 seconds and 0.4 GB. So six genomes in three arms should take about 15 minutes for each scorer.
+- The test of the campaign in [gwflow-ont-benchmark](../../pipelines/gwflow-ont-benchmark) gives it real results of hap.py and vcfdist. By hand, once, it also read real results of Truvari and of the overlap scorer.
 - **It has not compared real arms.** The numbers of the example are invented.
 
 ## Install for a workflow
