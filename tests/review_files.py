@@ -42,7 +42,7 @@ GENES = {  # The chromosome and the strand are the real ones. The place is not, 
 PANEL = ["KCNQ2", "ALDH7A1", "POLG", "SCN1A", "CDKL5", "GRIN2A", "TBC1D24", "NRXN1"]
 SYMPTOMS = {"HP:0001250": ("KCNQ2", "ALDH7A1", "SCN1A"), "HP:0001263": ("KCNQ2", "FMR1")}  # The genes with a link to each term
 REFERRAL = {"hpo_terms": [*SYMPTOMS], "gene_panel": "epilepsy", "specimen_type": "blood", "consent": {"secondary_findings": False, "reanalysis": True, "data_reuse": False}}
-TITLES = {name: module.title for name, module in MODULES.items()} | {"never_assessed": "Genes that this pipeline cannot judge in any sample"}
+TITLES = {name: module.title for name, module in MODULES.items()}
 OTHER_RECORDS = 4_000_000  # The records of the callset that are no candidates. Only their number is here.
 LIMITS = {"best": 30, "of_group": 10, "new_variants": 20, "flank_bases": 500, "whole_bases": 5000}
 
@@ -302,6 +302,8 @@ def normal(with_parents=True, others=300):
     add_findings(invented)
     add_others(invented, others, parents)
     invented.variant("quiet_1", "chr9", 5000, "A>G", candidate=False)
+    for number in range(1, 41) if with_parents else ():
+        invented.variant(f"new_{number}", "chr9", 5000 + 700 * number, "G>A", candidate=False)
     return invented
 
 

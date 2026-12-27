@@ -35,7 +35,7 @@ for indels, structural and copy-number variants, and repeat expansions. It also 
 
 | Field of the [criteria](src/gwflow_ont_acceptance/criteria.schema.json) | Question |
 | --- | --- |
-| `classes` | Which classes of variants can a report show? A class that is missing here does not appear in the evaluation, so nobody is warned about it. A class can also be one range of lengths or one kind of region, such as indels in homopolymers. |
+| `classes` | Which classes of variants can a report show? A class that is missing here does not appear in the evaluation, so nobody is warned about it. The report finds a class by its key, and [this table](../gwflow-ont-clinical-report/README.md#the-report) has the keys, such as `snv` and `copy_number`. A class can also have another key, such as one for indels in homopolymers. The report then shows it, but no variant belongs to it. |
 | `sensitivity.target` | Which share of the known variants must be found at least? |
 | `precision.target` | Which share of the calls must be true at least? Or `"precision": null` for no target. |
 | `shown_by` | Which evidence decides: `scores` of a benchmark genome, or variants that another method `confirmed` in patients? |

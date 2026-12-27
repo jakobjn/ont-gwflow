@@ -39,7 +39,8 @@ A group in the first row is always complete.
 
 A shown candidate brings the other ones of its pair with it. A special analysis with more than 20 findings, such as the rearrangements of Severus, gets one table instead of a card for each.
 
-**The reads.** `flank_bases` are cut out on both sides of a place. A variant longer than `whole_bases` has only its two ends there, and a junction has both of its places. For a candidate that the page does not show, open the results `haplotag/bam` and `annotation/variants` of the sample in IGV.
+**The reads.** `flank_bases` are cut out on both sides of a place. A variant longer than `whole_bases` has only its two ends there, and a junction has both of its places. With parents, the first `new_variants` of the variants that can be new and
+the first 50 joint calls without a record are there too, although most of them are no candidates. For everything else that the page does not show, open the results `haplotag/bam` and `annotation/variants` of the sample in IGV.
 
 ### What the reads of a parent say
 
@@ -91,7 +92,8 @@ A call with the filter `check` is outside of every validation, because the crite
 ## What was tried
 
 - The commands ran in the image, with samtools and htslib 1.25, on invented samples: an ordinary one with its parents, one without a candidate, one with 300 rearrangements and long names, and one whose texts try to be markup, formulas, and paths.
-- samtools and tabix opened every file of the bundle.
+- samtools and tabix opened every file of the bundle. **IGV 2.19.9 opened the session** of a copied directory without a network, also the one with the hostile texts, and showed the variants, the genes, the reads of all three people, and two places side by side.
+  It then warns that it finds no genome server, and needs a press on OK. An `index` in the session would not work after a copy, because IGV looks for it from where it was started. So the session names no index, and IGV finds the one beside the file.
 - Chromium printed both documents of each sample to PDF. No name was broken, and nothing was outside of a page.
 - **No real sample was reviewed yet.**
 

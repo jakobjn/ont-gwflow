@@ -44,6 +44,17 @@ def test_the_reads_of_both_parents_are_beside_a_new_variant(with_parents):
         assert {line.split("\t")[0] for line in header.splitlines()} == {"@HD", "@SQ"} and header.count("@SQ") == len(review_files.LENGTHS)
 
 
+def test_the_reads_of_everybody_are_there_for_what_only_the_family_shows(with_parents):
+    """A new variant that does nothing known to a gene, and a joint call without a record, are no candidates. The page lists them and asks for a look at the reads."""
+    for place, name in ("chr9:5700-5700", "Can be new: chr9:5,700 G > A"), ("chr1:700000-700000", "Joint call: chr1:700,000-700,900"):
+        for person in ("reads", "mother", "father"):
+            assert reads_at(with_parents, place, f"{person}.bam"), (place, person)
+        assert name in [region.get("description").partition(" ")[2] for region in ET.parse(with_parents.bundle / "session.xml").getroot().iter("Region")]
+    # The 21st one is not in the table, so its reads are not there either.
+    assert "chr9:19,000" not in with_parents.page.everything and "chr9:18,300" in with_parents.page.everything
+    assert not [line for line in (with_parents.bundle / "places.bed").read_text().splitlines() if line.startswith("chr9\t") and int(line.split("\t")[1]) <= 19_000 <= int(line.split("\t")[2])]
+
+
 def test_a_sample_without_parents_has_no_file_that_looks_like_one(alone):
     assert not list(alone.bundle.glob("mother.*")) and not list(alone.bundle.glob("father.*"))
 
@@ -65,7 +76,7 @@ def test_the_reference_has_every_position_and_only_the_bases_at_the_shown_places
 
 
 def test_the_session_works_after_somebody_copied_the_directory(with_parents, tmp_path):
-    """Only the files that the Task retains count. Every path is a name in the same directory."""
+    """Only the files that the Task retains count. Every path is a name in the same directory. IGV finds an index beside its file, but takes an `index` of the session from its own directory."""
     bundle, copy = with_parents.bundle, tmp_path / "copy"
     copy.mkdir()
     for name in with_parents.outputs:
@@ -74,9 +85,9 @@ def test_the_session_works_after_somebody_copied_the_directory(with_parents, tmp
     assert session.tag == "Session" and session.get("genome") == "reference.fa.gz" and (copy / "reference.fa.gz.gzi").exists()
     resources = session.findall("Resources/Resource")
     assert [resource.get("path") for resource in resources] == ["calls.vcf.gz", "genes.gff3", "reads.bam", "mother.bam", "father.bam"]
-    for resource in resources:
-        for name in filter(None, (resource.get("path"), resource.get("index"))):
-            assert "/" not in name and (copy / name).exists(), name
+    assert all("/" not in resource.get("path") and resource.get("index") is None for resource in resources)
+    for name in ("calls.vcf.gz.tbi", "genes.gff3", "reads.bam.bai", "mother.bam.bai", "father.bam.bai"):
+        assert (copy / name).exists(), name
     samtools(with_parents, "samtools quickcheck reads.bam; tabix calls.vcf.gz chr20:100123-100123 | grep -q small_1; samtools faidx reference.fa.gz chr20:100000-100100", copy)
 
 

@@ -82,11 +82,8 @@ def reported_variants(record):
     """What the callset says about each variant that the reviewers decided on. So the report does not rest on what somebody typed."""
     if not record["variants"]:
         return
-    with open("signed.bed", "w", encoding="utf-8") as output:
-        output.writelines(f"{entry['chromosome']}\t{max(entry['position'] - 1, 0)}\t{max(entry['position'], 1)}\n" for entry in record["variants"])
-    process = subprocess.run(["tabix", "--print-header", "--unique", "--regions", "signed.bed", INDEXED], capture_output=True, text=True, check=True)
     rules, found, at = {}, {}, {}
-    for line in process.stdout.splitlines():
+    for line in lines_at((entry["chromosome"], entry["position"]) for entry in record["variants"]):
         if line.startswith("#"):
             if rule := re.fullmatch('##CONFIRM=<ID=([^,]+),Description="(.*)">', line):
                 rules[rule[1]] = rule[2]
@@ -431,8 +428,7 @@ class ReportPage:
         add(section, "h3", "Sequencing runs")
         add_table(section, ["Run", "Run ID", "Basecall model", "Modified-base model", "Sequencer software"], [
             [run["key"], run["run_id"], run["basecall_model"], run["modified_base_model"], run["sequencer_software"]] for run in self.stated["runs"]])
-        add(section, "h3", "Databases")
-        add_table(section, ["Database", "Version", "Used", "For", "License"], databases_as_rows(self.facts))
+        add_databases(section, self.facts)
         add(section, "h3", "Tools")
         add_table(section, ["Tool", "Version", "Used by"], versions_as_rows(self.facts))
         if request["provisional"]:

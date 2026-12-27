@@ -76,7 +76,7 @@ def test_a_variant_that_can_be_new_has_the_reads_of_all_three_people(with_parent
     said, = with_parents.page.text_of("td", containing="It can be new: each parent has reads without it, and none with it. That is no proof.\nThe mother")
     assert "The sample: 17 / 19 / 0; The mother: 0 / 33 / 1 (missed: less than 0.01%); The father: 0 / 35 / 0" in said
     # A joint call without a record is only there, and one with a record is a candidate or in the callset.
-    assert "chr1:700000-700900" in text and "chr2:510000" not in text
+    assert "chr1:700,000-700,900" in text and "chr2:510,000" not in text
 
 
 def test_a_withheld_comparison_shows_only_its_text(sample):
@@ -277,8 +277,9 @@ def test_the_same_inputs_give_the_same_files(alone):
 def test_the_versions_come_from_the_files_of_the_tasks(with_parents):
     text = with_parents.page.sections["Versions and databases"]
     assert ["deepvariant", "1.10.0", "calls/deepvariant"] in with_parents.page.rows and ["htslib", "1.25", "integration"] in with_parents.page.rows
-    assert ["hpo genes", "2026-10-08", "Used", "candidate ranking", "Nobody has settled whether its license allows clinical use"] in with_parents.page.rows
-    assert "Not used. The reference bundle does not have it." in text
+    assert ["hpo genes", "2026-10-08", "candidate ranking", "Nobody has settled whether its license allows clinical use"] in with_parents.page.rows
+    # A database that was not used has no version, and its license does not matter. So it is only named.
+    assert "Not used: annotsv annotations." in text and not [row for row in with_parents.page.rows if row[0] == "annotsv annotations"]
     assert json.loads((with_parents.bundle / "versions.json").read_text())["samtools"] == "1.25"
 
 

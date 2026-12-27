@@ -20,6 +20,7 @@ GROUPS = {
     "effect_unknown": ("of_group", "Nobody knows its effect"),
     "best": ("best", "The first ones by rank, whatever the reason"),
 }
+JOINT_LINES = 50  # The joint calls without a record that the page lists
 COMPACT = 20  # A module with more findings gets one table for all, and no card for each
 COLUMNS = ("rank", "points", "on_the_page", "groups", "id", "kind", "gene", "change", "place_for_igv", "sure", "why_not_sure", "copies", "in_panel", "hpo_terms", "consequences", "hgvsc", "hgvsp", "clinvar",
            "highest_frequency", "pairs", "parents", "outside_of_question", "entry_for_the_record")
@@ -35,11 +36,14 @@ def main(request):
     index = read_index("reference.fa.fai")
     places = Places({contig: length for contig, (length, *_) in index.items()}, request["limits"]["flank_bases"], request["limits"]["whole_bases"])
     loci = {name: places.add(title(candidate), candidate_places(candidate, facts)) for name, candidate in shown.items()}
+    of_family = FamilyTables(request, facts, shown)
+    for name, parts in of_family.places():
+        places.add(name, parts)
     merged = places.merged()
     write_evidence(request, index, places, merged, compared(facts))
     write_table(chosen, places)
     write_record(request, facts, page_facts)
-    ReviewPage(request, facts, chosen, shown, loci).write()
+    ReviewPage(request, facts, chosen, shown, loci, of_family).write()
     write_versions()
 
 
@@ -65,6 +69,33 @@ def candidate_places(candidate, facts):
         regions = [region for module in facts["modules"] if module["module"] == candidate["finding"]["module"] for locus in module["loci"] if locus["name"] == candidate["finding"]["locus"]
                    for region in locus["regions"]]
     yield from ((region["chromosome"], region["start"], region["end"]) for region in regions)
+
+
+class FamilyTables:
+    """The lines of the family result that the page shows: the first variants that can be new, and the joint calls without a record. A person has to look at both, although most are no candidates."""
+
+    def __init__(self, request, facts, shown):
+        self.shown, self.first, self.number_of_new, self.reads_of, self.joint = shown, [], 0, {}, []
+        if not compared(facts):
+            return
+        for row in rows_of(NEW_VARIANTS):
+            self.number_of_new += 1
+            if len(self.first) < request["limits"]["new_variants"]:
+                self.first.append(row)
+            if row["id"] in shown:
+                self.reads_of[row["id"]] = [*reads_of_people(row)]
+        self.joint = [row for row in rows_of(JOINT_CALLS) if row["records"] in ("", ".")]
+
+    def places(self):
+        """The name and the parts of each line that is no shown candidate."""
+        if other := {row["id"]: row for row in self.first if row["id"] not in self.shown}:
+            # The table has no end, which a structural variant needs.
+            lines = lines_at((row["contig"], int(row["position"])) for row in other.values())
+            for record in (Record(line) for line in lines if not line.startswith("#")):
+                if record.id in other:
+                    yield f"Can be new: {new_variant(other[record.id])}", parts_of(entry_of(record.id, variant_of(record)))
+        for row in self.joint[:JOINT_LINES]:
+            yield f"Joint call: {joint_place(row)}", [(row["contig"], int(row["position"]) - 1, int(row["end"]))]
 
 
 # Which candidates the page shows
@@ -200,9 +231,8 @@ def write_versions():
 
 
 class ReviewPage:
-    def __init__(self, request, facts, chosen, shown, loci):
-        self.request, self.facts, self.chosen, self.shown, self.loci = request, facts, chosen, shown, loci
-        self.reads_of_new = {row["id"]: [*reads_of_people(row)] for row in self.rows_of_new() if row["id"] in shown}
+    def __init__(self, request, facts, chosen, shown, loci, of_family):
+        self.request, self.facts, self.chosen, self.shown, self.loci, self.of_family = request, facts, chosen, shown, loci, of_family
         self.anchors = {name: f"candidate-{number}" for number, name in enumerate(shown, start=1)}
         self.page = Page(f"Review of sample {request['sample']}", ["For the two people who review this sample. This is not the report, and nobody else should get it."], *mark_of(request))
 
@@ -371,7 +401,7 @@ class ReviewPage:
             return None
         text = sentence(ORIGINS.get(parents["origin"], spaced(parents["origin"])))
         copy = f"The copy with it is from {PARENTS[parents['copy']] if parents['copy'] in PARENTS else 'both parents'}, by {COPY_BY.get(parents['copy_by'], spaced(parents['copy_by']))}." if parents["copy"] else None
-        people = [f"{sentence(name)[:-1]}: {numbers}" for name, numbers in zip(("the sample", *PARENTS.values()), self.reads_of_new.get(candidate["id"], ()))]
+        people = [f"{sentence(name)[:-1]}: {numbers}" for name, numbers in zip(("the sample", *PARENTS.values()), self.of_family.reads_of.get(candidate["id"], ()))]
         numbers = f"Reads with it / like the reference / others, and for a parent the chance that the reads missed it. {'; '.join(people)}." if people else None
         return [*filter(None, [text, *parent_answers(parents), copy, numbers])]
 
@@ -458,10 +488,8 @@ class ReviewPage:
             add(section, "p", "For comparison, how many new variants a child usually has:")
             add_list(section, [f"{one['text']} ({one['source']})" for one in family["new_variants"]["expected"]])
         add(section, "p", family["new_variants"]["text"])
-        if NEW_VARIANTS in self.request["results"]:
-            self.first_new_ones(section)
-        if JOINT_CALLS in self.request["results"]:
-            self.joint_calls(section)
+        self.first_new_ones(section)
+        self.joint_calls(section)
 
     def segments(self, section):
         add(section, "h3", "Large parts of a chromosome from only one parent")
@@ -472,37 +500,25 @@ class ReviewPage:
             [f"{part['chromosome']}:{part['start'] + 1:,}-{part['end']:,}", percent(part["share_of_chromosome"]), part["text"], f"{part['informative']:,}, {part['not_shared']:,}"] for part in parts])
         add(section, "p", "The review record has no entry for this. If it matters, write about it in the conclusion, and think of the consent of the parents first.")
 
-    def rows_of_new(self):
-        """The lines of the result with every variant that can be new, the best ones first."""
-        if NEW_VARIANTS in self.request["results"] and compared(self.facts):
-            with Path("results", NEW_VARIANTS).open(encoding="utf-8", newline="") as lines:
-                yield from csv.DictReader(lines, delimiter="\t")
-
     def first_new_ones(self, section):
-        limit = self.request["limits"]["new_variants"]
-        rows, total = [], 0
-        for row in self.rows_of_new():
-            total += 1
-            if len(rows) < limit:
-                rows.append(row)
+        rows, total = self.of_family.first, self.of_family.number_of_new
         add(section, "h4", f"The first {len(rows):,} of {total:,}" if total > len(rows) else f"All {total:,}")
-        add(section, "p", "The numbers of reads are those with the variant, those like the reference, and the others. Many others mean that the place is hard to read. “Missed” is the chance that a parent has it on one copy, and that no read shows it.")
+        add(section, "p", "The numbers of reads are those with the variant, those like the reference, and the others. Many others mean that the place is hard to read. “Missed” is the chance that a parent has it on one copy, and that no read shows it. "
+                          "The reads of all three people at these places are in the session for IGV.")
         add_table(section, ["Variant", "Sure", "What the parents say", "Reads of the sample", "of the mother", "of the father"], [
-            [f"{row['contig']}:{int(row['position']):,} {short(row['reference'])} > {short(row['alternative'])}", f"{row['tier']}{': ' + row['why_check'].replace('_', ' ') if row['why_check'] not in ('', '.') else ''}",
+            [new_variant(row), f"{row['tier']}{': ' + row['why_check'].replace('_', ' ') if row['why_check'] not in ('', '.') else ''}",
              {"new": "No parent has it", "maybe_parent": "A read of a parent shows it"}.get(row["origin"], spaced(row["origin"])), *reads_of_people(row)]
             for row in rows])
 
     def joint_calls(self, section):
-        with Path("results", JOINT_CALLS).open(encoding="utf-8", newline="") as lines:
-            alone = [row for row in csv.DictReader(lines, delimiter="\t") if row["records"] in ("", ".")]
-        if alone:
+        if alone := self.of_family.joint:
             add(section, "h3", "Structural variants that only the joint call of the family shows")
-            add(section, "p", "They have no record among the variants of the sample, so they are not sure, and the review record cannot take them. A person has to look at the reads.")
+            add(section, "p", "They have no record among the variants of the sample, so they are not sure, and the review record cannot take them. A person has to look at the reads, which are in the session for IGV.")
             add_table(section, ["Place", "Type", "Reads of the sample", "of the mother", "of the father"], [
-                [f"{row['contig']}:{row['position']}-{row['end']}", TYPES.get(row["type"], row["type"]), *(f"{row[f'{person}_reads_with']} with, {row[f'{person}_reads_without']} without" for person in ("child", "mother", "father"))]
-                for row in alone[:50]])
-            if len(alone) > 50:
-                add(section, "p", f"{len(alone) - 50:,} more are in the result family/joint_calls.")
+                [joint_place(row), TYPES.get(row["type"], row["type"]), *(f"{row[f'{person}_reads_with']} with, {row[f'{person}_reads_without']} without" for person in ("child", "mother", "father"))]
+                for row in alone[:JOINT_LINES]])
+            if len(alone) > JOINT_LINES:
+                add(section, "p", f"{len(alone) - JOINT_LINES:,} more are in the result family/joint_calls.")
 
     def not_looked_at(self):
         section, facts = self.section("limits", "What nobody looked at, and what can be missed"), self.facts
@@ -523,7 +539,7 @@ class ReviewPage:
         section = self.section("reads", "How to look at the reads")
         add_list(section, [
             "Copy the whole directory of this page to a place where only you can read it. The session works there too, and needs no network.",
-            "Open IGV, choose Open Session in the menu File, and take session.xml.",
+            "Open IGV, choose Open Session in the menu File, and take session.xml. Without a network, IGV can warn that it finds no genome server, or not its own genome. Press OK, because the session has its own.",
             "Copy the places of a candidate from this page or from candidates.tsv into the search box of IGV. Two places, such as the ends of a deletion, are then side by side.",
             "Color and group the reads by the tag HP to see the two copies. Reads without the tag could not be given to a copy.",
         ], "ol")
@@ -556,8 +572,7 @@ class ReviewPage:
         section = self.section("origin", "Versions and databases")
         release = self.request["release"]
         add_fields(section, [("Pipeline", release["pipeline"]), ("Science profile", release["science_profile"]), ("Reference bundle", release["reference_bundle"])])
-        add(section, "h3", "Databases")
-        add_table(section, ["Database", "Version", "Used", "For", "License"], databases_as_rows(self.facts))
+        add_databases(section, self.facts)
         add(section, "h3", "Tools")
         add_table(section, ["Tool", "Version", "Used by"], versions_as_rows(self.facts))
 
@@ -568,6 +583,14 @@ def reads_of_people(row):
         numbers = " / ".join(row[f"{person}_reads_{what}"] for what in ("with", "reference", "other"))
         chance = row.get(f"{person}_chance_missed", ".")
         yield f"{numbers} (missed: {percent(float(chance))})" if chance != "." else numbers
+
+
+def new_variant(row):
+    return f"{row['contig']}:{int(row['position']):,} {short(row['reference'])} > {short(row['alternative'])}"
+
+
+def joint_place(row):
+    return f"{row['contig']}:{int(row['position']):,}-{int(row['end']):,}"
 
 
 def shown_consent(value):

@@ -18,7 +18,7 @@ from in_image import in_image
 RELEASE = Release(pipeline="1.2.0", science_profile=20, reference_bundle="GRCh38_test")
 RUNS = [Run("R1", "e4994c62-93f9-439a-bc8f-d20c95a137a5", "MinKNOW 25.09.16", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2", ())]
 SIGNATURES = [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""}, {"name": "Bo Sample", "staff_id": "BS2", "signed_on": "2026-12-21", "comment": "Compared with the referral."}]
-PLACES = [("chr20", 100_123, "A"), ("chr5", 61_700, "T"), ("chr4", 400_000), ("chr4", 1_300_000), ("chr22", 120_500), ("chr9", 280_100), ("chr4", 850_000), ("chrX", 150_000)]
+PLACES = [("chr20", 100_123, "A"), ("chr5", 61_700, "T"), ("chr4", 400_000), ("chr4", 1_300_000), ("chr22", 120_500), ("chr9", 280_100), ("chr4", 850_000), ("chrX", 150_000), ("chr9", 5700, "A"), ("chr1", 700_000)]
 
 
 BLOCKS = {"p", "div", "li", "td", "th", "tr", "h1", "h2", "h3", "h4", "pre", "table", "ul", "ol", "summary"}
@@ -108,7 +108,7 @@ class Sample:
         self.results |= {"haplotag/bam": self.given / "S1.bam", "haplotag/bai": self.given / "S1.bam.bai", "annotation/variants": self.given / "S1.vcf.gz", "annotation/variants_tbi": self.given / "S1.vcf.gz.tbi"}
         self.parents = {}
         for role in ("mother", "father") if parents else ():
-            self.write(f"{role}.sam", review_files.reads(sequences, [("chr20", 100_123)], name=role).encode())
+            self.write(f"{role}.sam", review_files.reads(sequences, [("chr20", 100_123), ("chr9", 5700), ("chr1", 700_000)], name=role).encode())
             in_image(image, self.given, f"samtools view --bam --no-PG --write-index -o {role}.bam##idx##{role}.bam.bai {role}.sam")
             self.parents[role] = Alignment(self.given / f"{role}.bam", self.given / f"{role}.bam.bai")
         self.referral = self.write("referral.json", json.dumps(review_files.REFERRAL | (referral or {})).encode())

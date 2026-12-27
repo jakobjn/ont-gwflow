@@ -19,6 +19,19 @@ def read(name):
     return json.loads(Path("results", name).read_text(encoding="utf-8"))
 
 
+def rows_of(name):
+    """The lines of a table among the results, by the names of its columns."""
+    with Path("results", name).open(encoding="utf-8", newline="") as lines:
+        yield from csv.DictReader(lines, delimiter="\t")
+
+
+def lines_at(places):
+    """The header of the callset, and its records at some places. A place is a contig and a position."""
+    with open("asked.bed", "w", encoding="utf-8") as output:
+        output.writelines(f"{contig}\t{max(position - 1, 0)}\t{max(position, 1)}\n" for contig, position in places)
+    return subprocess.run(["tabix", "--print-header", "--unique", "--regions", "asked.bed", INDEXED], capture_output=True, text=True, check=True).stdout.splitlines()
+
+
 def gather(request, referral):
     findings, ranking = read(FINDINGS), read(RANKING)
     return {
@@ -254,7 +267,7 @@ def not_run_as_text(facts):
     """Every one that did not run, with its reason."""
     for kind, name, why in not_run(facts):
         what, _, task = KINDS_OF_STEP[kind]
-        yield f"The {what} “{name}”{f' ({task})' if task else ''} did not run. {why}"
+        yield f"The {what} “{spaced(name)}”{f' ({task})' if task else ''} did not run. {why}"
 
 
 def not_run_in_short(facts):
@@ -270,7 +283,7 @@ def not_run_in_short(facts):
         if kind == "analysis" and len(ones) > 2:
             said.append(f"{len(ones)} {many}")
         else:
-            said.append(f"the {one if len(ones) == 1 else many} {listed(ones)}")
+            said.append(f"the {one if len(ones) == 1 else many} {listed(map(spaced, ones))}")
     return f"Not everything ran. Missing: {'; '.join(said)}."
 
 
@@ -311,10 +324,15 @@ def flat(document, *names):
 LICENSES = {"unclear": "Nobody has settled whether its license allows clinical use", "forbidden": "Its license does not allow clinical use"}
 
 
-def databases_as_rows(facts):
-    for entry in facts["ranking"]["databases"]:
-        license_text = LICENSES.get(entry["clinical_use"], entry["clinical_use"]) if entry["clinical_use"] else "The reference bundle names no problem"
-        yield spaced(entry["name"]), entry["version"] or "none", "Used" if entry["used"] else f"Not used. {entry['note'] or ''}".strip(), spaced(entry["used_by"]), license_text
+def add_databases(section, facts):
+    """Every database that was used, with its version and its license. The others are only named."""
+    databases = facts["ranking"]["databases"]
+    add(section, "h3", "Databases")
+    add_table(section, ["Database", "Version", "For", "License"], [
+        [spaced(entry["name"]), entry["version"] or "not known", spaced(entry["used_by"]), LICENSES.get(entry["clinical_use"], entry["clinical_use"]) or "The reference bundle names no problem"]
+        for entry in databases if entry["used"]])
+    if unused := [spaced(entry["name"]) for entry in databases if not entry["used"]]:
+        add(section, "p", f"Not used: {listed(unused)}.")
 
 
 def action_of(check):

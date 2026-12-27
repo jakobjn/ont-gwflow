@@ -272,7 +272,7 @@ def test_every_flag_has_its_reason_and_the_provisional_settings_are_listed(alone
     text = page.sections[QUALITY]
     assert text.index("The sample is flagged") < text.index("Checks after the variant calling") < text.index("Every check passed.") and "These checks use provisional limits, which have not been validated: read N50, contamination" in text
     assert ["align", "preset", "lr:hq"] in page.rows and ["phase", "tiers", "PASS, check"] in page.rows
-    assert ["hpo genes", "2026-10-08", "Used", "candidate ranking", "Nobody has settled whether its license allows clinical use"] in page.rows
+    assert ["hpo genes", "2026-10-08", "candidate ranking", "Nobody has settled whether its license allows clinical use"] in page.rows
     assert ["deepvariant", "1.10.0", "calls/deepvariant"] in page.rows
 
 

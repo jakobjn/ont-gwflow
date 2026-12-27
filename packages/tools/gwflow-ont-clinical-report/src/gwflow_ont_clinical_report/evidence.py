@@ -5,7 +5,6 @@ The programs carry this text behind that of facts.py.
 """
 
 LINE = 60  # The bases in a line of the reference
-INDEXES = {"bam": ".bai", "vcf": ".tbi"}
 # What a reviewer needs to judge a variant in the reads of a parent: the copy, the differences from the reference, and the other parts of a split read. Any other tag stays out, because it can say
 # which flow cell, time, pore, or barcode a read is from.
 TAGS_OF_PARENT = "HP", "PS", "NM", "MD", "SA"
@@ -162,9 +161,8 @@ def write_session(tracks, named, merged, mark):
     session = ET.Element("Session", genome="reference.fa.gz", locus=f"{contig}:{start + 1}-{end}", nextAutoscaleGroup="1", version="8")
     resources = ET.SubElement(session, "Resources")
     for path, kind, name in tracks:
-        resource = ET.SubElement(resources, "Resource", path=path, name=f"{name}. {mark}" if mark else name, type=kind)
-        if kind in INDEXES:
-            resource.set("index", path + INDEXES[kind])
+        # No attribute `index`: IGV finds the index beside the file, but looks for a path in this attribute from where it was started.
+        ET.SubElement(resources, "Resource", path=path, name=f"{name}. {mark}" if mark else name, type=kind)
     regions = ET.SubElement(session, "Regions")
     for number, (name, places) in enumerate(named.items(), start=1):
         for contig, start, end in places:
