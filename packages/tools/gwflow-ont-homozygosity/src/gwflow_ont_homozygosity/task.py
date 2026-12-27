@@ -64,7 +64,8 @@ if ! python -Ic {shlex.quote(program)} {shlex.quote(json.dumps(request))} > homo
     echo "The comparison of the two copies failed. Its messages can hold findings, so they are in homozygosity.log in the work directory of this job." >&2
     exit 1
 fi
-printf '{{"bcftools": "%s"}}\\n' "$(bcftools --version-only | sed 's/+.*//')" > versions.json"""
+bcftools=$(bcftools --version-only | sed 's/+.*//')
+printf '{{"bcftools": "%s"}}\\n' "${{bcftools:?}}" > versions.json"""
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)

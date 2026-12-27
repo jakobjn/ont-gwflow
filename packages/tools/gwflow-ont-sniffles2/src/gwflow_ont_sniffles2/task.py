@@ -44,7 +44,8 @@ tabix --preset vcf {vcf} 2> index.log || {{
     echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
     exit 1
 }}
-printf '{{"sniffles2": "%s"}}\\n' "$(sniffles --version | sed 's/.* //')" > versions.json"""
+sniffles2=$(sniffles --version | sed 's/.* //')
+printf '{{"sniffles2": "%s"}}\\n' "${{sniffles2:?}}" > versions.json"""
 
 
 @task_template

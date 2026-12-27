@@ -79,8 +79,9 @@ python -Ic {shlex.quote(program)} {shlex.quote(options)} 2> tiers.log || {{
     echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
     exit 1
 }}
-printf '{{"python": "%s", "htslib": "%s"}}\\n' "$(python -c 'import platform; print(platform.python_version())')" "$(tabix --version | sed -n '1s/.* //p')" \\
-    > versions.json""")
+python=$(python -c 'import platform; print(platform.python_version())')
+htslib=$(tabix --version | sed -n '1s/.* //p')
+printf '{{"python": "%s", "htslib": "%s"}}\\n' "${{python:?}}" "${{htslib:?}}" > versions.json""")
     for name, (source, path) in RETAINED.items():
         task.retain(name, source=target.output(source), path=path)
     return task

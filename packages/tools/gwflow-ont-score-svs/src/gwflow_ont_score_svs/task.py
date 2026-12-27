@@ -12,8 +12,10 @@ from .parameters import OverlapParameters, TruvariParameters
 from .resources import Resources
 
 OUTPUTS = {"scores": "scores.json", "events": "events.tsv.gz", "versions": "versions.json"}
-VERSIONS = """printf '{"truvari": "%s", "bcftools": "%s", "python": "%s"}\\n' "$(truvari version | sed 's/^Truvari v//')" \\
-    "$(bcftools --version | sed -n '1s/.* //p')" "$(python -c 'import platform; print(platform.python_version())')" > versions.json"""
+VERSIONS = """truvari=$(truvari version | sed 's/^Truvari v//')
+bcftools=$(bcftools --version | sed -n '1s/.* //p')
+python=$(python -c 'import platform; print(platform.python_version())')
+printf '{"truvari": "%s", "bcftools": "%s", "python": "%s"}\\n' "${truvari:?}" "${bcftools:?}" "${python:?}" > versions.json"""
 
 NOT_CONFIDENT = "Nothing outside the confident regions of the truth is judged, and those leave out much of the genome that is hard to call."
 TRUVARI_LIMITATIONS = [

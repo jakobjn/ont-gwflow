@@ -19,7 +19,7 @@ MAX_BAM_THREADS = 4
 
 VERSIONS = """minimap2=$(minimap2 --version)
 samtools=$(samtools --version-only)
-printf '{"minimap2": "%s", "samtools": "%s"}\\n' "$minimap2" "${samtools%%+*}" > versions.json"""
+printf '{"minimap2": "%s", "samtools": "%s"}\\n' "${minimap2:?}" "${samtools%%+*}" > versions.json"""
 # Print the first read group of a header, with the sample key in SM.
 READ_GROUP = r"""$1 == "@RG" && !found++ { gsub(/\tSM:[^\t]*/, ""); print $0 "\tSM:" sample }
 END { if (!found) { print "reads.bam has no read group" > "/dev/stderr"; exit 1 } }"""

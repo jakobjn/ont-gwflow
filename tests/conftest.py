@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from example_commands import example_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -87,3 +88,9 @@ def repository(tmp_path):
     repository.add("tools", "gwflow-ont-mapper", requires=["gwflow-ont-records==0.1.0"],
                    source="from gwflow_ont_records import Sample\n")
     return repository
+
+
+@pytest.fixture(scope="session")
+def commands():
+    """The commands of the examples of all tool packages, as [template, job, command]."""
+    return example_commands()

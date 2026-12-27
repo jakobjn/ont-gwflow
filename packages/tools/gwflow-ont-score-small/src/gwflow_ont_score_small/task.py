@@ -60,8 +60,10 @@ done
     --max-threads {cores} --max-ram {gigabytes} --prefix vcfdist/"""
 # Neither hap.py nor its package name a version on the command line, so it comes from the record of the package.
 VERSIONS = """version() { sed -n 's/^ *"version": "\\(.*\\)".*/\\1/p' /opt/conda/envs/"$1"/conda-meta/"$2"-[0-9]*.json; }
-printf '{"hap.py": "%s", "rtg-tools": "%s", "vcfdist": "%s"}\\n' "$(version happy hap.py)" "$(version happy rtg-tools)" "$(version runtime vcfdist)" \\
-    > versions.json"""
+happy=$(version happy hap.py)
+rtg=$(version happy rtg-tools)
+vcfdist=$(version runtime vcfdist)
+printf '{"hap.py": "%s", "rtg-tools": "%s", "vcfdist": "%s"}\\n' "${happy:?}" "${rtg:?}" "${vcfdist:?}" > versions.json"""
 
 ARBITRARY_PHASE = ("Variants without a phase got an arbitrary one. The errors that this can cause are the phase-dependent ones, so recall and precision "
                    "are at least as high as stated.")
@@ -123,7 +125,8 @@ def prepared_callset(
     prepare << _command(f"""bcftools view input.vcf.gz \\
     | {_python("prepare.py", role, parameters.min_sv_length, "genome.fa.fai", *filters)} \\
     | bcftools view --no-version --output-type z --write-index=tbi --output small.vcf.gz -
-printf '{{"bcftools": "%s"}}\\n' "$(bcftools --version | sed -n '1s/.* //p')" > versions.json""")
+bcftools=$(bcftools --version | sed -n '1s/.* //p')
+printf '{{"bcftools": "%s"}}\\n' "${{bcftools:?}}" > versions.json""")
     for name, path in PREPARED.items():
         task.retain(name, source=prepare.output(path), path=path)
     return task

@@ -104,8 +104,10 @@ awk -v sample={shlex.quote(sample)} 'BEGIN {{ FS = OFS = "\\t" }} /^##fileDate=/
     exit 1
 }}
 rm -r svpg graph.gfa  # They have reads and the whole graph, and can be larger than the alignment.
-printf '{{"SVPG": "%s", "minigraph": "%s", "bcftools": "%s"}}\\n' "$(svpg --version | sed 's/.* v//')" \\
-    "$(minigraph --version | sed 's/-.*//')" "$(bcftools --version-only | sed 's/+.*//')" > versions.json""")
+svpg=$(svpg --version | sed 's/.* v//')
+minigraph=$(minigraph --version | sed 's/-.*//')
+bcftools=$(bcftools --version-only | sed 's/+.*//')
+printf '{{"SVPG": "%s", "minigraph": "%s", "bcftools": "%s"}}\\n' "${{svpg:?}}" "${{minigraph:?}}" "${{bcftools:?}}" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

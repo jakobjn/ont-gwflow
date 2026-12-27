@@ -62,7 +62,8 @@ if ! python -Ic {shlex.quote(program)} {shlex.quote(json.dumps(request))} > modk
     echo "The measurement of the methylation failed. Its messages can hold findings, so they are in modkit.log in the work directory of this job." >&2
     exit 1
 fi
-printf '{{"modkit": "%s"}}\\n' "$(modkit --version | sed 's/.* //')" > versions.json"""
+modkit=$(modkit --version | sed 's/.* //')
+printf '{{"modkit": "%s"}}\\n' "${{modkit:?}}" > versions.json"""
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)

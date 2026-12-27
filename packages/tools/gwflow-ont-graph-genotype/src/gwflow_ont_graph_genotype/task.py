@@ -62,7 +62,7 @@ def _versions(*tools):
     commands = "\n".join(f"{tool}=$({VERSIONS[tool]})" for tool in tools)
     form = ", ".join(f'"{tool}": "%s"' for tool in tools)
     return f"""{commands}
-printf '{{{form}}}\\n' {" ".join(f'"${tool}"' for tool in tools)} > versions.json"""
+printf '{{{form}}}\\n' {" ".join(f'"${{{tool}:?}}"' for tool in tools)} > versions.json"""
 
 
 @task_template

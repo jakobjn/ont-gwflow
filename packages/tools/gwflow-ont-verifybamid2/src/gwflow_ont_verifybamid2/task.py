@@ -80,7 +80,7 @@ else
     exit 1
 fi
 version=$( (verifybamid2 --help 2>&1 || true) | sed -n 's/^ *Version://p')
-printf '{{"verifybamid2": "%s"}}\\n' "$version" > versions.json""")
+printf '{{"verifybamid2": "%s"}}\\n' "${{version:?}}" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

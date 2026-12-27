@@ -88,8 +88,10 @@ tabix --preset vcf {RETAINED['vcf']} 2> index.log || {{
     echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
     exit 1
 }}
-printf '{{"truvari": "%s", "kanpig": "%s", "htslib": "%s"}}\\n' "$(truvari version | sed 's/.* v//')" "$(kanpig --version | sed 's/.* //')" \\
-    "$(tabix --version | sed -n '1s/.* //p')" > versions.json""")
+truvari=$(truvari version | sed 's/.* v//')
+kanpig=$(kanpig --version | sed 's/.* //')
+htslib=$(tabix --version | sed -n '1s/.* //p')
+printf '{{"truvari": "%s", "kanpig": "%s", "htslib": "%s"}}\\n' "${{truvari:?}}" "${{kanpig:?}}" "${{htslib:?}}" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

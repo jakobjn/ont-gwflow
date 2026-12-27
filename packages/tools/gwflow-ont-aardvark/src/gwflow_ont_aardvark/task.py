@@ -84,7 +84,9 @@ python -Ic {shlex.quote(program)} {shlex.quote(options)} 2> merge.log || {{
     echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
     exit 1
 }}
-printf '{{"aardvark": "%s", "htslib": "%s"}}\\n' "$(aardvark --version | sed 's/.* //')" "$(tabix --version | sed -n '1s/.* //p')" > versions.json""")
+aardvark=$(aardvark --version | sed 's/.* //')
+htslib=$(tabix --version | sed -n '1s/.* //p')
+printf '{{"aardvark": "%s", "htslib": "%s"}}\\n' "${{aardvark:?}}" "${{htslib:?}}" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

@@ -82,7 +82,9 @@ sed '/^##fileDate=/d' calls.vcf |
     echo "The calls of cuteSV could not be sorted. The reason is in sort.log in the work directory of this job." >&2
     exit 1
 }}
-printf '{{"cuteSV": "%s", "bcftools": "%s"}}\\n' "$(cuteSV --version | sed 's/.* //')" "$(bcftools --version-only | sed 's/+.*//')" > versions.json""")
+cutesv=$(cuteSV --version | sed 's/.* //')
+bcftools=$(bcftools --version-only | sed 's/+.*//')
+printf '{{"cuteSV": "%s", "bcftools": "%s"}}\\n' "${{cutesv:?}}" "${{bcftools:?}}" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

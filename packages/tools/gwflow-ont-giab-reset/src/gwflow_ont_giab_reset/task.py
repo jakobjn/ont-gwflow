@@ -77,8 +77,9 @@ reset "$published" | samtools reheader --no-PG header.sam - > {key}.unaligned.ba
     arguments = [float(parameters.depth), parameters.seed, float(parameters.min_read_quality), threads, *genome.runs]
     downsample << _command(f"""umask o=
 {shlex.join(["python", "-Ic", program, *map(str, arguments)])}
-printf '{{"python": "%s", "samtools": "%s"}}\\n' "$(python -c 'import platform; print(platform.python_version())')" \\
-    "$(samtools --version-only | sed 's/+.*//')" > versions.json""")
+python=$(python -c 'import platform; print(platform.python_version())')
+samtools=$(samtools --version-only | sed 's/+.*//')
+printf '{{"python": "%s", "samtools": "%s"}}\\n' "${{python:?}}" "${{samtools:?}}" > versions.json""")
     for name, path in retained.items():
         task.retain(name, source=downsample.output(path), path=path)
     return task

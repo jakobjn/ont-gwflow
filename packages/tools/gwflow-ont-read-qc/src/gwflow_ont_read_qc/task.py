@@ -57,7 +57,7 @@ samtools flagstat -@ {resources.cores - 1} -O json alignment.bam > flagstat.json
 python -Ic {shlex.quote(program)} {len(documents)}
 samtools=$(samtools --version-only)
 python=$(python -Ic 'import platform; print(platform.python_version())')
-printf '{{"python": "%s", "samtools": "%s"}}\\n' "$python" "${{samtools%%+*}}" > versions.json""")
+printf '{{"python": "%s", "samtools": "%s"}}\\n' "${{python:?}}" "${{samtools%%+*}}" > versions.json""")
     for name in ("metrics", "versions"):
         task.retain(name, source=target.output(f"{name}.json"), path=f"{name}.json")
     return task

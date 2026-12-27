@@ -47,7 +47,7 @@ def _job(script, *args, tools):
     """
     versions = [f"{tool}=$({VERSIONS[tool]})" for tool in tools]
     form = ", ".join(f'"{tool}": "%s"' for tool in tools)
-    values = " ".join(f'"${tool}"' for tool in tools)
+    values = " ".join(f'"${{{tool}:?}}"' for tool in tools)
     text = "\n".join(["umask o=", _text(script), *versions, f"printf '{{{form}}}\\n' {values} > versions.json"])
     return shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", text,
                        script, *map(str, args)])

@@ -65,7 +65,8 @@ if ! python -Ic {shlex.quote(program)} {shlex.quote(json.dumps(request))} > repe
     exit 1
 fi
 longtr=$(echo /opt/conda/envs/longtr/conda-meta/longtr-*.json | sed 's/.*longtr-\\([^-]*\\)-.*/\\1/')
-printf '{{"longtr": "%s", "strdust": "%s"}}\\n' "$longtr" "$(STRdust --version | sed 's/.* //')" > versions.json"""
+strdust=$(STRdust --version | sed 's/.* //')
+printf '{{"longtr": "%s", "strdust": "%s"}}\\n' "${{longtr:?}}" "${{strdust:?}}" > versions.json"""
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)

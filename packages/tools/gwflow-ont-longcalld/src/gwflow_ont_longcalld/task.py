@@ -112,7 +112,9 @@ for callset in {" ".join(CALLSETS)}; do
         exit 1
     }}
 done
-printf '{{"longcallD": "%s", "bcftools": "%s"}}\\n' "$(longcallD call --version)" "$(bcftools --version-only | sed 's/+.*//')" > versions.json""")
+longcalld=$(longcallD call --version)
+bcftools=$(bcftools --version-only | sed 's/+.*//')
+printf '{{"longcallD": "%s", "bcftools": "%s"}}\\n' "${{longcalld:?}}" "${{bcftools:?}}" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
     return task

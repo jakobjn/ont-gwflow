@@ -47,7 +47,7 @@ def _task(name, script, *args, tools, inputs, output, resources, image):
                          memory=resources.memory, walltime=resources.walltime, image=_image(image))
     versions = [f"{tool}=$({VERSIONS[tool]})" for tool in tools]
     form = ", ".join(f'"{tool}": "%s"' for tool in tools)
-    values = " ".join(f'"${tool}"' for tool in tools)
+    values = " ".join(f'"${{{tool}:?}}"' for tool in tools)
     # gwflow tracks only the command, so it holds the text of the script.
     text = "\n".join([files(__package__).joinpath(script).read_text(), *versions, f"printf '{{{form}}}\\n' {values} > versions.json"])
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", text,

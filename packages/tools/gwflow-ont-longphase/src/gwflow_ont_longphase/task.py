@@ -19,7 +19,7 @@ INDEX = """tabix --preset vcf phased.vcf.gz 2> index.log || {
 }"""
 VERSIONS = """longphase=$(longphase --version | sed -n 's/^LongPhase Ver //p')
 samtools=$(samtools --version | sed -n '1s/.* //p')
-printf '{"longphase": "%s", "samtools": "%s"}\\n' "$longphase" "$samtools" > versions.json"""
+printf '{"longphase": "%s", "samtools": "%s"}\\n' "${longphase:?}" "${samtools:?}" > versions.json"""
 
 
 def _image(path):

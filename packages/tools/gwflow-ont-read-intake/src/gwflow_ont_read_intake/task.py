@@ -70,7 +70,7 @@ def read_intake(
         *describe,
         f"samtools=$({shlex.join([*RUNTIME, 'samtools', '--version-only'])})",
         f"python=$({shlex.join([*RUNTIME, 'python', '-c', 'import platform; print(platform.python_version())'])})",
-        """printf '{"python": "%s", "samtools": "%s"}\\n' "$python" "${samtools%%+*}" > versions.json""",
+        """printf '{"python": "%s", "samtools": "%s"}\\n' "${python:?}" "${samtools%%+*}" > versions.json""",
         shlex.join([*RUNTIME, "python", "-Ic", program, *arguments]),
     ])
     for name, path in RETAINED.items():

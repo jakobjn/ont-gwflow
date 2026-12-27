@@ -48,7 +48,7 @@ def _report(tools):
     """Bash that writes the versions of tools to versions.json."""
     commands = [f"{tool}=$({VERSIONS[tool]})" for tool in tools]
     form = ", ".join(f'"{tool}": "%s"' for tool in tools)
-    values = " ".join(f'"${tool}"' for tool in tools)
+    values = " ".join(f'"${{{tool}:?}}"' for tool in tools)
     return "\n".join([*commands, f"printf '{{{form}}}\\n' {values} > versions.json"])
 
 

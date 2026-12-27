@@ -64,7 +64,8 @@ if ! python -Ic {shlex.quote(program)} {shlex.quote(json.dumps(request))} > seve
     echo "The search for rearrangements failed. Its messages can hold findings, so they are in severus.log in the work directory of this job." >&2
     exit 1
 fi
-printf '{{"severus": "%s"}}\\n' "$(severus --version)" > versions.json"""
+severus=$(severus --version)
+printf '{{"severus": "%s"}}\\n' "${{severus:?}}" > versions.json"""
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)
