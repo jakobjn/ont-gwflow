@@ -8,11 +8,12 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 MARK = "Not validated for clinical use"
+LONGEST_WORD = 30  # A longer word, such as an allele or a checksum, may break. Every other one stays whole, because half of a gene name can be the name of another gene.
 STYLE = """
 @page { size: A4; margin: 13mm 14mm; }
 :root { --ink: #1b1f24; --soft: #57606a; --line: #c4c9cf; --tint: #f3f4f6; --alert: #9b1c1c; --doubt: #7a4b00; --link: #0b4f8a; }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 62rem; padding: 1.25rem; font: 15px/1.5 "Liberation Sans", Arial, "Segoe UI", sans-serif; color: var(--ink); background: #fff; }
+body { margin: 0 auto; max-width: 62rem; padding: 1.25rem; font: 15px/1.5 "Liberation Sans", Arial, "Segoe UI", sans-serif; color: var(--ink); background: #fff; overflow-wrap: break-word; }
 h1 { font-size: 1.6rem; line-height: 1.2; margin: .75rem 0 .5rem; }
 h2 { font-size: 1.25rem; line-height: 1.25; margin: 0 0 .5rem; }
 h3 { font-size: 1.02rem; margin: 1.1rem 0 .3rem; }
@@ -26,10 +27,10 @@ section { border-top: 2px solid var(--ink); margin-top: 1.75rem; padding-top: .7
 .pages { table-layout: fixed; }
 table { border-collapse: collapse; }
 section table { width: 100%; margin: .4rem 0 1rem; font-size: .87rem; line-height: 1.4; }
-section th, section td { border: 1px solid var(--line); padding: .28rem .45rem; min-width: 6rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-section th:first-child, section td:first-child { min-width: 4.6rem; }
+section th, section td { border: 1px solid var(--line); padding: .28rem .45rem; min-width: 4.5rem; text-align: left; vertical-align: top; }
+.long { overflow-wrap: anywhere; }
+.whole { white-space: nowrap; }
 section th { background: var(--tint); }
-section thead th { overflow-wrap: normal; }
 section tbody th { width: 11.5rem; font-weight: 600; }
 section tr { break-inside: avoid; }
 h2, h3, h4, section > .mark, section p:has(+ table), section p:has(+ ul), section > table > thead { break-after: avoid; }
@@ -72,7 +73,7 @@ class Page:
         add(head, "meta", http_equiv="Content-Security-Policy", content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
         add(head, "meta", name="viewport", content="width=device-width")
         add(head, "meta", name="referrer", content="no-referrer")
-        add(head, "title", f"{mark}. {title}" if mark else title)
+        ET.SubElement(head, "title").text = visible(f"{mark}. {title}" if mark else title)
         ET.SubElement(head, "style").text = STYLE
         pages = add(add(self.root, "body"), "table", class_="pages", role="presentation")
         if mark:
@@ -97,17 +98,35 @@ class Page:
 def add(parent, tag, text=None, **attributes):
     """Add an element. A tuple as its text has parts, of which each is a text or a pair of a class and a text."""
     child = ET.SubElement(parent, tag, {name.rstrip("_").replace("_", "-"): visible(value) for name, value in attributes.items()})
-    if isinstance(text, tuple):
-        for part in text:
-            if isinstance(part, tuple):
-                add(child, "span", part[1], class_=part[0])
-            elif len(child):
-                child[-1].tail = (child[-1].tail or "") + visible(part)
-            else:
-                child.text = (child.text or "") + visible(part)
-    elif text is not None:
-        child.text = visible(text)
+    for part in text if isinstance(text, tuple) else () if text is None else (text,):
+        if isinstance(part, tuple):
+            add(child, "span", part[1], class_=part[0])
+        else:
+            add_words(child, visible(part))
     return child
+
+
+def add_words(parent, text):
+    """Append a text. A very long word may break at any place, and best behind a mark in it. A browser would also break a short one behind a hyphen, as in MT-ND4, so that one is held together, as is a change such as G > A."""
+    for number, part in enumerate(re.split(rf"(\S{{{LONGEST_WORD + 1},}}|\b[ACGTN]{{1,12}} > [ACGTN]{{1,12}}\b|\w\S*[-/?!|]\S*\w)", text)):
+        if number % 2 == 0:
+            append(parent, part)
+        elif len(part) <= LONGEST_WORD:
+            append(ET.SubElement(parent, "span", {"class": "whole"}), part)
+        else:
+            word = ET.SubElement(parent, "span", {"class": "long"})
+            first, *others = re.split(r"(?<=[^\w\s])|(?<=_)", part)
+            append(word, first)
+            for piece in filter(None, others):
+                ET.SubElement(word, "wbr")
+                append(word, piece)
+
+
+def append(element, text):
+    if len(element):
+        element[-1].tail = (element[-1].tail or "") + text
+    else:
+        element.text = (element.text or "") + text
 
 
 def visible(text):
@@ -154,6 +173,17 @@ def add_list(section, texts, tag="ul"):
     items = add(section, tag)
     for text in texts:
         add(items, "li", text)
+
+
+def as_json(value, indent=None):
+    """JSON that a person can copy from a page or a table. A character that nobody could see is written as its code, so the copy is still the same text."""
+    text = json.dumps(value, indent=indent, ensure_ascii=False)
+    return "".join(f"\\u{ord(character):04x}" if hidden(character) and character != "\n" else character for character in text)
+
+
+def add_json(parent, value):
+    """Add a block with JSON. Its line ends are the only ones that a page has inside of a text."""
+    add(parent, "pre").text = as_json(value, indent=2)
 
 
 def cell(value):

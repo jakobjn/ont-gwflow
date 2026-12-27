@@ -1,0 +1,41 @@
+{
+ "schema_version": 1,
+ "sample": "S1",
+ "gate": "second look",
+ "outcome": "pass",
+ "checks": [
+  {
+   "metric": "second_look_regions_above_cap",
+   "value": 0,
+   "threshold": {
+    "flag_above": 0
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "second_look_calls_without_graph",
+   "value": 0,
+   "threshold": {
+    "flag_above": 0
+   },
+   "provisional": false,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  }
+ ],
+ "information": [
+  {
+   "metric": "second_look_regions",
+   "value": 412,
+   "reason": null
+  }
+ ],
+ "limitations": [
+  "No local assembly has looked at any call. A structural variant that is still unresolved after the second look needs a person who looks at its reads.",
+  "The second look on the pangenome graph uses the same reads as the callers. A mistake that is in the reads themselves can confirm itself."
+ ]
+}

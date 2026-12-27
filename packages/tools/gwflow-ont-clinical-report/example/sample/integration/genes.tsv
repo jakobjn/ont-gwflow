@@ -1,0 +1,4 @@
+contig	start	end	gene_id	gene_name	gene_type	copies	small	small_share	small_exon_share	small_reasons	structural	structural_share	structural_reasons	copy_number	copy_number_share	copy_number_reasons	phase	phase_weakest_link	phase_no_genotype	modules
+chr20	6000	18000	ENSG_KCNQ2.1	KCNQ2	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.
+chr20	22000	38000	ENSG_GRIN2A.1	GRIN2A	protein_coding	2	partly	0.97	1	low_quality	yes	1	.	yes	1	.	complete	42	0	.
+chrX	8000	14000	ENSG_FMR1.1	FMR1	protein_coding	2	yes	1	1	.	yes	1	.	yes	1	.	complete	42	0	.

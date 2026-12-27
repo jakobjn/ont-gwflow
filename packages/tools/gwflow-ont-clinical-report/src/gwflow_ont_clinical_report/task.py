@@ -67,9 +67,7 @@ def _staged(results):
     """The path of each result in the work directory. The names go into a command and into messages."""
     if not all(re.fullmatch("[a-z0-9_]+/[a-z0-9_]+", name) for name in results):
         raise ValueError("Name each result by its stage and output, as in align/verdict")
-    staged = {f"results/{name}": source for name, source in results.items()}
-    # tabix looks for an index beside its file.
-    return staged | {"results/annotation/variants.tbi": results["annotation/variants_tbi"]}
+    return {f"results/{name}": source for name, source in results.items()}
 
 
 @task_template
@@ -117,7 +115,7 @@ def review_bundle(
     outputs = [*BUNDLE, *(f"{parent}.bam{suffix}" for parent in parents for suffix in ("", ".bai"))]
     target = task.target("bundle", inputs=[*read.values(), *more.values()], stage_as=_staged(read) | more, outputs=outputs, **shared)
     target << _command(_program("document", "wording", "facts", "evidence", "bundle"), {
-        "sample": sample, "runs": dict(runs), "results": sorted(read), "verdicts": sorted(verdicts), "alignments": sorted(alignments), **asdict(parameters)})
+        "sample": sample, "runs": dict(runs), "results": sorted(read), "verdicts": [*verdicts], "alignments": sorted(alignments), **asdict(parameters)})
     for name in outputs:
         task.retain(name.removesuffix(".json").removesuffix(".html").replace(".", "_"), source=target.output(name), path=name)
     return task
@@ -160,7 +158,7 @@ def clinical_report(
         walltime=resources.walltime,
         image=_image(image),
     )
-    target << _command(_program("document", "wording", "facts", "report"), {"results": sorted(read), "verdicts": sorted(verdicts), **asdict(parameters)})
+    target << _command(_program("document", "wording", "facts", "report"), {"results": sorted(read), "verdicts": [*verdicts], **asdict(parameters)})
     task.retain("report", source=target.output("report.html"), path="report.html")
     task.retain("versions", source=target.output("versions.json"), path="versions.json")
     return task

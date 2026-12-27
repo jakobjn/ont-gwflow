@@ -10,21 +10,23 @@
     "reference_bundle": "GRCh38_test"
   },
   "results": {
-    "align/verdict": "b2ab3bfc316efc56ccf9dd805557447ec352f3b3fae33ef37e1e74bda8bc5bcb",
+    "align/verdict": "9b6d1c4feee5aece74c98f47bdfa83d6704650254fc17f6b32f1a67abdb4b940",
     "align/versions": "3e4d0a392038558c0f4cbd6e500960d6ab25a9b321f7e51d025c9f3212ff52ba",
-    "annotation/candidates": "c740e7713421499908bbf959ce13827d9bc530e9bae1acf619c69550a95e439c",
-    "annotation/ranking": "397d22bafa65acfe4e617eec4875a79839e9efa5dbc799ebfc900d5473692a8a",
-    "annotation/variants": "4d04e5602b3c535ce97fefdf1b924eb4580f8a5695ac67985e238e1cd8a3b5f2",
-    "annotation/variants_tbi": "9cb03486ba345be29bc58de4624dae71297bce8ca1f290271e4411202caa1be1",
+    "annotation/candidates": "4462143b015b467394afad840c0cd5041b922639ebd1d9a0672ab27ea154825a",
+    "annotation/ranking": "af269831384eb1f405d3321f910d8a31c795f5098f2540c33c3af23caeca91b1",
+    "annotation/variants": "e16a555cf07763aa1799efa0ac61b3ef3a2773c4efd5869ed89e12b03b53f5e8",
+    "annotation/variants_tbi": "db97c99691fb1d4cb9e3718d7fe9ccdd4dc6a4d2c495229f6c3ea69f2e13b622",
+    "backbone/verdict": "2cc242c2adb7e06e2b6b3f7ce3e034ffae9a9d3d7fb6f9a7c2cbe384bc18fc89",
     "calls/deepvariant_versions": "36c7a824b1cc363a91bf5a5ce06d7dd207d4ff0277b69bdd597e20708c1a9f0e",
-    "family/family": "e731289307b18d3bd9b21f0e51c990ff803cc0c84d562981687a2943f3ad3826",
+    "calls/verdict": "83e9bceee18fe3be04e645d30ea8acf5388f1e567b29a80d1ca42fc6825cbb2a",
+    "family/family": "731556dd34b685200daf2b683921b505ba52e1dbae5bc6cc1ae4f318d2b7b656",
     "family/joint_calls": "5cda14fed3c6386e869e0d9aacb893c6a6aec420aef4a10ec6598b035aaa4099",
-    "family/new_variants": "e7fbe0c2dde08fcda755628bf968fbf663500ffd9d99a6e255de993a6504f619",
-    "haplotag/bai": "371936f6bf8ae9b0135a9645bcb1dee07de2c967263b0bd69831b25c029c5c90",
-    "haplotag/bam": "09c02783e7a9d44d750efd395640e5e3fa3447cc2574a5bf5b9cc805cdd5154a",
-    "integration/findings": "66b10f4c8770d39d6c5290d0684189845fac6b3645ea8807fdf13ea1fb17eb06",
-    "integration/genes": "d207c480b31f213f19aa7886b07a47e7652abf3446575dee6adecbbe3fdc5c5c",
-    "integration/unanswered": "57601e78fb14cc9742c17254b883ba18383f92398979361eae7911aae0db046c",
+    "family/new_variants": "f71844bbec847c2cc387e8a44b1435d1f0fa54151068a5273e4984b5e0ff84b8",
+    "haplotag/bai": "e2e9cf400dba87ad349d19803baca49fce2b5a7efd7742cb797220b1b1a45841",
+    "haplotag/bam": "e61b3a509df0d2ccea32fe9503dd8e3fdc7a2a4a854b0310c08bf68751feb260",
+    "integration/findings": "1a94b7c339ca2e493868ebb66b5c34bcb521dd5f51ab5664b213c0684c4254dd",
+    "integration/genes": "8836163aa8357e0310caa3f62e27a3a2501ada68c28d673755691ce4952dcc39",
+    "integration/unanswered": "262c5982e5d088f811b9957dc0454b8e3822634f0cbae03d8a5c17502ab169b5",
     "integration/versions": "15b34663839409bf1b7102d6a00425602679c7bd14c52be5759ff854a14f7c97"
   },
   "quality": [
@@ -36,28 +38,51 @@
           "metric": "contamination",
           "value": null,
           "outcome": "not_assessed",
-          "reason": "The reference bundle has no contamination_panel.",
-          "action": "Supply the panel, or rule out a contamination in another way."
+          "reason": "The reference bundle has no contamination_ud, contamination_mu, contamination_bed.",
+          "action": "Supply what the check needs, or replace it with another check before the results are used."
         }
       ],
       "limitations": [
-        "Nobody compared the sample with its relatives, so a mix-up of samples is not noticed."
+        "This version of the pipeline does not verify the identity of the sample. A swapped sample can pass, so confirm the identity in another way.",
+        "This version of the pipeline sets no minimum depth, so a sample with a low mean depth can pass.",
+        "The karyotype counts the chromosomes in the reads. It is neither the stated sex of the person nor a test for a gene. An unclear number stays unclear, and is never replaced by the nearest normal one. A change of less than about a quarter of a chromosome is not visible here."
+      ]
+    },
+    {
+      "gate": "variant calling",
+      "outcome": "pass",
+      "not_passed": [],
+      "limitations": [
+        "The gate after the variant calling has no limit for the callable fraction, for a low number of SNVs, or for the numbers of insertions, deletions, structural, mosaic, and copy-number variants. All of them change with the depth of the sample, and this version of the pipeline sets no depth. So a callset that lacks many variants can pass, also if most calls of one chromosome are lost. Only one of chr1 to chr22 without any SNV is a stop. The verdict shows the values.",
+        "The gate after the variant calling cannot rule out DNA of another person. The check of the contamination after the alignment looks for that.",
+        "The check of chrX compares one copy with more than one. It cannot tell two copies from three, and it says nothing about chrY."
+      ]
+    },
+    {
+      "gate": "second look",
+      "outcome": "pass",
+      "not_passed": [],
+      "limitations": [
+        "No local assembly has looked at any call. A structural variant that is still unresolved after the second look needs a person who looks at its reads.",
+        "The second look on the pangenome graph uses the same reads as the callers. A mistake that is in the reads themselves can confirm itself."
       ]
     }
   ],
   "page": {
-    "candidates": 314,
+    "candidates": 315,
     "shown": 34,
     "parents": [
       "mother",
       "father"
     ],
-    "facts": "8a184db62e2e9327ab412e4867cf2c306e715b0493f304147c6000218b39bc1e"
+    "secondary_findings": false,
+    "facts": "df20556d227441cfcd1ac477625768545b2b2f194574187b9320b2681584f4e1"
   },
   "sample_id": "LAB-1",
   "conclusion": [
     "The variant c.821C>T in KCNQ2 most likely explains the seizures and the delayed development. Neither parent has it, so it is most likely new in this child.",
-    "Two further variants in ALDH7A1 can cause an epilepsy that can be treated with vitamin B6. One of them is not sure, so please have it confirmed first."
+    "Two variants in ALDH7A1 can cause an epilepsy that vitamin B6 can treat. One of them is not sure, so please have it confirmed first.",
+    "The repeat in FMR1 is longer than normal. Please have it confirmed, and offer genetic counseling."
   ],
   "variants": [
     {
@@ -68,29 +93,16 @@
       "mate": null,
       "type": null,
       "length": 1,
-      "reference": "A",
-      "alternative": "G",
+      "reference": "G",
+      "alternative": "A",
       "decision": "report",
       "comment": "This variant is known to cause epilepsy that starts in the first weeks of life, and it fits the seizures and the delay of this child.",
+      "about_question": true,
       "name_parents": true
     },
     {
       "id": "small_2",
-      "chromosome": "chr2",
-      "position": 50200,
-      "end": 50200,
-      "mate": null,
-      "type": null,
-      "length": 1,
-      "reference": "G",
-      "alternative": "A",
-      "decision": "report",
-      "comment": "Together with the next variant it can cause pyridoxine-dependent epilepsy. We suggest to measure alpha-AASA.",
-      "name_parents": false
-    },
-    {
-      "id": "small_3",
-      "chromosome": "chr2",
+      "chromosome": "chr5",
       "position": 61700,
       "end": 61700,
       "mate": null,
@@ -99,12 +111,43 @@
       "reference": "C",
       "alternative": "T",
       "decision": "report",
-      "comment": "Another method has to confirm it before anyone acts on it.",
+      "comment": "Together with the next variant it can cause an epilepsy that vitamin B6 can treat (pyridoxine-dependent epilepsy). We suggest to measure alpha-AASA.",
+      "about_question": true,
+      "name_parents": false
+    },
+    {
+      "id": "small_3",
+      "chromosome": "chr5",
+      "position": 50200,
+      "end": 50200,
+      "mate": null,
+      "type": null,
+      "length": 1,
+      "reference": "C",
+      "alternative": "G",
+      "decision": "report",
+      "comment": "It is not sure. Another method has to confirm it before anyone acts on it.",
+      "about_question": true,
+      "name_parents": false
+    },
+    {
+      "id": "sv_DUP_1",
+      "chromosome": "chrX",
+      "position": 150000,
+      "end": 162000,
+      "mate": null,
+      "type": "DUP",
+      "length": 12000,
+      "reference": "N",
+      "alternative": "<DUP>",
+      "decision": "report",
+      "comment": "It copies a part of CDKL5. Nobody knows whether that changes the gene, and it is not sure.",
+      "about_question": true,
       "name_parents": false
     },
     {
       "id": "sv_INV_1",
-      "chromosome": "chr1",
+      "chromosome": "chr4",
       "position": 400000,
       "end": 1300000,
       "mate": null,
@@ -112,8 +155,9 @@
       "length": 900000,
       "reference": "N",
       "alternative": "<INV>",
-      "decision": "report",
-      "comment": "Its meaning is not known.",
+      "decision": "leave_out",
+      "comment": "It is not about the question, and the patient has not agreed to such findings.",
+      "about_question": false,
       "name_parents": false
     },
     {
@@ -129,59 +173,42 @@
       "length": null,
       "reference": "N",
       "alternative": "N[chr9:280100[",
-      "decision": "report",
-      "comment": "Its meaning is not known.",
+      "decision": "leave_out",
+      "comment": "It is not about the question, and the patient has not agreed to such findings.",
+      "about_question": false,
       "name_parents": false
     },
     {
-      "id": "sv_DUP_1",
-      "chromosome": "chrX",
-      "position": 150000,
-      "end": 162000,
-      "mate": null,
-      "type": "DUP",
-      "length": 12000,
-      "reference": "N",
-      "alternative": "<DUP>",
-      "decision": "report",
-      "comment": "It copies a part of CDKL5.",
-      "name_parents": false
-    },
-    {
-      "id": "depth_DEL_chr1_600000_1200000",
-      "chromosome": "chr1",
-      "position": 600000,
-      "end": 1200000,
-      "mate": null,
-      "type": "DEL",
-      "length": 600000,
-      "reference": "N",
-      "alternative": "<DEL>",
-      "decision": "report",
-      "comment": "Large deletion.",
-      "name_parents": false
-    },
-    {
-      "id": "small_6",
-      "chromosome": "chr22",
-      "position": 45000,
-      "end": 45001,
+      "id": "mito_1",
+      "chromosome": "chrM",
+      "position": 11778,
+      "end": 11778,
       "mate": null,
       "type": null,
       "length": 1,
-      "reference": "CA",
-      "alternative": "C",
-      "decision": "report",
-      "comment": "Only one copy.",
+      "reference": "G",
+      "alternative": "A",
+      "decision": "leave_out",
+      "comment": "It is not about the question, and the patient has not agreed to such findings.",
+      "about_question": false,
       "name_parents": false
     }
   ],
   "findings": [
     {
-      "id": "repeats/HTT/1",
-      "summary": "The longer copy has 45 repeats of CAG, and the shorter one has 17. TRGT and medaka agree.",
+      "id": "repeats/FXS_FMR1/1",
+      "summary": "Units of CGG in FMR1: STRdust finds 30 (benign range) and 260 (pathogenic range), and LongTR finds 30 (benign range) and 260 (pathogenic range). The ranges of STRchive v2.10.0 for Fragile X syndrome: benign 5 to 44, intermediate 45 to 200, pathogenic from 201. Evidence for this disease: definitive. 31 reads cross the repeat.",
       "decision": "report",
-      "comment": "The length is in the range that causes Huntington's disease. Please offer genetic counseling.",
+      "comment": "A repeat of this length can add to the delayed development. Another method has to confirm the length.",
+      "about_question": true,
+      "name_parents": false
+    },
+    {
+      "id": "repeats/HD_HTT/1",
+      "summary": "Units of CAG in HTT: STRdust finds 17 (benign range) and 45 (pathogenic range), and LongTR finds 17 (benign range) and 45 (pathogenic range). The ranges of STRchive v2.10.0 for Huntington disease: benign 6 to 26, intermediate 27 to 35, pathogenic from 36. Evidence for this disease: definitive. 31 reads cross the repeat.",
+      "decision": "leave_out",
+      "comment": "It is not about the question, and the patient has not agreed to such findings.",
+      "about_question": false,
       "name_parents": false
     }
   ],

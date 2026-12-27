@@ -19,7 +19,7 @@ END = bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000")
 
 def compressed(text):
     """As bgzip ends a file. bgzip and tabix read it like one of their own, apart from the lookup of a region."""
-    return gzip.compress(text.encode()) + END
+    return gzip.compress(text.encode(), mtime=0) + END
 
 
 def small(contig, position, change="A>G", genotype="0/1", tier="PASS", name=None, **info):

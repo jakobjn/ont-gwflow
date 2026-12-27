@@ -1,0 +1,96 @@
+{
+ "schema_version": 1,
+ "sample": "S1",
+ "gate": "alignment",
+ "outcome": "flag",
+ "checks": [
+  {
+   "metric": "aligned_reads",
+   "value": 10398112,
+   "threshold": {
+    "stop_below": 1
+   },
+   "provisional": false,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "missing_reads",
+   "value": 0,
+   "threshold": {
+    "stop_below": 0,
+    "stop_above": 0
+   },
+   "provisional": false,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "read_n50",
+   "value": 11800,
+   "threshold": {
+    "stop_below": 7600
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "contamination",
+   "value": null,
+   "threshold": {
+    "flag_above": 0.01,
+    "stop_above": 0.02
+   },
+   "provisional": true,
+   "outcome": "not_assessed",
+   "reason": "The reference bundle has no contamination_ud, contamination_mu, contamination_bed.",
+   "action": "Supply what the check needs, or replace it with another check before the results are used."
+  },
+  {
+   "metric": "karyotype",
+   "value": "46,XX",
+   "threshold": {
+    "expected": [
+     "46,XX",
+     "46,XY"
+    ],
+    "otherwise": "flag"
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  }
+ ],
+ "information": [
+  {
+   "metric": "median_read_quality",
+   "value": 21,
+   "reason": null
+  },
+  {
+   "metric": "yield_bases",
+   "value": 118000000000,
+   "reason": null
+  },
+  {
+   "metric": "reads",
+   "value": 10400000,
+   "reason": null
+  },
+  {
+   "metric": "mean_depth",
+   "value": 38.21,
+   "reason": null
+  }
+ ],
+ "limitations": [
+  "This version of the pipeline does not verify the identity of the sample. A swapped sample can pass, so confirm the identity in another way.",
+  "This version of the pipeline sets no minimum depth, so a sample with a low mean depth can pass.",
+  "The karyotype counts the chromosomes in the reads. It is neither the stated sex of the person nor a test for a gene. An unclear number stays unclear, and is never replaced by the nearest normal one. A change of less than about a quarter of a chromosome is not visible here."
+ ]
+}

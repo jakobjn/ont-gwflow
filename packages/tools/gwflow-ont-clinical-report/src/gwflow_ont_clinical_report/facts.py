@@ -11,6 +11,10 @@ FINDINGS, UNANSWERED, GENES = "integration/findings", "integration/unanswered", 
 FAMILY, NEW_VARIANTS, JOINT_CALLS = "family/family", "family/new_variants", "family/joint_calls"
 
 
+# Both programs read the callset by place. htslib takes the path of an index behind this mark, so it can have any name.
+INDEXED = f"results/{ANNOTATED}##idx##results/{ANNOTATED}_tbi"
+
+
 def read(name):
     return json.loads(Path("results", name).read_text(encoding="utf-8"))
 
@@ -20,7 +24,7 @@ def gather(request, referral):
     return {
         "schema_version": 1, "sample": request["sample"], "referral": referral,
         "quality": [summary(read(name)) for name in request["verdicts"]],
-        "karyotype": findings["karyotype"], "copies": findings["copies"], "callers_not_run": findings["callers_not_run"], "confirmation_rules": findings["confirmation_rules"],
+        "depth": depth(request), "karyotype": findings["karyotype"], "copies": findings["copies"], "callers_not_run": findings["callers_not_run"], "confirmation_rules": findings["confirmation_rules"],
         "modules": [about_module(module, request["titles"]) for module in findings["modules"]],
         "unanswered": unanswered(),
         "ranking": {name: ranking.get(name) for name in ("records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "parents", "genes_not_found", "not_used")},
@@ -35,6 +39,16 @@ def summary(verdict):
     """What a reviewer has to know before reading any variant: every check of a gate that did not pass, and what the gate cannot see."""
     checks = [{name: check[name] for name in ("metric", "value", "outcome", "reason", "action")} for check in verdict["checks"] if check["outcome"] != "pass"]
     return {"gate": verdict["gate"], "outcome": verdict["outcome"], "not_passed": checks, "limitations": verdict["limitations"]}
+
+
+def depth(request):
+    """The mean depth, and whether a gate has a limit for it."""
+    for verdict in map(read, request["verdicts"]):
+        for judged, entries in (True, verdict["checks"]), (False, verdict["information"]):
+            for entry in entries:
+                if entry["metric"] == "mean_depth":
+                    return {"value": entry["value"], "reason": entry["reason"], "judged": judged}
+    return None
 
 
 def exons(panel):
@@ -108,6 +122,20 @@ def unanswered():
 # Sentences that both documents need
 
 
+def identity_as_text(facts):
+    """What the gates say about the identity of the sample. A swapped sample makes everything else wrong, so nobody may have to search for this."""
+    return [text for gate in facts["quality"] for text in gate["limitations"] if "identity" in text]
+
+
+def depth_as_text(facts):
+    """The mean depth, which decides how much can be missed."""
+    found = facts["depth"]
+    if found is None or found["value"] is None:
+        return f"Nobody knows the mean depth of this sample. {(found or {}).get('reason') or ''}".strip()
+    said = f"At each place of the genome there are {found['value']:.1f} reads on average (the mean depth)."
+    return said if found["judged"] else f"{said} The fewer reads there are, the more can be missed. The laboratory has set no minimum, so nobody has judged whether these are enough."
+
+
 def gene_gaps(gene, exon_share=None):
     """What is missing for a gene of the panel, as sentences."""
     for gap in gene["not_looked_at"]:
@@ -136,10 +164,15 @@ def panel_as_text(facts):
     if not panel or not panel["used"]:
         return f"Nobody checked the gene panel {panel['name'] if panel else asked} of the referral. {panel['problem'] if panel else ''}".strip()
     whole, introns, partly, missing = panel_groups(facts)
-    parts = [(whole, "were looked at from end to end", "was looked at from end to end"), (introns, "were looked at except for parts of introns", "was looked at except for parts of introns"),
-             (partly, "were looked at only in part", "was looked at only in part"), (missing, "were not looked at", "was not looked at")]
-    said = listed([f"{len(genes):,} {one if len(genes) == 1 else many}" for genes, many, one in parts if genes])
-    return f"The gene panel {panel['name']} has {plural(sum(len(genes) for genes, *_ in parts), 'gene')}: {said}."
+    said = []
+    for genes, what, named in ((whole, "looked at from end to end", []), (introns, "looked at except for parts of introns", []),
+                               (partly, "looked at only in part", [gene["gene_name"] for gene in partly]), (missing, "not looked at", missing)):
+        if genes:
+            # A reader has to know the genes with a gap at once, unless they are too many for a sentence.
+            names = f" ({', '.join(named)})" if 0 < len(named) <= 5 else ""
+            said.append(f"{len(genes):,} {'was' if len(genes) == 1 else 'were'} {what}{names}")
+    number = len(panel["genes"]) + len(missing)
+    return f"The gene panel {panel['name']} has {plural(number, 'gene')}: {listed(said)}."
 
 
 def panel_table(section, facts, candidates=False):
@@ -193,29 +226,65 @@ def one_copy_as_text(facts):
             "such as a variant in only a part of the cells.")
 
 
+# What can fail to run: the word for one and for many, and what it tells
+KINDS_OF_STEP = {
+    "caller": ("caller", "callers", "large deletions and duplications that the read depth shows"),
+    "analysis": ("special analysis", "special analyses", None),
+    "tool": ("tool", "tools", "what a variant can do"),
+}
+
+
 def not_run(facts):
-    """Every caller, special analysis, and tool that did not run, as pairs of a name and a reason."""
+    """Every caller, special analysis, and tool that did not run: what it is, its name, and the reason."""
     for caller in facts["callers_not_run"]:
-        yield f"The caller {spaced(caller['caller'])} (large deletions and duplications)", caller["reason"]
+        yield "caller", caller["caller"], caller["reason"]
     for module in facts["modules"]:
         lost = [locus for locus in module["loci"] if locus["state"] == "not_assessed" and locus["not_assessed"]["cause"] != "always"]
-        whole = len(lost) == len(module["loci"])
         reasons = list(dict.fromkeys(locus["not_assessed"]["reason"] for locus in lost))
-        if lost and whole and len(reasons) == 1:
-            yield f"The special analysis “{module['title']}”", reasons[0]
+        if lost and len(lost) == len(module["loci"]) and len(reasons) == 1:
+            yield "analysis", module["title"], reasons[0]
         else:
-            yield from ((f"The special analysis “{locus['title']}”", locus["not_assessed"]["reason"]) for locus in lost)
+            yield from (("analysis", locus["title"], locus["not_assessed"]["reason"]) for locus in lost)
     for entry in facts["ranking"]["not_used"]:
         if entry["what"] == "tool":
-            yield f"The tool {entry['name']} (what a variant can do)", entry["text"]
+            yield "tool", entry["name"], entry["text"]
 
 
-def never_judged(facts):
-    """The places that this pipeline cannot judge in any sample, as pairs of a title and its genes."""
+def not_run_as_text(facts):
+    """Every one that did not run, with its reason."""
+    for kind, name, why in not_run(facts):
+        what, _, task = KINDS_OF_STEP[kind]
+        yield f"The {what} “{name}”{f' ({task})' if task else ''} did not run. {why}"
+
+
+def not_run_in_short(facts):
+    """What did not run, or None if everything did. Many special analyses are only counted, because their names are long."""
+    names = {}
+    for kind, name, _ in not_run(facts):
+        names.setdefault(kind, []).append(name)
+    if not names:
+        return None
+    said = []
+    for kind, ones in names.items():
+        one, many = KINDS_OF_STEP[kind][:2]
+        if kind == "analysis" and len(ones) > 2:
+            said.append(f"{len(ones)} {many}")
+        else:
+            said.append(f"the {one if len(ones) == 1 else many} {listed(ones)}")
+    return f"Not everything ran. Missing: {'; '.join(said)}."
+
+
+def never_judged_as_text(facts):
+    """The places that this pipeline cannot judge in any sample, once for each reason."""
+    reasons = {}
     for module in facts["modules"]:
         for locus in module["loci"]:
             if locus["state"] == "not_assessed" and locus["not_assessed"]["cause"] == "always":
-                yield locus["title"], locus["genes"], locus["not_assessed"]["reason"]
+                titles, genes = reasons.setdefault(locus["not_assessed"]["reason"], ([], []))
+                titles.append(locus["title"])
+                genes += locus["genes"]
+    for why, (titles, genes) in reasons.items():
+        yield f"{'; '.join(titles)}: {why}" + (f" The genes there are {listed(genes)}." if genes else "")
 
 
 def versions_as_rows(facts):

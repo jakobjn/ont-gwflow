@@ -1,0 +1,129 @@
+{
+ "schema_version": 1,
+ "sample": "S1.A3",
+ "karyotype": "46,XX",
+ "sex_chromosomes": "XX",
+ "copies": [
+  {
+   "name": "chr20",
+   "copies": 2
+  },
+  {
+   "name": "chrX",
+   "copies": 2
+  },
+  {
+   "name": "chrY",
+   "copies": 0
+  },
+  {
+   "name": "pseudoautosomal",
+   "copies": 2
+  }
+ ],
+ "callers_not_run": [
+  {
+   "caller": "qdnaseq",
+   "reason": "The reference bundle has no qdnaseq_bins."
+  },
+  {
+   "caller": "spectre",
+   "reason": "Spectre is switched off. Its license is not cleared for clinical use."
+  }
+ ],
+ "confirmation_rules": [
+  {
+   "name": "not_validated",
+   "reason": "The laboratory has not validated this pipeline for any kind of result yet.",
+   "records": 4000002,
+   "findings": 1
+  },
+  {
+   "name": "check",
+   "reason": "There is only one kind of evidence for this variant, or something contradicts it.",
+   "records": 1,
+   "findings": 0
+  }
+ ],
+ "modules": [
+  {
+   "module": "repeats",
+   "loci": [
+    {
+     "name": "FXS_FMR1",
+     "title": "Length of the repeat in FMR1 (FXS_FMR1 in STRchive v2.10.0)",
+     "genes": [
+      "FMR1"
+     ],
+     "regions": [
+      {
+       "chromosome": "chrX",
+       "start": 9000,
+       "end": 9060
+      }
+     ],
+     "decides": [],
+     "state": "finding",
+     "not_assessed": null,
+     "findings": [
+      {
+       "id": "repeats/FXS_FMR1/1",
+       "kind": "repeat_length",
+       "summary": "Units of CGG in FMR1: STRdust finds 30 (benign range) and 260 (pathogenic range), and LongTR finds 30 (benign range) and 260 (pathogenic range). The ranges of STRchive v2.10.0 for Fragile X syndrome: benign 5 to 44, intermediate 45 to 200, pathogenic from 201. Evidence for this disease: definitive. 31 reads cross the repeat.",
+       "regions": [
+        {
+         "chromosome": "chrX",
+         "start": 9000,
+         "end": 9060
+        }
+       ],
+       "details": {},
+       "records": [],
+       "confirm": [
+        "not_validated"
+       ]
+      }
+     ]
+    }
+   ],
+   "measurements": [],
+   "limitations": [
+    "The ranges, and what they mean for a disease, are those of the catalogue. The laboratory has to confirm a length with another method before it reports it.",
+    "Neither tool knows the length of a copy that is longer than the reads.",
+    "A copy that only some of the cells have longer is not looked for."
+   ]
+  },
+  {
+   "module": "locityper",
+   "loci": [
+    {
+     "name": "panel",
+     "title": "Genes with very different haplotypes, such as those of HLA, KIR, MUC, and FCGR",
+     "genes": [],
+     "regions": [],
+     "decides": [],
+     "state": "not_assessed",
+     "not_assessed": {
+      "cause": "switched_off",
+      "reason": "The reference bundle has no locityper_loci."
+     },
+     "findings": null
+    }
+   ],
+   "measurements": [],
+   "limitations": [
+    "Locityper can only name haplotypes of its panel, which come from public genomes. If the sample has another haplotype, the result is the most similar one.",
+    "The result says which long pieces of sequence fit best. It is no variant callset, and single variants can differ from those of the named haplotypes.",
+    "If the genome of a sample is itself in the panel, as that of many benchmark samples is, the result looks better than for a patient.",
+    "The result says nothing about which copy comes from which parent, and does not use the haplotypes of the reads."
+   ]
+  }
+ ],
+ "limitations": [
+  "A structural variant can be missed where reads cover the genome, above all in repeats. The files name only the places without a read that DeepVariant can use, because no caller of structural variants says where it could look.",
+  "A region that is there more than once in the genome can have a wrong call that passes, or lack a call. Only the regions that are listed as never assessed are known for this.",
+  "On the only copy of chrX or chrY, DeepVariant leaves out a small variant that fewer than about 70% of the reads have. That is so for one in a part of the cells, and it can be so for an insertion or a deletion in a long run of one base. Such a place still counts as judged.",
+  "The read depth shows only deletions and duplications that are many bins long, and only their approximate ends.",
+  "The number of copies of a chromosome is that of the whole chromosome in most cells. A change in a part of the cells makes it unclear, or stays unseen."
+ ]
+}

@@ -44,16 +44,20 @@ def _contradictions(record):
             if entry["id"] in names[:number - 1]:
                 yield f"{what} {number} is in the record twice"
             if entry["decision"] == "report":
-                yield from _missing_words(f"{what} {number}", entry, record["page"]["parents"])
+                yield from _open_questions(f"{what} {number}", entry, record["page"])
 
 
-def _missing_words(subject, entry, parents):
-    """What the reviewers still have to decide or write about something that they report."""
+def _open_questions(subject, entry, page):
+    """What the reviewers still have to decide or write about something that they report, and what nobody agreed to."""
     if not entry["comment"].strip():
         yield f"{subject} is reported without a comment. Tell the clinician what it means"
-    if parents and entry["name_parents"] is None:
+    if entry["about_question"] is None:
+        yield f"about_question must be true or false for {subject}. True means that it is about the question of the referral"
+    if entry["about_question"] is False and not page["secondary_findings"]:
+        yield f"{subject} is reported, but it is not about the question of the referral, and the patient has not agreed to such findings"
+    if page["parents"] and entry["name_parents"] is None:
         yield f"name_parents must be true or false for {subject}, because a parent was compared. Look at the consent of the parents first"
-    if entry["name_parents"] and not parents:
+    if entry["name_parents"] and not page["parents"]:
         yield f"{subject} has name_parents, but no parent was compared. Write null"
 
 

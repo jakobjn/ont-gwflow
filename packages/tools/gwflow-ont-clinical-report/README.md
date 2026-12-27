@@ -1,49 +1,89 @@
 # gwflow-ont-clinical-report
 
-Prepares the review of a sample, and writes its report after two people signed. Python 3.12.
+Writes two documents about one sample. The **review bundle** is for the two people who decide. The **report** is for the clinician who asked, and says only what these two signed. It is a Python program of this package, with samtools and htslib 1.25.
+
+See the [review page](docs/example/review.html), the [signed record](docs/example/signed-review.json), and the [report](docs/example/report.html) of an invented sample.
 
 | Name | What it does |
 | --- | --- |
-| `unsigned_review(sample=, runs=, release=, results=, verdicts=, resources=, image=)` | Retains a review record that lacks only what the reviewers add. It has the SHA-256 checksum of every result, so it reads each file once, also the alignment. It lists the flags of every verdict and the checks that were not assessed. |
-| `clinical_report(review=, unsigned=, verdicts=, callsets=, parameters=, resources=, image=)` | Retains the report as one HTML file |
-| `SignedReview` | The file of the signed record, its checksum, and what the run manifest says of the sample |
-| `ReviewedCallset` | A compressed VCF file from which a variant can be reported, and its description. The report explains the fields of the [integrated callset](../../types/gwflow-ont-integrated-callset). |
-| `Release`, `Acceptance`, `ReportParameters` | What the report says of the pipeline |
+| `review_bundle(sample=, runs=, results=, verdicts=, referral=, genome=, parameters=, parents=, resources=, image=)` | Retains the files of the [review bundle](#the-review-bundle) |
+| `clinical_report(review=, unsigned=, facts=, results=, verdicts=, parameters=, resources=, image=)` | Retains `report.html`, which needs no other file and no network, and `versions.json` |
+| `Genome`, `Alignment`, `SignedReview` | The reference with its genes, the reads of a parent, and the signed record with what the run manifest says of the sample |
+| `ReviewParameters`, `ReportParameters`, `PageLimits`, `Release`, `Acceptance` | What the documents say besides the results, and how much the page shows |
 
-Results have names such as `align/verdict`: the stage, and the output of its Task. The [review record](../../types/gwflow-ont-samples/README.md#review-record)
-uses the same names. [gwflow-ont-production](../../pipelines/gwflow-ont-production/README.md#review-and-report) shows the whole procedure.
+Results have names such as `align/verdict`: the stage, and the output of its Task. `NEEDED` has the names that every review needs. A result with a name that ends in `versions` is for the list of tools.
+[gwflow-ont-production](../../pipelines/gwflow-ont-production/README.md#review-and-report) shows the whole procedure.
 
-## When the report fails
+## The review bundle
 
-The workflow checks a record before it plans the report. The job checks again what can change until it runs:
+| File | Content |
+| --- | --- |
+| `review.html` | The page to start with. It says first what can change a decision: contradictions, flags, the identity, the depth, the consents, and what did not run. |
+| `candidates.tsv` | **Every** candidate, in the order of the ranks, with its groups, its place for IGV, and its entry for the review record |
+| `session.xml` | The session for IGV. Every path in it is relative, so the directory still works after somebody copied it. |
+| `reads.bam`, `mother.bam`, `father.bam` | The reads at the shown places with their haplotypes, and those of the parents if they are given |
+| `reference.fa.gz` | Every contig in its full length, with bases only at the shown places, and N elsewhere. So IGV needs no network, and every position is right. |
+| `calls.vcf.gz`, `genes.gff3` | The variants and the genes at the shown places |
+| `unsigned.json` | The [review record](../../types/gwflow-ont-samples/README.md#review-record) without what the reviewers add |
+| `facts.json` | What both documents say about the sample besides its variants. The record has its checksum. |
 
-- The record is still the one that the workflow checked.
-- The record names the checksums of the current results, and the files that the job reads have these checksums. Its list of flags is the one that the pipeline wrote.
-- No verdict says stop.
-- Each variant to report is in its callset, and the sample carries it. The genotype, the filter, and the fields `ZYGOSITY`, `WHY_CHECK`, `CALLERS`, `ERROR_MODES`, and `CONFIRM` in INFO come from
-  the callset, so nobody types them. The report says "Not stated" if a callset lacks one of them. Only the job can check this, because it reads the whole file. A variant without a genotype, such as `./.`, cannot be reported.
+**What the page shows.** A sample can have tens of thousands of candidates, and their points are not validated. So the page has groups, says how many candidates each of them has, and names the rule for finding the others in `candidates.tsv`.
+A group in the first row is always complete.
 
-A message names the result or the number of the candidate, but never a person or a finding, because other users can often read job logs.
+| Groups | Shown |
+| --- | --- |
+| A finding of a special analysis, ClinVar with "pathogenic" or a conflict, a contradiction between the reads and the parents | All |
+| Can be new, both copies of a gene hit, a pair with an unknown phase, one hit in a recessive gene, a gene of the panel, a gene with an HPO term, a structural variant, not sure (`check`), an effect that nobody knows | The first `of_group` by rank |
+| All candidates | The first `best` by rank |
 
-## What the report says
+A shown candidate brings the other ones of its pair with it. A special analysis with more than 20 findings, such as the rearrangements of Severus, gets one table instead of a card for each.
+
+**The reads.** `flank_bases` are cut out on both sides of a place. A variant longer than `whole_bases` has only its two ends there, and a junction has both of its places. For a candidate that the page does not show, open the results `haplotag/bam` and `annotation/variants` of the sample in IGV.
+
+**Consent.** If the patient has not agreed to findings beside the question, the page marks each candidate that touches no gene of the panel and of the HPO terms. It decides nothing. The reviewers state `about_question` for each entry, and an entry with false does not count without the consent.
+The page shows the consent of each parent, and the report names a parent at an entry only if the reviewers wrote `name_parents`. A pair of variants names the parents only if both entries say so.
+
+## The report
 
 | Section | Content |
 | --- | --- |
-| Reported variants | For an accepted release, the classes of variants that were validated. The variants that the reviewers decided to report, each with its zygosity and genotype, the filter with every reason for `check`, the callers, their kinds of evidence, and the rules by which another method has to confirm it. Below the table, the report explains each word that it uses, and gives the reason of each rule. A genotype with a phase has its phase block, because the order of the copies means nothing outside it. A variant that is in the callset twice has a line for each record. |
-| Quality of the sample | Every check of every verdict, first the flags and the checks that were not assessed, each with its reason |
-| What was not assessed, and the limits of this report | The `limitations` of every verdict, such as that nobody verified the identity of the sample. Checks that were not assessed, and those with provisional limits. The results that the report cannot show, by name, without saying whether they hold a variant. What the pipeline does not look for. |
-| How the results were made | The releases, the validated performance of each class of variants, the models of each run, the callsets, and the settings without validation |
+| Question and answer | The referral, the conclusion of the reviewers, what the report has, and what it means that nothing else is there: the genes of the panel that were not looked at, the validation, the identity, the depth, and what did not run |
+| What was found | A card for each reported variant or finding, first with the comment of the reviewers. It says whether the variant is sure, and whether the laboratory validated its class. |
+| What was not looked at, and what can be missed | Each gene of the panel with a gap, each kind of variant, each special analysis, and each place without an answer, with the reason |
+| Quality of the sample | Every check of every gate, first the flags and the checks that were not assessed |
+| How the results were made | Releases, validated performance, runs, databases with their license marks, and tools |
 | Review | Who signed, as the record says |
 
-- **Mark.** Without an `Acceptance`, the report says "Not validated for clinical use" in its title, at the top, in every section, and on every printed page.
-  With an `Acceptance`, it says so only for the classes of variants that the record names as not claimable, and names them each time. No parameter turns this off. A new section gets the mark by itself if it is made with `Page.section`. The pages were checked by printing a report to PDF with Chromium.
-- **A variant of a class that was not validated can still be reported.** The report does not know the class of a variant, so it only says which classes were validated.
-- **Text from people.** Names, comments, and values from the manifest reach the job in files, and never in its command. The report is built as a tree
-  and escaped when it is written, so no text can change its structure. Control characters are shown as `�`.
-- **No network.** The report has no script, no link, and no address, and its content security policy forbids to load anything.
-- **Same inputs, same bytes.** The only date is that of the last signature.
+Every number and every name comes from the results, and not from the record. **The job refuses a record** if a result, `facts.json`, `quality`, or `page` changed after the signatures, if a verdict says stop, if an entry differs from the callset or from the finding, and if something beside the question is reported without the consent of the patient.
+A message names a result or the number of an entry, but never a person or a finding, because other users can often read job logs. The other messages stay in `messages.log` in the work directory.
 
-Add a section with one more function that takes the `Page`, and call it in `main` of [report.py](src/gwflow_ont_clinical_report/report.py).
+**The class of a variant.** The report looks for the key of its class in the acceptance record. A key that is not in this table is shown with its title, but no variant belongs to it.
+
+| Key | Variants |
+| --- | --- |
+| `snv`, `indel` | Changes of a single base, and other changes of fewer than 50 bases |
+| `deletion`, `insertion`, `duplication`, `inversion`, `translocation` | Structural variants by their type. `translocation` is every junction of two places. |
+| `copy_number` | Large deletions and duplications that only the read depth shows |
+| `mosaic`, `mitochondrial` | Every variant with the filter `MOSAIC`, and every variant of chrM |
+| `repeat_expansion` | Findings of the module `repeats`. A finding of another module has the name of its module as the key. |
+
+A call with the filter `check` is outside of every validation, because the criteria can be for calls that pass.
+
+## Rules that hold for both documents
+
+- **Mark.** Without an `Acceptance`, "Not validated for clinical use" is in the title, in every section with its reason, on every printed page, and in the session. With one, the mark stays for the classes that cannot be claimed. No parameter turns this off, and a new section gets it by itself from `Page.section`.
+- **Text from outside.** The documents are built as trees and escaped when they are written, so no text can change their structure. A text that a spreadsheet would run as a formula gets an apostrophe in `candidates.tsv`. A character that nobody can see is shown as `�`.
+- **Names stay whole.** Only a word of more than 30 characters can break over two lines, because half of `TBC1D24` is another gene.
+- **No network.** A page has no script and no address, and its content security policy forbids to load anything.
+- **Privacy.** Only the owner and the group can read the files. What people wrote reaches a job in files, and never in its command.
+- **Same inputs, same bytes.**
+
+## What was tried
+
+- The commands ran in the image, with samtools and htslib 1.25, on invented samples: an ordinary one with its parents, one without a candidate, one with 300 rearrangements and long names, and one whose texts try to be markup, formulas, and paths.
+- samtools and tabix opened every file of the bundle.
+- Chromium printed both documents of each sample to PDF. No name was broken, and nothing was outside of a page.
+- **No real sample was reviewed yet.**
 
 ## Install for a workflow
 
@@ -52,15 +92,17 @@ a digest-pinned public GHCR image. Set `GWFLOW_IMAGE_CACHE` to an absolute
 directory shared by the submission host and workers. A staged SIF passed
 as `image=` takes precedence. Development builds require that path.
 
-The [example](example/workflow.py) prepares the review of one sample. To get its report, copy `results/S1/review/unsigned.json` to `signed.json`, set
-`sample_id` to `LAB-1`, fill in both signatures, and run it again. With an acceptance record in [profile.toml](example/profile.toml), the mark
+The [example](example/workflow.py) writes the review bundle of a small invented sample. To get its report, copy `results/S1/review/unsigned.json` to `signed.json`, set
+`sample_id` to `LAB-1`, copy an entry from the page, fill in the conclusion and both signatures, and run it again. With an acceptance record in [profile.toml](example/profile.toml), the mark
 is gone. Set `WORKFLOW_SIF` to the absolute path of your image when using a development build.
 
 ## Test a checkout
 
 Run `./dev check gwflow-ont-clinical-report` from the repository root. It installs this package and builds its image,
-then runs the unit tests and the example on local workers. The results are invented. See the repository's
+then runs the tests and the example on local workers. See the repository's
 [contributor instructions](../../../AGENTS.md).
+
+`tests/review_files.py` in the repository has the invented samples. If a page changes on purpose, write the documents in `docs/example` again, as the message of the failed test says.
 
 ## Change the runtime
 

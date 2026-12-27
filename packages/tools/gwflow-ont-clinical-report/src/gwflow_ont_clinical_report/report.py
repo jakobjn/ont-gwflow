@@ -9,6 +9,13 @@ from decimal import ROUND_FLOOR, Decimal
 # The outcomes of a check in a sample that gets a report. A check that was not assessed must never look like a passed one.
 OUTCOMES = {"flag": "Flag", "not_assessed": "Not assessed", "pass": "Passed"}
 AGAIN = "Review the sample again."
+# What the comparison with the parents says to the reviewers only. The report shows every other limitation of it, also a new one.
+FOR_REVIEWERS = {
+    "Few reads can miss a variant of a parent. The numbers of reads and the chance that it was missed are beside each candidate.",
+    "If a duplication was not found, or if both copies of a short part are from one parent, two variants with the same COPY can be on different copies.",
+    "The number of repeats and other findings of modules are only compared by whether the parent has a finding too. The length can differ much between a parent and a child.",
+    "Whatever a report says about a parent needs the consent of that parent.",
+}
 
 
 def main(request):
@@ -25,6 +32,9 @@ def main(request):
     verdicts = [read(name) for name in request["verdicts"]]
     if any(judged["outcome"] not in OUTCOMES for verdict in verdicts for judged in (verdict, *verdict["checks"])):
         raise Refused("A quality gate stopped this sample, so it gets no report.")
+    # The pipeline checks this before it plans a report. It is so important that nobody can go around it.
+    if not record["page"]["secondary_findings"] and any(entry["decision"] == "report" and not entry["about_question"] for entry in (*record["variants"], *record["findings"])):
+        raise Refused("The review record reports something that is not about the question of the referral, and the patient has not agreed to such findings.")
     items = [*reported_variants(record), *reported_findings(record)]
     candidates = {candidate["id"]: candidate for candidate in candidates_of({item.name for item in items})}
     for item in items:
@@ -74,7 +84,7 @@ def reported_variants(record):
         return
     with open("signed.bed", "w", encoding="utf-8") as output:
         output.writelines(f"{entry['chromosome']}\t{max(entry['position'] - 1, 0)}\t{max(entry['position'], 1)}\n" for entry in record["variants"])
-    process = subprocess.run(["tabix", "--print-header", "--unique", "--regions", "signed.bed", str(Path("results", ANNOTATED))], capture_output=True, text=True, check=True)
+    process = subprocess.run(["tabix", "--print-header", "--unique", "--regions", "signed.bed", INDEXED], capture_output=True, text=True, check=True)
     rules, found, at = {}, {}, {}
     for line in process.stdout.splitlines():
         if line.startswith("#"):
@@ -168,9 +178,9 @@ class ReportPage:
             add(section, "p", "The two reviewers report no variant and no other finding.")
         add(section, "h3", "What it means that nothing else is here" if self.items else "What it means that nothing is here")
         add(section, "p", "It does not mean that there is nothing else." if self.items else "It does not mean that there is nothing.", class_="strong")
-        items = [panel_as_text(facts), self.validation_as_text()]
-        if lost := [name for name, _ in not_run(facts)]:
-            items.append(f"Not everything ran. Missing are: {'; '.join(lost)}.")
+        items = [panel_as_text(facts), self.validation_as_text(), *identity_as_text(facts), depth_as_text(facts)]
+        if missing := not_run_in_short(facts):
+            items.append(missing)
         items += not_judged_as_text(facts, short=True)
         if flagged := [spaced(check["metric"]) for gate in facts["quality"] for check in gate["not_passed"]]:
             items.append(f"The quality of the sample has open points: {listed(flagged)}. See the section on quality.")
@@ -188,7 +198,7 @@ class ReportPage:
 
     def title(self, item):
         if item.finding:
-            return f"{item.locus['title']}: {item.finding['summary']}"
+            return ", ".join(filter(None, [item.locus["title"], places_of(item.finding["regions"])]))
         if item.candidate:
             entry = entry_of(item.name, item.variant)
             return f"{title(item.candidate)}, {place(entry)}"
@@ -199,10 +209,10 @@ class ReportPage:
         if not self.items:
             add(section, "p", "The two reviewers report no variant and no other finding.")
             return
-        if not self.request["acceptance"]:
-            add(section, "p", "The laboratory has not validated any kind of variant yet. So each of these findings can be wrong, also one that is marked PASS.")
-        for reason in self.always.values():
-            add(section, "p", f"For everything here: {reason}")
+        if self.always:
+            add(section, "p", f"Another method has to confirm everything here before anyone acts on it. {' '.join(self.always.values())} So each finding can be wrong, also one that is marked PASS.", class_="strong")
+        elif not self.request["acceptance"]:
+            add(section, "p", "The laboratory has not validated any kind of variant yet. So each finding can be wrong, also one that is marked PASS.", class_="strong")
         for item in self.items:
             card = add(section, "div", class_="item")
             add(card, "h3", self.title(item))
@@ -211,6 +221,17 @@ class ReportPage:
         if any(item.variant for item in self.items):
             add(section, "p", "PASS means that more than one independent kind of evidence, or a caller with its own quality limit, shows the variant. “Not sure (check)” means that a reason speaks against it. "
                               "A frequency is how often a database has the variant. A variant that no database has is not known to be rare.", class_="note")
+        self.about_parents(section)
+
+    def about_parents(self, section):
+        """What the comparison with the parents can and cannot tell, once for all entries. An entry without a word about the parents must not tell anything by that."""
+        if not (compared := self.record["page"]["parents"]):
+            return
+        add(section, "h3", "The parents")
+        whom = "both parents" if len(compared) == 2 else PARENTS[compared[0]]
+        add(section, "p", f"The sample was compared with {whom}. Where an entry says nothing about the parents, ask the laboratory.")
+        if any(item.signed["name_parents"] for item in self.items):
+            add_list(section, [text for text in self.facts["family"]["limitations"] if text not in FOR_REVIEWERS])
 
     def rules_for_all(self):
         """The rules of the laboratory that apply to every variant, so that the report does not repeat them at each one."""
@@ -221,15 +242,15 @@ class ReportPage:
         candidate, variant = item.candidate, item.variant
         gene = main_gene(candidate) if candidate else None
         others = [other["gene_name"] for other in candidate["genes"] if other is not gene] if candidate else []
-        rules = [name for name in variant["confirm"] if name not in self.always]
         effects = gene["transcripts"] if gene else []
+        yield "About the question", self.beside(item)
         yield "Position", f"{place(item.signed)}. {change(item.signed)}."
         yield "Gene", gene and gene["gene_name"] + (f". It also touches {listed(others[:10])}{' and others' if len(others) > 10 else ''}." if others else "")
         yield "Names", [names_of(effect) for effect in effects if effect["hgvsc"]]
         yield "Effect", [f"{effect_as_text(effect)[:-1]}, by the annotation of {effect['transcript_id']}." for effect in effects] or "The annotation says nothing about its effect."
         yield "Copies", sentence(copies(variant))
         yield "Is it sure?", [confidence(variant), self.class_as_text(item.class_key, sure=variant["tier"] == "PASS")]
-        yield "Confirm with another method", [item.rules.get(name, spaced(name)) for name in rules]
+        yield "Confirm with another method", [*self.to_confirm(item, variant["confirm"], variant["why_check"])]
         yield "Inheritance", gene and gene["inheritance"] and f"Known diseases of {gene['gene_name']}: {listed(gene['inheritance'])}."
         if candidate:
             yield "ClinVar", [clinvar(found) for found in candidate["clinvar"]] or "ClinVar has no record of it, or was not used."
@@ -237,6 +258,16 @@ class ReportPage:
         yield "Second variant in the gene", self.second_variant(item)
         yield "Same variant twice", "The callset has this variant a second time, as one that only a part of the cells has. It is the same variant." if item.twins else None
         yield "Parents", self.parents_of(item)
+
+    def beside(self, item):
+        return None if item.signed["about_question"] else "No. It was found beside the question of the referral, and the patient has agreed to get such findings."
+
+    def to_confirm(self, item, names, doubts=()):
+        """Why another method has to confirm it, without what the start of the section or the row above says already."""
+        for name in names:
+            if name in self.always or name == "check" and doubts and self.always:
+                continue
+            yield "Yes, because it is not sure." if name == "check" and doubts else item.rules.get(name, spaced(name))
 
     def class_as_text(self, key, sure=True):
         """Whether the laboratory validated this kind of variant. Without an acceptance record, the start of the section says it once for all."""
@@ -255,23 +286,18 @@ class ReportPage:
         for gene in item.candidate["genes"]:
             for pair in gene["partners"]:
                 if other := self.reported.get(pair["id"]):
-                    lines.append(self.pair(pair, other, gene, item.signed["name_parents"]))
+                    lines.append(self.pair(pair, item, other, gene))
             lines += [f"{self.title(self.reported[pair['id']])} changes the same three bases of the code. The annotation judged each of the two alone, and together they can have another effect."
                       for pair in gene["same_codon"] if pair["id"] in self.reported]
             if gene["one_hit"]:
                 lines.append(" ".join([f"Diseases of {gene['gene_name']} need a change of both copies, and only this one was found. That is a reason to look further, and no result.", *self.gaps_of(gene)]))
         return lines
 
-    def pair(self, pair, other, gene, name_parents):
-        """Two reported variants in one gene. If only the parents know the copies, the report says so only if the reviewers allow it."""
-        weakest = (gene["looked_at"] or {}).get("phase_weakest_link")
-        if name_parents or pair.get("parents_say") in (None, "unknown"):
-            return pair_as_text(pair, self.title(other), gene["gene_name"], weakest)
-        start = f"{gene['gene_name']} also has another variant: {self.title(other)}."
-        if pair["phase"] == "unknown":
-            return f"{start} Nobody knows whether the two are on the same copy or on different ones."
-        how = f"The reads say so. {link_as_text(weakest)}" if pair.get("reads_say") == pair["phase"] else "Ask the laboratory how this is known."
-        return f"{start} The two are {STATE_OF_PAIR[pair['phase']]}. {how}"
+    def pair(self, pair, item, other, gene):
+        """Two reported variants in one gene. What the parents say is about both of them, so the reviewers have to allow it for both."""
+        allowed = item.signed["name_parents"] and other.signed["name_parents"]
+        write = pair_as_text if allowed or not self.record["page"]["parents"] else pair_by_reads
+        return write(pair, self.title(other), gene["gene_name"], (gene["looked_at"] or {}).get("phase_weakest_link"))
 
     def gaps_of(self, gene):
         looked_at = gene["looked_at"]
@@ -286,17 +312,18 @@ class ReportPage:
             return None
         if not parents:
             return "The comparison with the parents says nothing about it."
-        return [sentence(ORIGINS.get(parents["origin"], spaced(parents["origin"]))), *parent_answers(parents), *(self.facts["family"] or {}).get("limitations", [])]
+        return [sentence(ORIGINS.get(parents["origin"], spaced(parents["origin"]))), *parent_answers(parents)]
 
     def about_finding(self, item):
         finding = item.finding
+        yield "About the question", self.beside(item)
         yield "Found", finding["summary"]
         yield "Gene", listed(item.locus["genes"])
         yield "By", self.module_title(item.module["module"])
         yield "Is it sure?", self.class_as_text(item.class_key)
-        yield "Confirm with another method", [item.rules.get(name, spaced(name)) for name in finding["confirm"] if name not in self.always]
+        yield "Confirm with another method", [*self.to_confirm(item, finding["confirm"])]
         yield "What this analysis cannot tell", item.module["limitations"]
-        yield "Parents", "The parents were not compared for such a finding." if item.signed["name_parents"] else None
+        yield "Parents", (finding_of_parents(self.facts, item.name) or "The comparison with the parents says nothing about it.") if item.signed["name_parents"] else None
 
     def module_title(self, name):
         return next((module["title"] for module in self.facts["modules"] if module["module"] == name), spaced(name))
@@ -313,17 +340,21 @@ class ReportPage:
         if self.classes:
             add(section, "p", "The percentages are one-sided 95% lower bounds. The section on how the results were made has the numbers.", class_="note")
         add(section, "h3", "Special analyses of single places")
-        add(section, "p", "The usual methods are not enough for these places or questions.")
+        add(section, "p", "The usual methods are not enough for these places or questions. “Done” means that somebody looked, and not that the result is normal. The report has a finding only if the reviewers report it.")
         add_table(section, ["Analysis", "In this sample"], [[module["title"], self.state_of(module)] for module in facts["modules"] if not self.never(module)])
         add(section, "h3", "Places and questions without an answer")
-        items = [*not_judged_as_text(facts), *filter(None, [one_copy_as_text(facts)]), *(f"{name} did not run. {why}" for name, why in not_run(facts))]
-        items += [entry["text"] for entry in facts["ranking"]["not_used"] if entry["what"] != "tool"]
-        items += [f"{name}: {why}" + (f" A variant in these genes and its absence cannot be trusted: {', '.join(genes)}." if genes else "") for name, genes, why in never_judged(facts)]
+        items = [*not_judged_as_text(facts), *filter(None, [one_copy_as_text(facts)]), *not_run_as_text(facts)]
+        # What is known about a parent who was not compared, such as a closed sample, is not for this report.
+        items += [entry["text"] for entry in facts["ranking"]["not_used"] if entry["what"] not in ("tool", "parents")]
+        if not self.record["page"]["parents"]:
+            items.append(facts["family"]["text"] if (facts["family"] or {}).get("state") == "withheld" else "This report cannot say whether a variant is new or inherited, because it has no comparison with the parents.")
+        items += never_judged_as_text(facts)
         checks = [check for verdict in self.verdicts for check in verdict["checks"]]
         items += [f"The check of {spaced(check['metric'])} was not assessed. {check['reason']}" for check in checks if check["outcome"] == "not_assessed"]
         add_list(section, dict.fromkeys(items))
         add(section, "h3", "What this test can never tell")
-        add_list(section, dict.fromkeys([*facts["limitations"]["callset"], *(text for verdict in self.verdicts for text in verdict["limitations"])]))
+        add_list(section, facts["limitations"]["callset"])
+        add(section, "p", "The section on quality says what the checks of the sample cannot tell.", class_="note")
 
     def never(self, module):
         return all(locus["state"] == "not_assessed" and locus["not_assessed"]["cause"] == "always" for locus in module["loci"])
@@ -382,6 +413,8 @@ class ReportPage:
                 add_table(section, ["Measurement", "Value"], [[spaced(entry["metric"]), shown(entry["value"], entry["reason"])] for entry in verdict["information"]])
         if provisional := [spaced(check["metric"]) for verdict in self.verdicts for check in verdict["checks"] if check["provisional"]]:
             add(section, "p", f"These checks use provisional limits, which have not been validated: {', '.join(provisional)}.")
+        add(section, "h3", "What these checks cannot tell")
+        add_list(section, dict.fromkeys(text for verdict in self.verdicts for text in verdict["limitations"]))
 
     def origin(self):
         section, request = self.page.section("How the results were made"), self.request

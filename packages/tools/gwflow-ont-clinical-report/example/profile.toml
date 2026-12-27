@@ -1,6 +1,4 @@
-# What the report says of the release. Add an acceptance record to see the report without the mark.
-not_assessed = ["the mitochondrial genome"]
-
+# What the documents say of the release. Add an acceptance record to see them without the mark.
 [release]
 pipeline = "0.1.0"
 science_profile = 1
@@ -10,10 +8,23 @@ reference_bundle = "example_1"
 # record = "ACC-1"
 # accepted_on = "2027-01-31"
 # [[acceptance.classes]]
-# title = "Single-nucleotide variants"
+# key = "snv"
+# title = "Changes of a single base"
 # claimable = true
 # sensitivity = {shown = true, target = 0.95, lower_bound = 0.950492, right = 59, total = 59, samples = 12}
 # precision = {shown = true, target = 0.95, lower_bound = 0.950492, right = 59, total = 59, samples = 12}
+
+# How much the page of the review shows. The table candidates.tsv always has everything.
+[page]
+best = 30
+of_group = 10
+new_variants = 20
+flank_bases = 500
+whole_bases = 5000
+
+[titles]
+repeats = "Lengths of known repeats"
+locityper = "Genes with very different haplotypes"
 
 [provisional.align]
 preset = "lr:hq"

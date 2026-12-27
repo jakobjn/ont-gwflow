@@ -21,11 +21,12 @@
       "description": "What the review page showed. The pipeline writes it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["candidates", "shown", "parents", "facts"],
+      "required": ["candidates", "shown", "parents", "secondary_findings", "facts"],
       "properties": {
         "candidates": {"description": "The number of all candidates.", "type": "integer", "minimum": 0},
         "shown": {"description": "The number of those that the page showed in detail.", "type": "integer", "minimum": 0},
         "parents": {"description": "The parents who were compared with the sample.", "type": "array", "items": {"enum": ["mother", "father"]}},
+        "secondary_findings": {"description": "Whether the patient agreed to findings that are not about the question of the referral, as the run manifest states.", "type": "boolean"},
         "facts": {"description": "The SHA-256 checksum of facts.json, from which the page and the report say what was looked at.", "type": "string", "pattern": "^[0-9a-f]{64}$"}
       }
     },
@@ -62,6 +63,10 @@
     "paragraph": {"description": "Write one line. For another paragraph, add another entry.", "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 2000},
     "comment": {"description": "Write one line. The report shows the comment of what is reported, and no other one.", "type": "string", "pattern": "^.*$", "maxLength": 2000},
     "decision": {"enum": ["report", "leave_out"]},
+    "about_question": {
+      "description": "Whether it is about the question of the referral. Only the reviewers can say it. What is not about the question can only be reported if the patient agreed to such findings.",
+      "type": ["boolean", "null"]
+    },
     "name_parents": {
       "description": "Whether the report may say what the parents have. Every answer about a parent is also a result of that parent, so look at the consent first. Null if no parent was compared.",
       "type": ["boolean", "null"]
@@ -69,7 +74,7 @@
     "variant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "chromosome", "position", "end", "mate", "type", "length", "reference", "alternative", "decision", "comment", "name_parents"],
+      "required": ["id", "chromosome", "position", "end", "mate", "type", "length", "reference", "alternative", "decision", "comment", "about_question", "name_parents"],
       "properties": {
         "id": {"description": "As in the column ID of the integrated callset.", "type": "string", "minLength": 1},
         "chromosome": {"description": "As in the column CHROM.", "type": "string", "minLength": 1},
@@ -88,18 +93,20 @@
         "alternative": {"description": "As in the column ALT. Null if it has more than 100 bases.", "type": ["string", "null"], "minLength": 1},
         "decision": {"$ref": "#/$defs/decision"},
         "comment": {"$ref": "#/$defs/comment"},
+        "about_question": {"$ref": "#/$defs/about_question"},
         "name_parents": {"$ref": "#/$defs/name_parents"}
       }
     },
     "finding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "summary", "decision", "comment", "name_parents"],
+      "required": ["id", "summary", "decision", "comment", "about_question", "name_parents"],
       "properties": {
         "id": {"description": "The ID on the review page, such as repeats/HTT/1.", "type": "string", "minLength": 1},
         "summary": {"description": "What was found, exactly as on the review page.", "type": "string", "minLength": 1},
         "decision": {"$ref": "#/$defs/decision"},
         "comment": {"$ref": "#/$defs/comment"},
+        "about_question": {"$ref": "#/$defs/about_question"},
         "name_parents": {"$ref": "#/$defs/name_parents"}
       }
     },

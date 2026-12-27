@@ -1,0 +1,161 @@
+{
+ "schema_version": 2,
+ "sample": "S1",
+ "records": 4000002,
+ "candidates": {
+  "variant": 2,
+  "finding": 1
+ },
+ "not_ranked": {
+  "no_effect": 3100000,
+  "no_gene": 899990,
+  "effect_unknown": 10
+ },
+ "tools": [
+  {
+   "tool": "vep",
+   "ran": true,
+   "why_not": null,
+   "version": "115.2",
+   "given": 100,
+   "annotated": 90,
+   "nothing": 10,
+   "left_out": [],
+   "limitations": [
+    "It judges each variant alone."
+   ]
+  },
+  {
+   "tool": "annotsv",
+   "ran": false,
+   "why_not": "The reference bundle has no annotsv_annotations.",
+   "version": null,
+   "given": null,
+   "annotated": null,
+   "nothing": null,
+   "left_out": [],
+   "limitations": []
+  }
+ ],
+ "databases": [
+  {
+   "name": "clinvar_vcf",
+   "used_by": "known_variants",
+   "version": "2026-11-30",
+   "used": true,
+   "clinical_use": null,
+   "note": null
+  },
+  {
+   "name": "colorsdb_small_vcf",
+   "used_by": "known_variants",
+   "version": "1.2.0",
+   "used": true,
+   "clinical_use": null,
+   "note": "Aggregate of long-read genomes"
+  },
+  {
+   "name": "hpo_genes",
+   "used_by": "candidate_ranking",
+   "version": "2026-10-08",
+   "used": true,
+   "clinical_use": "unclear",
+   "note": "The license has terms that a lawyer has to read"
+  },
+  {
+   "name": "annotsv_annotations",
+   "used_by": "annotsv",
+   "version": null,
+   "used": false,
+   "clinical_use": null,
+   "note": "The reference bundle does not have it."
+  }
+ ],
+ "hpo_terms": [
+  {
+   "given": "HP:0001250",
+   "used": "HP:0001250",
+   "name": "Seizure",
+   "genes": 1893,
+   "genes_not_found": [],
+   "problem": null
+  },
+  {
+   "given": "HP:0001263",
+   "used": "HP:0001263",
+   "name": "Global developmental delay",
+   "genes": 2410,
+   "genes_not_found": [],
+   "problem": null
+  }
+ ],
+ "gene_panel": {
+  "name": "epilepsy",
+  "used": true,
+  "problem": null,
+  "genes_not_found": [
+   "ARX"
+  ],
+  "genes": [
+   {
+    "given": "KCNQ2",
+    "gene_id": "ENSG_KCNQ2.1",
+    "gene_name": "KCNQ2",
+    "candidates": 1,
+    "looked_at": true,
+    "not_looked_at": []
+   },
+   {
+    "given": "GRIN2A",
+    "gene_id": "ENSG_GRIN2A.1",
+    "gene_name": "GRIN2A",
+    "candidates": 1,
+    "looked_at": false,
+    "not_looked_at": [
+     {
+      "question": "small",
+      "answered_share": 0.97,
+      "reasons": [
+       "low_quality"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "parents": null,
+ "genes_not_found": [],
+ "not_used": [
+  {
+   "what": "gene_panel",
+   "name": null,
+   "text": "The annotation does not have these genes of the panel, so nobody looked for candidates there: ARX."
+  },
+  {
+   "what": "parents",
+   "name": null,
+   "text": "The family has no mother in the run manifest. The family has no father in the run manifest."
+  },
+  {
+   "what": "tool",
+   "name": "annotsv",
+   "text": "The reference bundle has no annotsv_annotations."
+  },
+  {
+   "what": "tool",
+   "name": "exomiser",
+   "text": "The science profile switches it off."
+  }
+ ],
+ "rules": [],
+ "limits": {},
+ "limitations": [
+  "The points and the limits are provisional. The laboratory has not validated them, so the rank is an order for reading and no classification.",
+  "No tool here judges a change of the splicing deep in an intron, or a change of an enhancer or of another regulatory element. Such variants are only in annotated.vcf.gz.",
+  "The ranking does not know the parents or other relatives, so a new variant looks like an inherited one.",
+  "Two candidates in one gene are only on different copies for sure if the phase between them is right. The weakest link of the phase in the gene is beside them.",
+  "The points do not depend on the share of the molecules of chrM or of the cells with the variant.",
+  "The files of the databases do not say where their makers could look. So a variant that is in none of them is not known to be rare, above all in a sequence that the genome has several times.",
+  "VEP judges each variant alone. Two variants in one codon are marked. Two insertions or deletions in one gene that keep the reading frame together are not noticed."
+ ]
+}

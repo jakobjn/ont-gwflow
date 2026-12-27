@@ -74,6 +74,12 @@ ANSWERS = {
     "absent": "was looked at, and does not have it", "not_known": "could not be judged there", "no_copy": "gives no copy of this place", "not_compared": "was not compared",
 }
 
+# What the same analysis says about a parent, for a finding that is no variant
+FINDINGS_OF_PARENT = {
+    "finding": "has a finding at the same place too", "no_finding": "was looked at, and has no finding there", "not_assessed": "could not be judged there", "no_copy": "gives no copy of this place",
+    "not_compared": "was not compared",
+}
+
 PARENT_NOTES = {
     "check": "the call is not sure", "other_form": "the callers wrote the variant in another way", "similar": "it is a similar variant, and can be another one",
     "joint": "only the joint call of the family shows it", "not_callable": "the place could not be judged", "no_reads": "no read goes across the whole place",
@@ -150,6 +156,12 @@ def place(entry):
     return f"{text}-{entry['end']:,}" if entry["end"] > entry["position"] else text
 
 
+def places_of(regions):
+    """Where a finding is. A finding can have many places, and then the first ones are enough for a heading."""
+    said = [f"{region['chromosome']}:{region['start'] + 1:,}" + (f"-{region['end']:,}" if region["end"] > region["start"] + 1 else "") for region in regions]
+    return listed(said[:2]) + (f", and {plural(len(said) - 2, 'more place')}" if len(said) > 2 else "")
+
+
 def change(entry):
     """What is different, as in A > G or Deletion of 4,000 bases."""
     if entry["type"]:
@@ -167,6 +179,18 @@ def change(entry):
 def one_change(gene):
     """The transcript whose names the documents show first. None if VEP says nothing about the gene."""
     return next(iter(gene["transcripts"]), None) if gene else None
+
+
+def outside_of_question(candidate, panel_known=True):
+    """Why nobody can expect a candidate to be about the question of the referral, or None. Only the reviewers can judge it."""
+    genes = candidate["genes"]
+    if any(gene["in_panel"] or gene["hpo_terms"] for gene in genes):
+        return None
+    if not genes:
+        return "the annotation names no gene for it"
+    if not panel_known or any(gene["hpo_terms"] is None for gene in genes):
+        return "nobody knows whether its genes have to do with the question, because the panel or the HPO terms were not used"
+    return "none of its genes is in the panel or has a link to an HPO term of the referral"
 
 
 def database_name(name):
@@ -277,11 +301,20 @@ def pair_as_text(pair, other, gene, weakest_link):
     """Two variants in one gene, with who knows on which copies they are."""
     start = f"{gene} also has another variant: {other}."
     if disagree(pair):
-        return f"{start} THE READS AND THE PARENTS CONTRADICT EACH OTHER about the copies, so somebody has to look at the reads. {pair['text']}"
+        said = pair["text"].removeprefix("The reads and the parents contradict each other. ")
+        return f"{start} THE READS AND THE PARENTS CONTRADICT EACH OTHER about the copies, so somebody has to look at the reads. {said}"
     if pair["phase"] == "unknown":
         return f"{start} Nobody knows whether the two are on the same copy or on different ones. {pair['text']}"
     link = f" {link_as_text(weakest_link)}" if pair.get("reads_say") in (None, pair["phase"]) else ""  # The parents do not use the links of the reads.
     return f"{start} The two are {STATE_OF_PAIR[pair['phase']]}. {who_says_so(pair)} {pair['text']}{link}".replace("  ", " ")
+
+
+def pair_by_reads(pair, other, gene, weakest_link):
+    """Two variants in one gene, with nothing that only the parents tell. It sounds the same whether or not the parents know more."""
+    start = f"{gene} also has another variant: {other}."
+    if pair.get("reads_say") in (None, "unknown") or pair["phase"] != pair["reads_say"]:
+        return f"{start} The reads alone do not settle whether the two are on the same copy or on different ones. Ask the laboratory if it matters."
+    return f"{start} The two are {STATE_OF_PAIR[pair['phase']]}. The reads say so. {link_as_text(weakest_link)}"
 
 
 def link_as_text(weakest_link):
@@ -301,6 +334,15 @@ def parent_answers(parents):
             continue
         notes = [PARENT_NOTES.get(note.partition("/")[2], spaced(note.partition("/")[2])) for note in parents["notes"] if note.partition("/")[0] == role]
         yield f"{sentence(PARENTS[role])[:-1]} {ANSWERS.get(answer, spaced(answer))}{' (' + listed(notes) + ')' if notes else ''}."
+
+
+def finding_of_parents(facts, name):
+    """What the same analysis says about each parent, for a finding of the sample. Nothing if they were not compared for it."""
+    for entry in (facts["family"] or {}).get("findings", []):
+        if entry["finding"] == name:
+            said = [f"{sentence(PARENTS[role])[:-1]} {FINDINGS_OF_PARENT.get(entry[role], spaced(entry[role]))}." for role in PARENTS if entry[role] != "not_compared"]
+            return [*said, "This compares only whether there is a finding, and not what it is, such as the length of a repeat."] if said else []
+    return []
 
 
 # The classes of the acceptance record

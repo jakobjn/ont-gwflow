@@ -1,0 +1,112 @@
+{
+ "schema_version": 1,
+ "sample": "S1",
+ "gate": "variant calling",
+ "outcome": "pass",
+ "checks": [
+  {
+   "metric": "snvs",
+   "value": 4412000,
+   "threshold": {
+    "stop_below": 1,
+    "flag_above": 5700000,
+    "stop_above": 8000000
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "autosomes_without_snvs",
+   "value": 0,
+   "threshold": {
+    "stop_above": 0
+   },
+   "provisional": false,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "longcalld_autosomes_without_snvs",
+   "value": 0,
+   "threshold": {
+    "stop_above": 0
+   },
+   "provisional": false,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "ti_tv_ratio",
+   "value": 1.81,
+   "threshold": {
+    "stop_below": 1.2,
+    "flag_below": 1.6,
+    "flag_above": 2.3,
+    "stop_above": 3.0
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "het_hom_ratio",
+   "value": 1.52,
+   "threshold": {
+    "flag_below": 0.8,
+    "flag_above": 2.5
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  },
+  {
+   "metric": "chrx_difference_from_karyotype",
+   "value": 0.07,
+   "threshold": {
+    "flag_above": 0.5
+   },
+   "provisional": true,
+   "outcome": "pass",
+   "reason": null,
+   "action": null
+  }
+ ],
+ "information": [
+  {
+   "metric": "small_insertions",
+   "value": 402000,
+   "reason": null
+  },
+  {
+   "metric": "small_deletions",
+   "value": 431000,
+   "reason": null
+  },
+  {
+   "metric": "callable_fraction",
+   "value": 0.9412,
+   "reason": null
+  },
+  {
+   "metric": "mosaic_variants",
+   "value": 812,
+   "reason": null
+  },
+  {
+   "metric": "chrx_relative_heterozygosity",
+   "value": 0.93,
+   "reason": null
+  }
+ ],
+ "limitations": [
+  "The gate after the variant calling has no limit for the callable fraction, for a low number of SNVs, or for the numbers of insertions, deletions, structural, mosaic, and copy-number variants. All of them change with the depth of the sample, and this version of the pipeline sets no depth. So a callset that lacks many variants can pass, also if most calls of one chromosome are lost. Only one of chr1 to chr22 without any SNV is a stop. The verdict shows the values.",
+  "The gate after the variant calling cannot rule out DNA of another person. The check of the contamination after the alignment looks for that.",
+  "The check of chrX compares one copy with more than one. It cannot tell two copies from three, and it says nothing about chrY."
+ ]
+}

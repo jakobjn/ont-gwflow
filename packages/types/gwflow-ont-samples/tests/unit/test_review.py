@@ -8,7 +8,7 @@ from gwflow_ont_samples import review_problems
 
 def variant(name="v1", **fields):
     return {"id": name, "chromosome": "chr20", "position": 100123, "end": 100123, "mate": None, "type": None, "length": 1, "reference": "A", "alternative": "G",
-            "decision": "report", "comment": "It explains the seizures.", "name_parents": None} | fields
+            "decision": "report", "comment": "It explains the seizures.", "about_question": True, "name_parents": None} | fields
 
 
 INVERSION = variant("sv_inv", position=5000, end=905000, type="INV", length=900000, reference="N", alternative="<INV>")
@@ -16,13 +16,16 @@ TRANSLOCATION = variant("sv_bnd", position=5000, end=5000, mate={"chromosome": "
 DUPLICATION = variant("sv_dup", position=5000, end=25000, type="DUP", length=20000, reference="N", alternative="<DUP>")
 DEPTH = variant("depth_DEL_chr1_990000_1405000", chromosome="chr1", position=990000, end=1405000, type="DEL", length=415000, reference="N", alternative="<DEL>")
 LONG_INSERTION = variant("sv_ins", type="INS", length=6000, alternative=None)
-REPEAT = {"id": "repeats/HTT/1", "summary": "The longer copy has 45 repeats.", "decision": "report", "comment": "It explains the movements.", "name_parents": None}
+REPEAT = {"id": "repeats/HTT/1", "summary": "The longer copy has 45 repeats.", "decision": "report", "comment": "It explains the movements.", "about_question": True, "name_parents": None}
+
+
+PAGE = {"candidates": 23456, "shown": 187, "parents": [], "secondary_findings": False, "facts": "a" * 64}
 
 
 def record(**fields):
     return {
         "schema_version": 2, "sample": "S1", "runs": {}, "release": {}, "results": {}, "quality": [],
-        "page": {"candidates": 23456, "shown": 187, "parents": [], "facts": "a" * 64},
+        "page": PAGE,
         "sample_id": "LAB-1", "conclusion": ["Nothing explains the symptoms."], "variants": [], "findings": [],
         "signatures": [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""},
                        {"name": "Bo Sample", "staff_id": "BS2", "signed_on": "2026-12-21", "comment": ""}]} | fields
@@ -56,7 +59,7 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertEqual(review_problems(record(variants=[variant(comment="", decision="leave_out")])), [])
 
     def test_the_reviewers_decide_whether_a_report_names_a_parent(self):
-        page = {"candidates": 1, "shown": 1, "parents": ["mother"], "facts": "a" * 64}
+        page = PAGE | {"parents": ["mother"]}
         for entry, field in ((variant(), "variants"), (REPEAT, "findings")):
             for decided in (True, False):
                 self.assertEqual(review_problems(record(page=page, **{field: [entry | {"name_parents": decided}]})), [])
@@ -65,6 +68,19 @@ class ReviewRecordTests(unittest.TestCase):
             self.assertEqual(review_problems(record(page=page, **{field: [entry | {"decision": "leave_out"}]})), [])
             problem, = review_problems(record(**{field: [entry | {"name_parents": True}]}))
             self.assertIn("no parent was compared", problem)
+
+    def test_a_finding_beside_the_question_needs_the_consent_of_the_patient(self):
+        for entry, field in ((variant(), "variants"), (REPEAT, "findings")):
+            beside = record(**{field: [entry | {"about_question": False}]})
+            problem, = review_problems(beside)
+            self.assertIn("is reported, but it is not about the question of the referral, and the patient has not agreed to such findings", problem)
+            self.assertEqual(review_problems(beside | {"page": PAGE | {"secondary_findings": True}}), [])
+            # What is left out reaches nobody. The pipeline does not guess what the reviewers did not state.
+            self.assertEqual(review_problems(record(**{field: [entry | {"about_question": False, "decision": "leave_out"}, ]})), [])
+            self.assertEqual(review_problems(record(**{field: [entry | {"about_question": None, "decision": "leave_out"}]})), [])
+            for consent in (True, False):
+                problem, = review_problems(record(page=PAGE | {"secondary_findings": consent}, **{field: [entry | {"about_question": None}]}))
+                self.assertIn("about_question must be true or false", problem)
 
     def test_a_mistake_of_a_person_is_named(self):
         same = [variant(), variant(decision="leave_out")]

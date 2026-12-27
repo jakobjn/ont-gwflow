@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
@@ -35,17 +36,21 @@ def actions():
 
 
 def sign(work):
-    """What two people add to the unsigned review."""
-    record = json.loads((work / "results/S1/review/unsigned.json").read_text())
-    record["sample_id"] = "LAB-1"
-    record["candidates"] = [{"callset": "integration/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G",
-                             "decision": "report", "comment": "Fits the referral."}]
-    record["signatures"] = [{"name": name, "staff_id": staff_id, "signed_on": "2026-12-20", "comment": ""}
-                            for name, staff_id in (("Ada Example", "AE1"), ("Bo Sample", "BS2"))]
+    """What two people add to the review record: their decision on two candidates and a finding, with the entries from the table."""
+    review = work / "results/S1/review"
+    with (review / "candidates.tsv").open(newline="") as lines:
+        head, *rows = (line.rstrip("\n").split("\t") for line in lines)
+    entries = {row[head.index("id")]: json.loads(row[head.index("entry_for_the_record")]) for row in rows}
+    assert set(entries) == {"small_1", "sv_INV_1", "repeats/FXS_FMR1/1"}, entries
+    decided = {"decision": "report", "comment": "Fits the referral.", "about_question": True, "name_parents": None}
+    record = json.loads((review / "unsigned.json").read_text())
+    record |= {"sample_id": "LAB-1", "conclusion": ["The variant in KCNQ2 explains the seizures."], "variants": [entries["small_1"] | decided, entries["sv_INV_1"] | decided],
+               "findings": [entries["repeats/FXS_FMR1/1"] | decided],
+               "signatures": [{"name": name, "staff_id": staff_id, "signed_on": "2026-12-20", "comment": ""} for name, staff_id in (("Ada Example", "AE1"), ("Bo Sample", "BS2"))]}
     (work / "signed.json").write_text(json.dumps(record))
 
 
-def exercise(work):
+def exercise(work, image):
     def run():
         gwflow("run")
         gwflow("wait", "--interval", "1", "--timeout", "600")
@@ -55,28 +60,42 @@ def exercise(work):
     report = work / "results/S1/report/report.html"
     assert actions() == {REVIEW: "run"}, status()
     reviewed = run()
+    # The directory as somebody would copy it: without the links that gwflow retains. The session names only files in it.
+    copy = work / "copy"
+    shutil.copytree(work / "results/S1/review", copy)
+    session = ET.parse(copy / "session.xml").getroot()
+    named = [session.get("genome"), *(resource.get("path") for resource in session.iter("Resource"))]
+    assert named == ["reference.fa.gz", "calls.vcf.gz", "genes.gff3", "reads.bam"] and all((copy / name).is_file() for name in named), named
+    reads = subprocess.run(["apptainer", "--quiet", "exec", "--containall", "--bind", f"{copy}:/mnt", "--pwd", "/mnt", image, "micromamba", "run", "-p", "/opt/conda/envs/runtime",
+                            "samtools", "view", "--count", "reads.bam", "chr20:10123-10123"], text=True, check=True, stdout=subprocess.PIPE).stdout
+    assert int(reads) > 0, reads
+    page = (copy / "review.html").read_text()
+    assert MARK in page and "This page shows 3 of 3 candidates." in page, page
+    # Only the owner and the group can read what the job wrote.
+    assert not [path.name for path in (work / "results/S1/review").iterdir() if path.resolve().stat().st_mode & 0o007]
     sign(work)
     assert actions() == {REVIEW: "reuse", REPORT: "run"}, status()
     first = run()
     assert first[REVIEW] == reviewed[REVIEW]
     text = report.read_text()
-    assert MARK in text and "chr20:100123 A &gt; G" in text and "Ada Example" in text, text
+    assert MARK in text and "Inversion of 10,000 bases" in text and "Units of CGG in FMR1" in text and "Ada Example" in text, text
     assert json.loads(report.with_name("versions.json").read_text())["python"].startswith("3.12.")
     gwflow("clean", "--delete")
     assert run() == first and report.read_text() == text
     profile = work / "profile.toml"
-    # Only the acceptance record is commented out.
-    comment, accepted = profile.read_text().split("\n", 1)
-    profile.write_text(f"{comment}\n{accepted.replace('# ', '')}")
-    assert actions() == {REVIEW: "reuse", REPORT: "run"}, status()
+    # Only the acceptance record is commented out, below the other comments.
+    before, comment, accepted = profile.read_text().partition("# [acceptance]")
+    record, end, rest = (comment + accepted).partition("\n\n")
+    profile.write_text(before + record.replace("# ", "") + end + rest)
+    assert actions() == {REVIEW: "run", REPORT: "run"}, status()
     second = run()
+    # The record still counts, because the pages with and without the mark have the same facts.
     assert first[REPORT] != second[REPORT] and MARK not in report.read_text()
     return {"initial_attempts": first, "changed_attempts": second}
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "verdict.json", "calls.vcf.gz"):
-        shutil.copy(ROOT / "example" / name, work)
+    shutil.copytree(ROOT / "example", work, dirs_exist_ok=True)
     package = files("gwflow_ont_clinical_report")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())
     manifest = json.loads(package.joinpath("image-manifest.json").read_text())
@@ -129,7 +148,7 @@ def main():
                 if worker.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError(f"Local worker startup failed. See {work / 'workers.log'}")
                 time.sleep(0.1)
-            evidence.update(exercise(work))
+            evidence.update(exercise(work, image))
             if evidence["image_registry_ref"]:
                 cached, = cache.glob("*.sif")
                 with cached.open("rb") as stream:
