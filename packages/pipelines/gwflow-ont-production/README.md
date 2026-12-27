@@ -5,6 +5,8 @@ a sample whose alignment cannot be used, calls the variants of the others, and s
 callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. The [integration](../../tools/gwflow-ont-integration) puts everything into one last callset, and lists every place that nobody could judge. The [annotation](../../composites/gwflow-ont-annotation) ranks its candidates offline.
 Two people review the results on one page, and a second run writes the report.
 
+**[The guide for the operator](docs/operating.md) says how to run samples**, from the delivery to the report. This page is the reference: what is checked, what each result is, and what the settings do.
+
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
 
@@ -67,48 +69,20 @@ right size. The intake Task compares the reads with the digest again.
 | `modules` | `S1.A3` | `S1/A3/modules/` | [What the callers cannot judge](#modules), such as the mitochondrial genome. It has a Task and a folder for each module. `unassessed` holds the results of what no module judged. |
 | `integration` | `S1.A3` | `S1/A3/integration/` | **[The callset to review](../../types/gwflow-ont-integrated-callset): `integrated.vcf.gz`.** It has every record of `phase`, every mosaic variant, and what only a module found, each with its last tier, the number of copies, every reason against it, and whether another method has to confirm it. `findings.json` has what the modules found, `unanswered.bed.gz` every place that nobody could judge, and `genes.tsv` says for each gene whether it was looked at. Every later step reads these files, and no earlier callset. |
 | `family_joint` | `F1.A3` | `families/F1/A3/joint/` | Only for a [family](#families): the structural variants of its samples, [called together](../../tools/gwflow-ont-sniffles2/README.md#call-a-family-together). It has variants of the parents that the child lacks, so it is not for the reviewers of the child. |
-| `family_check` | `F1.A3` | `families/F1/A3/check/` | Only for a family: `check.json`, [whether its samples fit together](#who-looks-at-the-check-of-a-family), with the Mendelian errors of each chromosome. **Only the laboratory may see it.** |
+| `family_check` | `F1.A3` | `families/F1/A3/check/` | Only for a family: `check.json`, [whether its samples fit together](docs/operating.md#who-opens-the-check-of-a-family), with the Mendelian errors of each chromosome. **Only the laboratory may see it.** |
 | `family_compare` | `S1.A3` | `S1/A3/family/` | Only for the proband of a family: [what the parents say about each variant](../../types/gwflow-ont-family-result) |
 | `annotation` | `S1.A3` | `S1/A3/annotation/` | **[The candidates in the order in which to read them](../../types/gwflow-ont-ranked-candidates): `candidate_ranking/candidates.jsonl`**, each with every reason for its place. `ranking.json` beside it says what the ranking could not use, and `annotated.vcf.gz` has every other record with the reason why it is no candidate. [More below.](#annotation) |
-| `review` | `S1.A3` | `S1/A3/review/` | The [review bundle](../../tools/gwflow-ont-clinical-report#the-review-bundle), after all other Tasks of the sample: the page for the reviewers, a table of every candidate, the reads around the shown ones, a session for IGV, and the [review record](#review-and-report) without signatures |
+| `review` | `S1.A3` | `S1/A3/review/` | The [review bundle](../../tools/gwflow-ont-clinical-report#the-review-bundle), after all other Tasks of the sample: the page for the reviewers, a table of every candidate, the reads around the shown ones, a session for IGV, and the [review record](../../types/gwflow-ont-samples/README.md#review-record) without signatures |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
 has compared the arms. gwflow does not allow a Task's results directory to change after the first run of a store.
 
-To close a sample, set `"closed": true` in `run.json`. The other samples do not have to be read again. **Close the samples of a family together**, because a closed parent is [not compared](#families), also if its results are there.
+The guide says how to [close a sample](docs/operating.md#close-and-clean-up).
 
-## Review and report
+## What the reviewers need to know
 
-1. After the first run, copy the directory `results/S1/A3/review` to where the reviewers work, and the record to `reviews`. Its mode then lets nobody outside your group read it.
-
-   ```bash
-   mkdir -p reviews && install -m 660 results/S1/A3/review/unsigned.json reviews/S1.json
-   ```
-
-2. Two people open `review.html`, and read its first section before any variant. It has what can change a decision: contradictions, the flags of the [gates](#when-a-sample-stops), the identity, the depth, the consents, and what did not run. The page
-   explains how to look at the reads in IGV and how to fill in the record. In `reviews/S1.json`, they enter `sample_id` from the referral, the conclusion, the entry of each variant and each finding that they decided on, and one signature each. See the
-   [review record](../../types/gwflow-ont-samples/README.md#review-record), and what it does not prove.
-3. Run `gwflow run` again. It plans only the report, `S1/A3/report/report.html`. The report needs no network, so the file can be copied anywhere.
-
-**The review bundle has the reads, the symptoms, and the findings of a person, and also reads of the parents.** Only its owner and the group can read it. A copy has to be as well protected.
-
-A record that cannot be used stops no other sample. Every gwflow command then writes a line such as this one to its error output:
-
-```text
-No report for S1: reviews/S1.json: these results changed after the review: annotation/variants
-```
-
-| Reason | What to do |
-| --- | --- |
-| The record breaks its schema, or two signatures are of the same person | Correct the record. |
-| It is for another sample, or its sample ID is not the one in the run manifest | Find out which sample was reviewed. |
-| Its part `quality` or `page` was changed | Restore it from `unsigned.json`. A flag stays in the record, and a signature can have a comment on it. |
-| It reports something that is not about the question of the referral, and the patient has not agreed to such findings | Leave it out. |
-| The consent of the patient changed after the review | Run the pipeline, and review the sample again. |
-| Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review. A family that was listed or removed later changes the results too. | Review the sample again, from step 1. |
-| The pipeline has not finished the results | Wait, or look for a failed job. |
-| A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
+The guide says [who does what](docs/operating.md#review-and-report), from the review bundle to the report, and what to do if a record is refused.
 
 - **Every candidate can be reported, also one without a genotype,** such as an inversion, a translocation, a duplication, or a large copy-number variant, and also a finding that is no variant, such as a long repeat. The page and `candidates.tsv` have the entry for the record.
 - **The page shows a part of the candidates, and says which rule chose it.** `candidates.tsv` has all of them. Numbers in the table `review` of the [science profile](#science-profile) set how many the page shows.
@@ -139,33 +113,11 @@ No report for S1: reviews/S1.json: these results changed after the review: annot
 - **The review page shows all of this,** with the first variants that can be new, and the reads of both parents beside them. A variant that can be new and does nothing known to a gene is no candidate, so only that table and `new_variants.tsv` have it.
 - **The report names a parent only where the reviewers allow it.** Every answer about a parent is also a result of that parent, so the page shows the consent of each one, and the record needs `name_parents` for everything that is reported.
 
-**The child waits for its parents.** It gets no ranking, no review, and no report as long as a parent is open in `run.json` and not finished. Otherwise, somebody could take a comparison that is still missing for one that found nothing. With every gwflow command, the operator reads which sample waits for which one:
-
-```text
-S1.A3 waits for S2.A3: stopped by a quality gate
-S1.A3 waits for S3.A3: not finished
-```
-
-| What happened to the parent | What to do |
-| --- | --- |
-| It is not finished. | Wait, or look for a failed job. |
-| A quality gate stopped it. | Deliver more reads, or [close the parent](#when-a-sample-stops). You can do so at any time. |
-
-The child then goes on without a closed parent. `family.json` says that this parent was not compared, and whether a gate had stopped the sample or it was only closed. If both parents are closed, the child gets a result that says so, and nothing else about a family.
+The child gets no ranking, no review, and no report as long as a parent is open and not finished. The guide says [what to do then](docs/operating.md#a-family), how to close a parent, and [who has to open the check of a family](docs/operating.md#who-opens-the-check-of-a-family). `family.json` says of each parent who was not compared whether a gate had stopped the sample or it was only closed. If both parents are closed, the child gets a result that says so, and nothing else about a family.
 
 - A parent can have two children in the manifest, and can be the child of another family. Each family has its own Tasks. A sample can be the proband of only one family.
-- If you list a family after the report of the child, an earlier review [counts no longer](#review-and-report).
+- If you list a family after the report of the child, an earlier review [counts no longer](docs/operating.md#review-and-report).
 - The pipeline writes `referrals/S1.parents.json` in the run directory, with the consent of each parent and the reason why one is not compared. Other users cannot read it, and no command has its content. A change of the consent in `run.json` repeats only `family_compare`, the ranking, and the review.
-
-### Who looks at the check of a family
-
-**The pipeline does not check the identity of a sample. So `check.json` is the only place where a swapped tube or another biological parent becomes visible.** It is a flag, and no verdict.
-
-- **No message, no job log, no file name, and no review record tells its outcome.** If the samples do not fit together, the result of the child is `withheld`. The reviewers then read only that the laboratory has to settle a question about the samples first. They must not get more than that, because the answer can be about the parents and not about a mistake.
-- **So the laboratory has to name a person who opens `families/F1/A3/check/check.json` of every family before the review of the child.** This person decides whether to look for a swap, and who else has to know. Nobody has been named yet. **This must be settled before the first family is analyzed.**
-- To go on after that, correct `run.json`: name the right samples, or take a parent out of `families`. The child is then compared with the other parent alone, and `family.json` says that the family has no such parent in the run manifest. No setting shows a comparison that is `withheld`.
-- A chromosome with both copies from one parent (uniparental disomy) is a finding about the child, and not a doubt about the family. The reviewers see it in `segments` of `family.json`.
-- The outcome can also be `not_checked`. Then nobody can tell, for example because of a low depth.
 
 ## Modules
 
@@ -208,19 +160,9 @@ is a technical one.
 | [Alignment](../../composites/gwflow-ont-gated-alignment/README.md#checks) | `gate` of `align__S1.A3` | `S1/A3/verdict/verdict.json` | the reads or the alignment cannot be used, for example because of DNA of another person |
 | [Variant calling](../../composites/gwflow-ont-gated-calls/README.md#checks) | `gate` of `calls__S1.A3` | `S1/A3/calls/verdict/verdict.json` | the calls cannot be from a usable human sample: no SNV at all or on one of chr1 to chr22, far too many, or an impossible ratio of transitions to transversions |
 
-1. Read the verdict. It lists every metric with its value, limits, outcome, and what to do. The job log shows only a part, or nothing after the second gate, because other users can often read it.
-2. If the first gate stopped the sample, more reads can save it. Add the new run to the delivery manifest, and run `validate` and `gwflow run` again.
-3. If the second gate did, find the cause first, because another run of the same library can have the same fault. All callsets are in the folders above, and `gwflow clean` keeps
-   them. Read them together with the first verdict:
-   - Too many variants, or a ratio near that of random errors: look at the read quality and the contamination, and at the basecall model of the run. Then sequence again, if needed
-     with a new library.
-   - A chromosome without any SNV: data were lost. The verdict says for each of DeepVariant and longcallD how many chromosomes are missing, and where to look.
-     Compare the size of the delivered files with the sequencer, and look at the reads on that chromosome. Report it to whoever maintains the pipeline if the reads are there.
-   - No variant at all: this is an error of the pipeline or of the reference bundle, and not of the sample. Report it to whoever maintains the pipeline, and leave the sample open.
-4. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way. **Nobody can turn a stop into a pass in a run directory.** The limits change only
-   with a [release](#science-profile). Until then, a wrong stop means that the sample needs another way to a result, so report that too.
+The guide says [what to do after a stop](docs/operating.md#a-quality-gate-stopped-a-sample). The limits change only with a [release](#science-profile).
 
-A **flag** does not stop a sample. The reviewers find the flags of all gates at the top of the [review page](#review-and-report), and the report shows them too. A check that could not run is a flag
+A **flag** does not stop a sample. The reviewers find the flags of all gates at the top of the [review page](#what-the-reviewers-need-to-know), and the report shows them too. A check that could not run is a flag
 too, for example because the reference bundle lacks its files. The names in the bundle are `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. A sample
 is not a flag because its identity was not verified, as that holds for every sample.
 
@@ -230,11 +172,6 @@ is not a flag because its identity was not verified, as that holds for every sam
   family, so handle the verdict like the referral. The [table of causes](../../composites/gwflow-ont-gated-calls/README.md#what-else-can-cause-a-value) lists the others.
 - **If the karyotype is not clear, the second gate cannot compare it with chrX**, and says so. The heterozygosity of chrX is still in the verdict. DeepVariant then calls chrX and chrY with two copies.
 - The second gate has no limit for a low number of variants, because that depends on the depth. A chromosome that lost most of its variants, but not all, passes.
-
-**The folders of a delivery are visible to other users of a compute node** while the intake Task runs, because gwflow passes the folder of every input
-file to Apptainer as an argument. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/)
-contain the sample ID. Deliver to folders without it if other users must not see it. No other command line
-of the pipeline holds the sample ID.
 
 ## When a release counts as accepted
 

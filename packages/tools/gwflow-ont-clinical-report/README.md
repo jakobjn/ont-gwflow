@@ -12,7 +12,7 @@ See the [review page](docs/example/review.html), the [signed record](docs/exampl
 | `ReviewParameters`, `ReportParameters`, `PageLimits`, `Release`, `Acceptance` | What the documents say besides the results, and how much the page shows |
 
 Results have names such as `align/verdict`: the stage, and the output of its Task. `NEEDED` has the names that every review needs. A result with a name that ends in `versions` is for the list of tools.
-[gwflow-ont-production](../../pipelines/gwflow-ont-production/README.md#review-and-report) shows the whole procedure.
+The [guide for the operator](../../pipelines/gwflow-ont-production/docs/operating.md#review-and-report) shows the whole procedure.
 
 ## The review bundle
 
@@ -86,7 +86,7 @@ A call with the filter `check` is outside of every validation, because the crite
 - **Text from outside.** The documents are built as trees and escaped when they are written, so no text can change their structure. A text that a spreadsheet would run as a formula gets an apostrophe in `candidates.tsv`. A character that nobody can see is shown as `�`.
 - **Names stay whole.** Only a word of more than 30 characters can break over two lines, because half of `TBC1D24` is another gene.
 - **No network.** A page has no script and no address, and its content security policy forbids to load anything.
-- **Privacy.** Only the owner and the group can read the files. What people wrote reaches a job in files, and never in its command.
+- **Privacy.** Only the account that ran the pipeline can read the files, so somebody has to [copy them](../../pipelines/gwflow-ont-production/docs/operating.md#review-and-report) for the reviewers and the clinician. What people wrote reaches a job in files, and never in its command.
 - **Same inputs, same bytes.**
 
 ## What was tried

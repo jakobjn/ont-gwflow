@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections import Counter
 from importlib.resources import files
 from pathlib import Path
 
@@ -29,6 +30,7 @@ from gwflow_ont_targeted_modules import MODULES
 from release_manifests import release_manifest
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
+GUIDE = EXAMPLE.with_name("docs") / "operating.md"
 REFERENCE = Path(__file__).resolve().parents[5] / "fixtures/reference"
 BUNDLE = REFERENCE / "bundles/tiny_1/bundle.json"
 RUN = synthetic.run_id(1)
@@ -1017,6 +1019,55 @@ def test_every_job_name_fits_with_the_longest_keys_and_every_tool(relatives):
     parts = [name for name in names if name.startswith("child_")]
     assert {task for task in ("spectre", "exomiser", "modkit") if any(f"_{task}__" in name for name in parts)} == {"spectre", "exomiser", "modkit"}
     assert max(map(len, names)) <= 180, max(names, key=len)
+
+
+def guide_table(*header):
+    """The rows of the only table with these column titles in the guide for the operator."""
+    lines = [re.split(r"\s*\|\s*", line.strip("| ")) for line in GUIDE.read_text().splitlines()]
+    [start] = [number for number, cells in enumerate(lines) if cells == [*header]]
+    rows = lines[start + 2:]
+    return rows[:rows.index([""])]
+
+
+def submitted(run):
+    """The numbers of Tasks and jobs that the next `gwflow run` would submit."""
+    jobs, tasks = re.search(r"^Would submit (\d+) jobs across (\d+) Tasks\.$", run.gwflow("run", "--dry-run").stdout, flags=re.MULTILINE).groups()
+    return int(tasks), int(jobs)
+
+
+def test_the_guide_for_the_operator_has_the_numbers_of_tasks_and_jobs(relatives):
+    numbers = {name: (int(tasks), int(jobs)) for name, tasks, jobs in guide_table("What", "Tasks", "Jobs")}
+    one, further, family = (numbers[name] for name in ("One sample with one run", "Each further run of a sample", "The comparison of a family"))
+    run = relatives(3)
+    with_chromosomes(run)
+    change_samples(run, S2={"closed": True}, S3={"closed": True})
+    assert submitted(run) == one
+    change_samples(run, S2={"closed": False}, S3={"closed": False})
+    assert submitted(run) == tuple(3 * number for number in one)
+    manifest = json.loads((run.path / "run.json").read_text())
+    run.write("run.json", manifest | {"families": [F1]})
+    assert submitted(run) == tuple(3 * number + more for number, more in zip(one, family))
+    # The reads of S2 are now a second run of S1.
+    first, second, _ = manifest["samples"]
+    run.write("run.json", manifest | {"samples": [first | {"runs": [*first["runs"], second["runs"][0] | {"key": "R2"}]}]})
+    assert submitted(run) == tuple(number + more for number, more in zip(one, further))
+
+
+def test_the_guide_for_the_operator_has_the_largest_jobs(relatives):
+    """Every job of one sample with at least 64 GB or 24 hours. A partition that is too small for one of them leaves it in the queue forever."""
+    run = relatives(1)
+    with_chromosomes(run)
+    script = "import json, workflow; print(json.dumps({name: target.options for name, target in workflow.gwf.targets.items()}))"
+    options = json.loads(run.command("python", "-c", script).stdout.splitlines()[-1])
+    large = Counter()
+    for task, row in run.status(details=True).items():
+        for name in (job["name"] for job in row["jobs"] if not job["name"].endswith(("__gwflow_prepare", "__gwflow_complete"))):
+            cores, memory, walltime = (options[name][request] for request in ("cores", "memory", "walltime"))
+            hours = int(walltime.split(":")[0])
+            if memory.endswith("g") and int(memory[:-1]) >= 64 or hours >= 24:
+                large[f"`{task.replace('__S1.A3', '')}`", str(cores), f"{memory[:-1]} GB", f"{hours} h"] += 1
+    documented = {(task, cores, memory, time): int(jobs) for task, jobs, cores, memory, time in guide_table("Task", "Jobs", "Cores", "Memory", "Time")}
+    assert documented == large
 
 
 @pytest.fixture

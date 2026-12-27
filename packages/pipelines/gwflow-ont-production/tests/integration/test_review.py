@@ -22,6 +22,7 @@ from release_manifests import release_manifest
 from review_documents import Page, Sample
 
 BUNDLE = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json"
+GUIDE = Path(__file__).resolve().parents[2] / "docs/operating.md"
 VERSION = tomllib.loads(files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text())["version"]
 # Two people can report each of these, although most of them have no genotype.
 REPORTED = {"small_1": "KCNQ2 c.821C>T (p.Thr274Met), chr20:100,123", "sv_INV_1": "HTT: Inversion of 900,000 bases, chr4:400,000-1,300,000", "sv_BND_1": "BCR, ABL1: Junction of two places, chr22:120,500 and chr9:280,100",
@@ -121,10 +122,12 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
         run.write(f"reviews/S{number}.json", record | {"sample": f"S{number}", "sample_id": f"LAB-{number}"})
     actions, messages = planned(run)
     assert actions == stopped | {"report__S1.A3"}
+    jobs = run.status("report__S1.A3", details=True)["report__S1.A3"]["jobs"]
+    assert f"| The report | 1 | {len(jobs)} |" in GUIDE.read_text().splitlines()
     for key in ("S2", "S3"):
         assert f"No report for {key}: reviews/{key}.json: a quality gate stopped the sample" in messages
 
-    # The operator closes the stopped samples, as the README says.
+    # The operator closes the stopped samples, as the guide says.
     manifest = json.loads((run.path / "run.json").read_text())
     for entry in manifest["samples"][1:]:
         entry["closed"] = True
