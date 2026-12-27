@@ -75,7 +75,7 @@ has the numbers of the reads. It is null for a finding, and for every variant if
 
 ### Two hits in one gene
 
-`partners` has the other candidates of the gene that could hit its other copy: a small variant, a deletion, or a finding such as a repeat. None of these is a partner:
+`partners` has the other candidates of the gene that could hit its other copy: a small variant, a deletion, a junction such as a translocation, or a finding such as a repeat. Of a junction, the side in the gene counts, whichever side the callset has. None of these is a partner:
 
 - a record of the same event
 - anything in a gene of which the sample has only one copy, such as most genes on chrX in a man, unless a duplication has a part of one of the two

@@ -272,6 +272,47 @@ def test_two_hits_in_one_gene_count_if_they_are_on_different_copies(rank):
     assert result.by_id["a1"]["genes"][0]["looked_at"]["phase_weakest_link"] == "42"
 
 
+def test_a_junction_is_a_second_hit_whichever_of_its_sides_the_callset_has(rank):
+    """A junction is one record, at the side that comes first in the reference. The gene that it breaks can be at the other side."""
+    places = [("chr1", 25_000, 35_000, "G1"), ("chr2", 20_000, 30_000, "G2"), ("chrX", 20_000, 30_000, "GX")]
+    recessive = "hpo_id\thpo_name\tncbi_gene_id\tgene_symbol\tdisease_id\n" + "".join(f"HP:0000007\tAutosomal recessive inheritance\t{number}\t{name}\tOMIM:1\n" for number, (*_, name) in enumerate(places))
+    stops = [record("chr2", 22_000, name="stop", genotype="0|1:900"), record("chrX", 22_000, name="stop_X", genotype="1", zygosity="hemizygous", copies="1")]
+    # The side of a man's only chrX has one copy, and the gene on chr2 has two.
+    written = {
+        "from_chr1": record("chr1", 30_000, "N>N[chr2:25000[", name="junction", SVTYPE="BND"), "from_chr2": record("chr2", 25_000, "N>]chr1:30000]N", name="junction", SVTYPE="BND"),
+        "X_from_chr2": record("chr2", 25_000, "N>N[chrX:25000[", name="junction", SVTYPE="BND"),
+        "X_from_chrX": record("chrX", 25_000, "N>]chr2:25000]N", name="junction", SVTYPE="BND", genotype="1", zygosity="hemizygous", copies="1")}
+    samples = {}
+    for sample, junction in written.items():
+        records = [junction, *stops]
+        genes = {"stop": ["G2"], "stop_X": ["GX"], "junction": ["GX" if sample.startswith("X") else "G1", "G2"]}
+        order = sorted(records, key=lambda entry: ([*CONTIGS].index(entry[0]), entry[1]))
+        tools = says("vep", [{"id": entry[2], "transcripts": [effect(gene, "stop_gained") for gene in genes[entry[2]]]} for entry in order], len(records))
+        given = {"vcf": files.callset(records), "findings": files.findings(), "genes": files.genes(places, GX={"copies": "1"}), "tools": tools}
+        samples |= {sample: given, f"{sample}_family": given | {"family": family_of(records, {"stop": copy_of("mother"), "junction": copy_of("father", "reads")})}}
+        twice = record("chr2", 24_000, SVTYPE="DUP", END=26_000, SVLEN=2000, name="twice")
+        samples[f"{sample}_twice"] = given | {"vcf": files.callset([*records, twice]), "tools": says("vep", [json.loads(line) for line in gzip.decompress(tools["vep.jsonl.gz"]).splitlines()], 4)}
+    _, found = rank(bundle={"hpo_genes": recessive}, **samples)
+
+    def about(sample, name):
+        """What the page has about G2 and about GX."""
+        genes = {gene["gene_name"]: gene for gene in found[sample].by_id[name]["genes"]}
+        reasons = {name: [(reason["rule"], reason["text"]) for reason in gene["reasons"]] for name, gene in genes.items()}
+        return {name: (gene["partners"], gene["one_hit"], reasons[name]) for name, gene in genes.items() if name != "G1"}
+
+    for ways in ("from_chr1", "from_chr2"), ("X_from_chr2", "X_from_chrX"):
+        for beside in ("", "_family", "_twice"):
+            assert about(ways[0] + beside, "stop") == about(ways[1] + beside, "stop") and about(ways[0] + beside, "junction") == about(ways[1] + beside, "junction"), beside
+    (partner,), one_hit, reasons = about("from_chr1", "stop")["G2"]
+    assert (partner["id"], partner["phase"], partner["text"]) == ("junction", "unknown", "junction has no phase.") and one_hit is None and "maybe_other_copy" in dict(reasons)
+    (partner,), _, reasons = about("from_chr1_family", "stop")["G2"]
+    assert (partner["phase"], partner["parents_say"]) == ("other_copy", "other_copy") and "other_copy" in dict(reasons)
+    assert "A duplication has a part of them (twice)" in about("from_chr1_twice", "stop")["G2"][0][0]["text"]
+    # The only copy of a gene on chrX has no other one, whatever the side on chr2 has.
+    assert about("X_from_chr2", "stop_X")["GX"][0] == [] == about("X_from_chrX", "stop_X")["GX"][0]
+    assert "every_copy" not in dict(about("X_from_chrX", "junction")["G2"][2])
+
+
 def test_what_clinvar_or_a_module_says_counts_more_than_the_frequency(rank):
     """A recessive disease can come from a rare severe variant and a frequent weak one. So the frequency alone may only leave out a variant about which nobody says anything."""
     says_so = {
