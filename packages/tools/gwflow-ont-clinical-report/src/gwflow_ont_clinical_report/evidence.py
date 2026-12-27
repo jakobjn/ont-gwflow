@@ -114,6 +114,22 @@ def cut_reads(source, index, target, bed):
     subprocess.run(["samtools", "index", "-o", f"{target}.bai", target], check=True)
 
 
+def cut_reads_of_parent(source, index, target, bed, shown):
+    """The same for a parent, without the lines and tags that can name the sample or a sequencing run of the parent. A parent who may not be shown gets a file without reads, because the Task
+    promises the file before anybody knows this."""
+    command = ["samtools", "view", "--bam", "--no-PG", "--remove-tag", "RG,PG", "--output", "parent.bam"]
+    if shown:
+        command += ["--regions-file", bed, "--customized-index", source, index]
+    else:
+        command += ["--header-only", source]
+    subprocess.run(command, check=True)
+    header = subprocess.run(["samtools", "view", "--header-only", "--no-PG", "parent.bam"], capture_output=True, check=True).stdout.splitlines(keepends=True)
+    Path("parent.sam").write_bytes(b"".join(line for line in header if line.startswith((b"@HD", b"@SQ"))))
+    with open(target, "wb") as output:
+        subprocess.run(["samtools", "reheader", "--no-PG", "parent.sam", "parent.bam"], stdout=output, check=True)
+    subprocess.run(["samtools", "index", "-o", f"{target}.bai", target], check=True)
+
+
 def cut_table(source, target, bed):
     """The records of a compressed and indexed table at the places."""
     with compressed(target) as output:

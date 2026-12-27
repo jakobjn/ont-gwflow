@@ -13,12 +13,14 @@ from importlib.resources import files
 
 from evidence_files import compressed
 from gwflow_ont_backbone import rules as backbone_rules
+from gwflow_ont_family_result import ANSWERS, COPY_BY, FAMILY_SCHEMA, JOINT_COLUMNS, KINDS, NEW_COLUMNS, NOTES, ORIGINS, STATES
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_gated_alignment import rules as alignment
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
 from gwflow_ont_gated_calls import rules as calls
 from gwflow_ont_homozygosity import homozygosity_loci
 from gwflow_ont_integrated_callset import FINDINGS_SCHEMA, QUESTIONS, REASONS, WHY_CHECK, ZYGOSITIES
+from gwflow_ont_ranked_candidates import CANDIDATE_SCHEMA, RANKING_SCHEMA
 from gwflow_ont_samples import schema_problems
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
 from gwflow_ont_severus import rearrangement_loci
@@ -27,7 +29,7 @@ from gwflow_ont_targeted_modules.loci import NEVER_ASSESSED, NO_PANEL, NO_REGION
 from integrated_files import callset, genes, record
 
 # The names of the contracts that the documents explain, by the table in wording.py with the words for them
-EXPLAINED = {"ZYGOSITY": ZYGOSITIES, "WHY_CHECK": WHY_CHECK, "REASONS": REASONS, "QUESTIONS": QUESTIONS}
+EXPLAINED = {"ZYGOSITY": ZYGOSITIES, "WHY_CHECK": WHY_CHECK, "REASONS": REASONS, "QUESTIONS": QUESTIONS, "ORIGINS": ORIGINS, "ANSWERS": ANSWERS, "PARENT_NOTES": NOTES, "COPY_BY": COPY_BY, "NEW_KINDS": KINDS}
 LENGTHS = {"chr1": 1_600_000, "chr2": 900_000, "chr4": 1_400_000, "chr5": 100_000, "chr9": 400_000, "chr15": 60_000, "chr16": 200_000, "chr20": 300_000, "chr22": 300_000, "chrX": 300_000, "chrY": 60_000,
            "chrM": 16_569, "chrUn_1": 5_000}
 DOMINANT, RECESSIVE = ["Autosomal dominant inheritance"], ["Autosomal recessive inheritance"]
@@ -60,7 +62,7 @@ def constant(package, program, name):
 LIMITS_OF_CALLSET = constant("gwflow_ont_integration", "integrate.py", "LIMITATIONS")
 LIMITS_OF_MODULES = {name: constant(f"gwflow_ont_{name}", program, "LIMITATIONS") for name, program in (
     ("repeats", "measure.py"), ("severus", "rearrangements.py"), ("homozygosity", "homozygosity.py"), ("locityper", "genotype.py"), ("modkit", "measure.py"), ("parakit", "parakit.py"), ("mitoscope", "mitoscope.py"))}
-LIMITS_OF_RANKING = constant("gwflow_ont_candidate_ranking", "rank.py", "LIMITATIONS")
+LIMITS_OF_RANKING, WITHOUT_PARENTS = (constant("gwflow_ont_candidate_ranking", "rank.py", name) for name in ("LIMITATIONS", "WITHOUT_PARENTS"))
 CONFIRM = {rule["name"]: rule for rule in science_parameters("integration")["confirm"]}
 
 
@@ -378,7 +380,7 @@ def ranking(invented, **changes):
                      {"what": "gene_panel", "name": None, "text": "The annotation does not have these genes of the panel, so nobody looked for candidates there: ARX."},
                      *([] if changes.get("parents") else [{"what": "parents", "name": None, "text": "The family has no mother in the run manifest. The family has no father in the run manifest."}]),
                      {"what": "tool", "name": "annotsv", "text": "The reference bundle has no annotsv_annotations."}, {"what": "tool", "name": "exomiser", "text": "The science profile switches it off."}],
-        "rules": [], "limits": {}, "limitations": [text for text in LIMITS_OF_RANKING if not (changes.get("parents") and "does not know the parents" in text)]} | changes
+        "rules": [], "limits": {}, "limitations": LIMITS_OF_RANKING + ([] if changes.get("parents") else [WITHOUT_PARENTS])} | changes
 
 
 def findings(invented, copies=None, **changes):
@@ -392,9 +394,14 @@ def findings(invented, copies=None, **changes):
             "limitations": LIMITS_OF_CALLSET} | changes
 
 
-def misfits(invented):
-    """How the files of an invented sample break the schemas of the real ones."""
-    return schema_problems(json.loads(json.dumps(findings(invented))), FINDINGS_SCHEMA)
+def misfits(invented, **options):
+    """How the files of an invented sample break the schemas of the real ones. The options are those of `results`."""
+    made = results(invented, **options)
+    documents = [(json.loads(made["integration/findings"]), FINDINGS_SCHEMA), (json.loads(made["annotation/ranking"]), RANKING_SCHEMA),
+                 *((json.loads(line), CANDIDATE_SCHEMA) for line in made["annotation/candidates"].splitlines())]
+    if "family/family" in made:
+        documents.append((json.loads(made["family/family"]), FAMILY_SCHEMA))
+    return sorted({problem for document, schema in documents for problem in schema_problems(document, schema)})
 
 
 NOT_RUN = {"qdnaseq": "The reference bundle has no qdnaseq_bins.", "spectre": "Spectre is switched off. Its license is not cleared for clinical use."}
@@ -478,40 +485,25 @@ def reads(sequences, places, spacing=700, length=6000, name="S1"):
 # The parents
 
 
-TOO_MANY = ("Most of the others are errors of the reads or of the callers in the sample, or variants that the callers missed in a parent. No limit removes them, because nobody can tell them apart from real ones. "
-            "The best candidates are first in the file.")
-SEGMENT = ("The sample has two copies here, and both seem to be from the mother. This is called uniparental disomy. It can matter in a region where only the copy of one parent is active, "
-           "and a harmful variant of the mother can be on both copies.")
-LIMITS_OF_FAMILY = [
-    "Nothing here changes how sure a variant is. A variant that seems to be new is a candidate, and another method has to confirm it in the sample and in both parents.",
-    "A parent can have a variant in a part of the cells, also in the germ cells alone. The reads can miss it, so another child can still get a variant that seems to be new.",
-    "Few reads can miss a variant of a parent. The numbers of reads and the chance that it was missed are beside each candidate.",
-    "The same wrong call in the sample and in a parent looks inherited.",
-    "If a duplication was not found, or if both copies of a short part are from one parent, two variants with the same COPY can be on different copies.",
-    "Two copies from one parent are seen only over a large part of a chromosome.",
-    "The number of repeats and other findings of modules are only compared by whether the parent has a finding too. The length can differ much between a parent and a child.",
-    "Whatever a report says about a parent needs the consent of that parent.",
-]
+LIMITS_OF_FAMILY, TOO_MANY, EXPECTED, SEGMENTS, NOT_COMPARED = (constant("gwflow_ont_inheritance", "inherit.py", name) for name in ("ALWAYS", "TOO_MANY", "EXPECTED", "SEGMENTS", "REASONS"))
+ONLY_ONE = "Only one parent was compared. A variant that this parent does not have can be new, or come from the other parent."
 
 
-def family(state="compared", **changes):
-    """family.json of a sample with both parents."""
-    if state == "withheld":
-        return {"schema_version": 1, "sample": "S1", "state": "withheld", "text": "The comparison is not shown, because the laboratory has to settle a question about the samples first.", "secret": "NEVER SHOW THIS"}
+def family(state="compared", missing=None, **changes):
+    """family.json of a sample with both parents. `missing` has the cause for each parent who was not compared."""
+    causes = missing or {}
+    shown = state == "compared"
+    parents = [{"parent": role, "compared": shown and role not in causes, "reason": {"cause": causes[role], "text": NOT_COMPARED[causes[role]].format(role)} if role in causes else None,
+                "consent": {"secondary_findings": agreed} if shown and role not in causes else None} for role, agreed in (("mother", False), ("father", True))]
     return {
-        "schema_version": 1, "family": "F1", "sample": "S1", "state": "compared", "text": "Both parents were compared with the sample.",
-        "parents": [{"parent": "mother", "compared": True, "reason": None, "consent": {"secondary_findings": False}}, {"parent": "father", "compared": True, "reason": None, "consent": {"secondary_findings": True}}],
-        "origins": [{"class": "small", "tier": "PASS", "origin": "new", "records": 41}], "new_variants": {"text": TOO_MANY, "groups": [
-            {"kind": "snv", "origin": "new", "tier": "PASS", "repeat": False, "records": 38}, {"kind": "indel", "origin": "new", "tier": "check", "repeat": True, "records": 3}],
-            "expected": [{"kinds": ["snv"], "text": "A child has about 75 new single-base variants. The number grows with the age of the father.", "source": "Porubsky et al. 2025, https://doi.org/10.1038/s41586-025-08922-2"}]},
-        "segments": [{"id": "chr9:0-400000", "chromosome": "chr9", "start": 0, "end": 400_000, "missing": "father", "kind": "one_parent", "share_of_chromosome": 1.0, "informative": 412, "not_shared": 409, "text": SEGMENT}],
-        "findings": [{"finding": FMR1, "mother": "finding", "father": "no_finding"}, {"finding": HTT, "mother": "no_finding", "father": "finding"}], "limitations": LIMITS_OF_FAMILY} | changes
-
-
-NEW_COLUMNS = ("id", "contig", "position", "reference", "alternative", "kind", "tier", "why_check", "zygosity", "origin", "mother", "father", "parent_notes",
-               *(f"{person}_{what}" for person in ("child", "mother", "father") for what in ("reads_with", "reads_reference", "reads_other", *(["chance_missed"] if person != "child" else []))),
-               "run", "repeat", "copy", "copy_by", "copy_votes", "joint")
-JOINT_COLUMNS = ("id", "contig", "position", "end", "type", "length", "filter", *(f"{person}_{what}" for person in ("child", "mother", "father") for what in ("genotype", "reads_with", "reads_without")), "records")
+        "schema_version": 1, "family": "FAMILY_KEY", "sample": "S1", "state": state, "text": f"{STATES[state]}.", "parents": parents,
+        "origins": [{"class": "small", "tier": "PASS", "origin": "new" if shown else "not_known", "records": 41}],
+        "new_variants": {"text": TOO_MANY, "expected": EXPECTED, "groups": [
+            {"kind": "snv", "origin": "new", "tier": "PASS", "repeat": False, "records": 38}, {"kind": "indel", "origin": "new", "tier": "check", "repeat": True, "records": 3}] if shown else []},
+        "segments": [{"id": "chr9:0-400000", "chromosome": "chr9", "start": 0, "end": 400_000, "missing": "father", "kind": "one_parent", "share_of_chromosome": 1.0, "informative": 412, "not_shared": 409,
+                      "text": SEGMENTS["one_parent"].format(missing="father", other="mother")}] if shown else [],
+        "findings": [{"finding": FMR1, "mother": "finding", "father": "no_finding"}, {"finding": HTT, "mother": "no_finding", "father": "finding"}] if shown else [],
+        "limitations": [*(LIMITS_OF_FAMILY if shown else LIMITS_OF_FAMILY[:1]), *([ONLY_ONE] if shown and len(causes) == 1 else [])]} | changes
 
 
 def new_variants(number=41):
@@ -520,10 +512,14 @@ def new_variants(number=41):
     return "".join("\t".join(map(str, row)) + "\n" for row in (NEW_COLUMNS, *(dict(zip(NEW_COLUMNS, row, strict=True)).values() for row in rows))).encode()
 
 
-def joint_calls():
+def joint_calls(shown=True):
     rows = [("joint_1", "chr1", 700_000, 700_900, "DEL", 900, "PASS", "0/1", 6, 20, "0/0", 0, 30, "0/0", 0, 31, "."), ("joint_2", "chr2", 510_000, 522_300, "DEL", 12_300, "PASS", "0/1", 15, 14, "0/0", 0, 30, "0/1", 16, 15, "sv_DEL_1")]
-    return "".join("\t".join(map(str, row)) + "\n" for row in (JOINT_COLUMNS, *rows)).encode()
+    return "".join("\t".join(map(str, row)) + "\n" for row in (JOINT_COLUMNS, *(rows if shown else []))).encode()
 
 
-def family_results(**changes):
-    return {"family/family": family(**changes), "family/new_variants": new_variants(), "family/joint_calls": joint_calls()}
+def family_results(state="compared", **changes):
+    """The files of a family result. Nothing of a withheld one is in them, and without a compared parent there is only the overview."""
+    of_family = {"family/family": family(state, **changes)}
+    if state == "not_compared":
+        return of_family
+    return of_family | {"family/new_variants": new_variants(41 if state == "compared" else 0), "family/joint_calls": joint_calls(state == "compared")}

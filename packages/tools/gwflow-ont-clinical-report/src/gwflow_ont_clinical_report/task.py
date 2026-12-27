@@ -115,7 +115,7 @@ def review_bundle(
     outputs = [*BUNDLE, *(f"{parent}.bam{suffix}" for parent in parents for suffix in ("", ".bai"))]
     target = task.target("bundle", inputs=[*read.values(), *more.values()], stage_as=_staged(read) | more, outputs=outputs, **shared)
     target << _command(_program("document", "wording", "facts", "evidence", "bundle"), {
-        "sample": sample, "runs": dict(runs), "results": sorted(read), "verdicts": [*verdicts], "alignments": sorted(alignments), **asdict(parameters)})
+        "sample": sample, "runs": dict(runs), "results": sorted(read), "verdicts": [*verdicts], "parents": [parent for parent in PARENTS if parent in parents], **asdict(parameters)})
     for name in outputs:
         task.retain(name.removesuffix(".json").removesuffix(".html").replace(".", "_"), source=target.output(name), path=name)
     return task

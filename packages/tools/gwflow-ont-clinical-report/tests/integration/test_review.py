@@ -5,6 +5,7 @@ import hashlib
 import json
 
 import review_files
+from in_image import in_image
 from review_documents import Page, readable_by_others
 from gwflow_ont_samples import review_problems
 
@@ -68,7 +69,7 @@ def test_a_pair_says_who_knows_the_copies_and_the_weakest_link(with_parents):
 
 def test_a_variant_that_can_be_new_has_the_reads_of_all_three_people(with_parents):
     text = with_parents.page.sections[FAMILY]
-    assert "is only here and in the result family/new_variants" in text and "The first 20 of 41" in text and "about 75 new single-base variants" in text
+    assert "is only here and in the result family/new_variants" in text and "The first 20 of 41" in text and "about 75 new single-base variants" in text and "about 7 new small insertions and deletions" in text
     rare = "(missed: less than 0.01%)"
     assert ["chr20:100,123 G > A", "PASS", "No parent has it", "17 / 19 / 0", f"0 / 33 / 1 {rare}", f"0 / 35 / 0 {rare}"] in with_parents.page.rows
     assert "0 / 35 / 14" in text  # Many reads that say nothing
@@ -79,15 +80,30 @@ def test_a_variant_that_can_be_new_has_the_reads_of_all_three_people(with_parent
 
 
 def test_a_withheld_comparison_shows_only_its_text(sample):
+    """Whoever sees the reads of the parents can find out why the laboratory withholds the comparison. So they are not there either."""
     invented = review_files.normal(with_parents=False)
-    withheld = sample(invented, more=review_files.family_results(state="withheld"))
+    withheld = sample(invented, parents=True, more=review_files.family_results("withheld"))
+    text = review_files.STATES["withheld"] + "."
     page = withheld.page
-    assert "The laboratory has to settle a question about the samples first".lower() in page.sections[FIRST].lower()
-    for hidden in ("NEVER SHOW THIS", "new_1", "the mother", "The father"):
-        assert hidden not in page.text
-    assert FAMILY not in page.sections
-    # The other files go to the reviewers too, and the report reads one of them.
-    assert not [path.name for path in withheld.bundle.iterdir() if path.is_file() and b"NEVER SHOW THIS" in path.read_bytes()]
+    assert page.row("Parents") == text and FAMILY not in page.sections
+    assert json.loads((withheld.bundle / "facts.json").read_text())["family"] == {"state": "withheld", "text": text}
+    assert not [path.name for path in withheld.bundle.iterdir() if path.is_file() and b"FAMILY_KEY" in path.read_bytes()]
+    for parent in ("mother", "father"):
+        assert in_image(withheld.image, withheld.bundle, f"samtools quickcheck {parent}.bam; samtools view --count {parent}.bam").strip() == "0"
+        assert parent not in (withheld.bundle / "session.xml").read_text()
+    assert "mother.bam and father.bam have no reads, because the comparison is not shown." in page.sections["How to look at the reads"]
+
+
+def test_a_parent_who_was_not_compared_has_a_reason_and_no_consent(sample):
+    invented = review_files.normal(with_parents=False, others=0)
+    alone = sample(invented, more=review_files.family_results(missing={"mother": "closed"}))
+    text = alone.page.row("Parents")
+    assert "The mother was not compared. The sample of the mother is closed in the run manifest, so it was not compared." in text and "about her" not in text
+    assert "The father was compared. Consent to findings about him that nobody asked for: yes." in text
+    assert review_files.ONLY_ONE in alone.page.sections[FAMILY]
+    nobody = sample(invented, more=review_files.family_results("not_compared", missing={"mother": "not_listed", "father": "stopped"}), reads=False)
+    assert "A quality gate stopped the sample of the father, so it was not compared." in nobody.page.row("Parents") and FAMILY not in nobody.page.sections
+    assert json.loads((nobody.bundle / "unsigned.json").read_text())["page"]["parents"] == []
 
 
 def test_a_sample_without_parents_says_so(alone):

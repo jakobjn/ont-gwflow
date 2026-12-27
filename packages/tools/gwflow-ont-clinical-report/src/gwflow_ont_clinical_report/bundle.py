@@ -36,7 +36,7 @@ def main(request):
     places = Places({contig: length for contig, (length, *_) in index.items()}, request["limits"]["flank_bases"], request["limits"]["whole_bases"])
     loci = {name: places.add(title(candidate), candidate_places(candidate, facts)) for name, candidate in shown.items()}
     merged = places.merged()
-    write_evidence(request, index, places, merged)
+    write_evidence(request, index, places, merged, compared(facts))
     write_table(chosen, places)
     write_record(request, facts, page_facts)
     ReviewPage(request, facts, chosen, shown, loci).write()
@@ -164,16 +164,17 @@ def entry_for_record(candidate):
 # The files beside the page
 
 
-def write_evidence(request, index, places, merged):
+def write_evidence(request, index, places, merged, parents):
     # samtools and a session need a place, and a sample can have no candidate.
     merged = merged or [[next(iter(index)), 0, 1]]
     with open("places.bed", "w", encoding="utf-8") as output:
         output.writelines(f"{contig}\t{start}\t{end}\n" for contig, start, end in merged)
-    tracks = []
-    for name, title_of in ("reads", "Reads of the sample"), ("mother", "Reads of the mother"), ("father", "Reads of the father"):
-        if name in request["alignments"]:
-            cut_reads(f"{name}_all.bam", f"{name}_all.bam.bai", f"{name}.bam", "places.bed")
-            tracks.append((f"{name}.bam", "bam", title_of))
+    cut_reads("reads_all.bam", "reads_all.bam.bai", "reads.bam", "places.bed")
+    tracks = [("reads.bam", "bam", "Reads of the sample")]
+    for parent in request["parents"]:
+        cut_reads_of_parent(f"{parent}_all.bam", f"{parent}_all.bam.bai", f"{parent}.bam", "places.bed", parent in parents)
+        if parent in parents:
+            tracks.append((f"{parent}.bam", "bam", f"Reads of {PARENTS[parent]}"))
     cut_table(INDEXED, "calls.vcf.gz", "places.bed")
     write_genes(merged)
     write_reference(index, merged)
@@ -201,7 +202,6 @@ def write_versions():
 class ReviewPage:
     def __init__(self, request, facts, chosen, shown, loci):
         self.request, self.facts, self.chosen, self.shown, self.loci = request, facts, chosen, shown, loci
-        self.parents = {parent["parent"]: parent for parent in (facts["family"] or {}).get("parents", [])}
         self.reads_of_new = {row["id"]: [*reads_of_people(row)] for row in self.rows_of_new() if row["id"] in shown}
         self.anchors = {name: f"candidate-{number}" for number, name in enumerate(shown, start=1)}
         self.page = Page(f"Review of sample {request['sample']}", ["For the two people who review this sample. This is not the report, and nobody else should get it."], *mark_of(request))
@@ -258,10 +258,12 @@ class ReviewPage:
         lines = [family["text"]]
         for parent in family["parents"]:
             role = sentence(PARENTS[parent["parent"]])[:-1]
-            consent = (parent.get("consent") or {}).get("secondary_findings")
-            lines.append((f"{role} was compared." if parent["compared"] else f"{role} was not compared. {parent['reason']['text']}")
-                         + f" Consent to findings about {'her' if parent['parent'] == 'mother' else 'him'} that nobody asked for: {shown_consent(consent)}.")
-        if self.parents:
+            if parent["compared"]:
+                agreed = shown_consent(parent["consent"]["secondary_findings"])
+                lines.append(f"{role} was compared. Consent to findings about {'her' if parent['parent'] == 'mother' else 'him'} that nobody asked for: {agreed}.")
+            else:
+                lines.append(f"{role} was not compared. {parent['reason']['text']}")
+        if compared(self.facts):
             lines.append("Every answer about a parent is also a result of that parent, so think of the consent before you let the report name one. The section on the comparison says what it cannot tell.")
         return lines
 
@@ -451,10 +453,10 @@ class ReviewPage:
         add(section, "h3", "Variants that can be new")
         add(section, "p", "A variant that does nothing known to a gene is no candidate, so it is only here and in the result family/new_variants.")
         add_table(section, ["Kind", "What the parents say", "Sure", "In a repeat", "Variants"], [
-            [spaced(group["kind"]), ORIGINS.get(group["origin"], spaced(group["origin"])), group["tier"], "yes" if group["repeat"] else "no", f"{group['records']:,}"] for group in family["new_variants"]["groups"]])
+            [NEW_KINDS.get(group["kind"], spaced(group["kind"])), ORIGINS.get(group["origin"], spaced(group["origin"])), group["tier"], "yes" if group["repeat"] else "no", f"{group['records']:,}"] for group in family["new_variants"]["groups"]])
         if family["new_variants"]["expected"]:
             add(section, "p", "For comparison, how many new variants a child usually has:")
-            add_list(section, [f"{listed(map(spaced, one['kinds']))}: {one['text']} ({one['source']})" for one in family["new_variants"]["expected"]])
+            add_list(section, [f"{one['text']} ({one['source']})" for one in family["new_variants"]["expected"]])
         add(section, "p", family["new_variants"]["text"])
         if NEW_VARIANTS in self.request["results"]:
             self.first_new_ones(section)
@@ -527,6 +529,8 @@ class ReviewPage:
         ], "ol")
         add(section, "p", "The files have only the reads at the shown places. Elsewhere there are none, and the reference shows N, so an empty place there says nothing. "
                           "The depth of a large deletion or duplication does not show here, because only its ends are cut out.")
+        if empty := [f"{parent}.bam" for parent in self.request["parents"] if parent not in compared(self.facts)]:
+            add(section, "p", f"{listed(empty)} {'have' if len(empty) > 1 else 'has'} no reads, because the comparison is not shown.")
         add(section, "p", "For every other place, such as that of a candidate that this page does not show, open the results haplotag/bam and annotation/variants of the sample in IGV, "
                           "on a computer that can read the results.")
 

@@ -154,10 +154,10 @@ def test_why_a_parent_was_not_compared_is_not_for_the_clinician(sample):
     invented = review_files.normal(with_parents=False, others=0)
     ranked = review_files.ranking(invented)
     ranked["not_used"].append({"what": "parents", "name": None, "text": "SECRET reason about the father."})
-    given = sample(invented, ranked=ranked, more=review_files.family_results(state="withheld"))
+    given = sample(invented, ranked=ranked, more=review_files.family_results("withheld"))
     page = written(given, "small_1")
-    assert "SECRET" not in page.text and "NEVER SHOW THIS" not in page.text
-    assert "The comparison is not shown, because the laboratory has to settle a question about the samples first." in page.sections[LIMITS]
+    assert "SECRET" not in page.text and "FAMILY_KEY" not in page.text
+    assert page.sections[LIMITS].count(f"{review_files.STATES['withheld']}.") == 1 and not [word for word in ("mother", "father") if word in page.everything]
 
 
 def test_a_finding_beside_the_question_needs_the_consent_of_the_patient(sample, alone):

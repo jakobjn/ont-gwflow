@@ -91,6 +91,9 @@ COPY_BY = {
     "reads": "the reads that show it",
 }
 
+# The kinds of the variants that can be new
+NEW_KINDS = {"snv": "One other base", "indel": "Small insertion or deletion", "structural": "Structural variant", "copy_number": "Copy-number variant"}
+
 STATE_OF_PAIR = {"other_copy": "on different copies", "same_copy": "on the same copy", "unknown": "not known"}
 
 

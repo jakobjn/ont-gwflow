@@ -19,7 +19,7 @@
     "backbone/verdict": "2cc242c2adb7e06e2b6b3f7ce3e034ffae9a9d3d7fb6f9a7c2cbe384bc18fc89",
     "calls/deepvariant_versions": "36c7a824b1cc363a91bf5a5ce06d7dd207d4ff0277b69bdd597e20708c1a9f0e",
     "calls/verdict": "83e9bceee18fe3be04e645d30ea8acf5388f1e567b29a80d1ca42fc6825cbb2a",
-    "family/family": "731556dd34b685200daf2b683921b505ba52e1dbae5bc6cc1ae4f318d2b7b656",
+    "family/family": "1007b9c01009efb371097ef41966e82185a1099196133bc03ee10baea84b63a0",
     "family/joint_calls": "5cda14fed3c6386e869e0d9aacb893c6a6aec420aef4a10ec6598b035aaa4099",
     "family/new_variants": "f71844bbec847c2cc387e8a44b1435d1f0fa54151068a5273e4984b5e0ff84b8",
     "haplotag/bai": "e2e9cf400dba87ad349d19803baca49fce2b5a7efd7742cb797220b1b1a45841",
@@ -76,7 +76,7 @@
       "father"
     ],
     "secondary_findings": false,
-    "facts": "df20556d227441cfcd1ac477625768545b2b2f194574187b9320b2681584f4e1"
+    "facts": "c6b622b53d9859e7906f78f2e31bf1fca5d55b0bf5363ad8038c9a36a6d3f43a"
   },
   "sample_id": "LAB-1",
   "conclusion": [

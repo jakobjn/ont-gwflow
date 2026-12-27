@@ -38,6 +38,11 @@ def test_the_reads_of_both_parents_are_beside_a_new_variant(with_parents):
     for parent in ("mother", "father"):
         found = reads_at(with_parents, "chr20:100123-100123", f"{parent}.bam")
         assert len(found) == 8 and all(line[0].startswith(parent) for line in found)
+        # Who the parent is, and in which run, is nobody's business here. The two copies are.
+        fields = {field[:3] for line in found for field in line[11:]}
+        assert "HP:" in fields and "RG:" not in fields
+        header = samtools(with_parents, f"samtools view --header-only --no-PG {parent}.bam")
+        assert {line.split("\t")[0] for line in header.splitlines()} == {"@HD", "@SQ"} and header.count("@SQ") == len(review_files.LENGTHS)
 
 
 def test_a_sample_without_parents_has_no_file_that_looks_like_one(alone):
