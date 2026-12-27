@@ -382,6 +382,7 @@ When the report of a case is out:
 | Files | Who can read them |
 | --- | --- |
 | Everything in `results/` | **Only the account that ran the pipeline**, whatever the umask. Whoever can look into the directory also sees the names of the files. |
+| Work files in `work/` | You, and your group if the umask allows it. **But with the umask `022`, everybody who can look into the directory can read the files of `intake` and `read_qc`,** and `intake` has all reads of the sample. |
 | `run.json`, `referrals/` | You, and your group if the umask allows it. They have the referral and the consents. |
 | `delivery.json`, `reviews/` | As you make them. They have the referral or the findings, so use `chmod 640`. |
 | Job logs in `.gwf/logs/` | As your umask says. With `022`, **every user who can look into the directory**. The pipeline writes no sample ID, no referral, and no finding there. |
@@ -389,7 +390,7 @@ When the report of a case is out:
 | The delivered reads | As they were delivered. While `intake` runs, other users of the node can also see the **names of the folders and files**, because gwflow passes them to Apptainer as arguments. MinKNOW's [default folders](https://software-docs.nanoporetech.com/output-specifications/latest/minknow/output_structure/) contain the sample ID. Deliver to folders without it if others must not see it. No other command line of the pipeline has the sample ID. |
 | Your copies for the reviewers and the clinic | As you make them. |
 
-- **The mode 750 of the case directory closes everything in it to users outside your group,** whatever the mode of each file is.
+- **The mode 750 of the case directory closes everything in it to users outside your group,** whatever the mode of each file is. So never give a case directory another mode.
 - **The reference bundle is a result of a pipeline too,** so only the account that made it can read it. Make it and use it with the same account, or give the group access. The benchmark has the same rule.
 
 ## Size
