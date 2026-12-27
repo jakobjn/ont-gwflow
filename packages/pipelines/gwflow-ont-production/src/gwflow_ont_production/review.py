@@ -142,7 +142,7 @@ def _differences(record, sample, runs, results, release, written):
         if record["release"].get(name) != current:
             yield f"it was signed for the {name.replace('_', ' ')} {record['release'].get(name)}, and the current one is {current}"
     try:
-        if was_stopped(written):
+        if quality_stop(written):
             yield "a quality gate stopped the sample"
             return
         unsigned = json.loads((written / "review/unsigned.json").read_text())
@@ -160,9 +160,26 @@ def _differences(record, sample, runs, results, release, written):
             yield f"its part `{part}` is not what the pipeline wrote"
 
 
-def was_stopped(written):
-    """Whether a quality gate stopped the sample whose results are in the directory `written`."""
-    return any(json.loads(path.read_text())["outcome"] == "stop" for path in written.rglob("verdict.json"))
+def quality_stop(written):
+    """The verdict of the first quality gate that stopped the sample whose results are in the directory `written`, or None. The results of a later gate can be there from an earlier run."""
+    stops = [path for path in written.rglob("verdict.json") if json.loads(path.read_text())["outcome"] == "stop"]
+    return min(stops, key=lambda path: len(path.parts), default=None)
+
+
+def readable_quality_stop(written):
+    """The same for a plan of several samples. A verdict that cannot be read must not stop the other samples."""
+    try:
+        return quality_stop(written)
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def tell_who_is_stopped(samples, arm, results):
+    """Tell the operator which open samples a gate has stopped. In the next run their gate fails again, and gwflow stops submitting if that happens too early."""
+    for sample in samples:
+        if verdict := readable_quality_stop(results / sample.key / arm):
+            tell(f"A quality gate stopped {sample.key}.{arm}, and it is still open. Read {verdict}. Close the sample in run.json, or add a run to it. "
+                 "Otherwise, the next `gwflow run` can end early for every sample.")
 
 
 def changed(before, after):

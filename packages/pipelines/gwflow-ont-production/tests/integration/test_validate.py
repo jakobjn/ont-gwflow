@@ -43,6 +43,10 @@ SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the sta
 # The files that production cannot do without, and that the bundle in fixtures/reference lacks: those of the callers of structural variants, the graph
 # for the second look at the calls that do not pass, and the genes whose phase is reported
 NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes", "genes_gff3"
+# The chromosomes of GRCh38 with their lengths
+GRCH38 = dict(zip([*(f"chr{number}" for number in range(1, 23)), "chrX", "chrY", "chrM"], (
+    248956422, 242193529, 198295559, 190214555, 181538259, 170805979, 159345973, 145138636, 138394717, 133797422, 135086622, 133275309, 114364328, 107043718, 101991189,
+    90338345, 83257441, 80373285, 58617616, 64444167, 46709983, 50818468, 156040895, 57227415, 16569), strict=True))
 # The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
 FAMILY_TASKS = "joint", "check", "compare"  # The Tasks of the stage `family`, which only a family has
@@ -427,6 +431,17 @@ def with_panels(run):
                                        "par_regions", *MODULE_FILES, *ANNOTATION_FILES)))
 
 
+def with_chromosomes(run):
+    """The same, with the chromosomes of GRCh38. They decide how many jobs a sample has."""
+    with_panels(run)
+    path = run.path / BUNDLE.relative_to(REFERENCE.parent)
+    bundle = json.loads(path.read_text())
+    index = "".join(f"{name}\t{length}\t6\t60\t61\n" for name, length in GRCH38.items())
+    run.write(path.with_name("whole.fa.fai"), index)
+    bundle["files"]["fai"] |= {"path": "whole.fa.fai", "size": len(index)}
+    run.write(path, bundle)
+
+
 def test_a_check_a_caller_or_a_module_is_planned_only_if_the_bundle_has_its_files(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
@@ -436,9 +451,10 @@ def test_a_check_a_caller_or_a_module_is_planned_only_if_the_bundle_has_its_file
     assert run.plan().keys() == {"intake__S1.R1", *aligned("S1", CHILDREN), *called("S1", ["qdnaseq", "cnvpytor", "merge"], PLANNED_MODULES, ["vep", "known_variants"])}
 
 
-def with_science_parameters(run, stage, changes):
+def with_science_parameters(run, **changes):
+    """Change values of the science profile, by stage."""
     run.write("workflow.py", "from gwflow_ont_production import register\n\nreleased = register.science_parameters\n"
-              f"register.science_parameters = lambda stage: released(stage) | ({changes!r} if stage == {stage!r} else {{}})\n"
+              f"register.science_parameters = lambda stage: released(stage) | {changes!r}.get(stage, {{}})\n"
               + (EXAMPLE / "workflow.py").read_text())
 
 
@@ -447,7 +463,7 @@ def test_spectre_would_use_the_small_variants_of_deepvariant(deliver):
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     with_panels(run)
-    with_science_parameters(run, "cnv", {"with_spectre": True})
+    with_science_parameters(run, cnv={"with_spectre": True})
     dependencies = run.dependencies()
     assert dependencies["calls__S1.A3/cnv/spectre"] == {"calls__S1.A3/cnv/coverage", "calls__S1.A3/deepvariant"}
     assert set(called("S1", CNV_CHILDREN)) <= dependencies.keys()
@@ -516,7 +532,7 @@ def test_a_laboratory_can_choose_repeats_and_use_modkit_for_research(deliver):
     accepted(run)
     with_panels(run)
     released = science_parameters("modules")
-    with_science_parameters(run, "modules", {"with_modkit": True, "repeats": released["repeats"] | {"loci": ["HD_HTT"]}})
+    with_science_parameters(run, modules={"with_modkit": True, "repeats": released["repeats"] | {"loci": ["HD_HTT"]}})
     dependencies = run.dependencies()
     assert set(called("S1", ["qdnaseq", "cnvpytor", "merge"], MODULE_CHILDREN)) <= dependencies.keys()
     for module in ("repeats", "modkit"):
@@ -528,7 +544,7 @@ def test_a_laboratory_can_use_every_tool_of_the_annotation_once_the_licenses_are
     run = deliver({"reads.bam": GOOD})
     accepted(run)
     with_panels(run)
-    with_science_parameters(run, "annotation", {f"with_{tool}": True for tool in TOOLS})
+    with_science_parameters(run, annotation={f"with_{tool}": True for tool in TOOLS})
     dependencies = run.dependencies()
     assert set(called("S1", ["qdnaseq", "cnvpytor", "merge"], PLANNED_MODULES, TOOLS)) == dependencies.keys() - {"intake__S1.R1", *aligned("S1", CHILDREN)}
     tools = {f"annotation__S1.A3/{tool}" for tool in TOOLS}
@@ -650,18 +666,41 @@ def messages(run):
     return run.command("python", "-c", "import workflow").stderr.splitlines()
 
 
+def stopped(run, key, verdict):
+    """What the operator reads about an open sample after a gate stopped it."""
+    return (f"A quality gate stopped {key}.A3, and it is still open. Read {run.results}/{key}/A3/{verdict}/verdict.json. Close the sample in run.json, or add a run to it. "
+            "Otherwise, the next `gwflow run` can end early for every sample.")
+
+
+def test_the_operator_learns_which_open_sample_a_gate_has_stopped(relatives):
+    """Its gate fails again in every run. If that happens while `gwflow run` submits, no sample gets the rest of its jobs."""
+    run = relatives(3)
+    run.write("results/S1/A3/verdict/verdict.json", {"outcome": "flag"})
+    assert messages(run) == []
+    run.write("results/S2/A3/calls/verdict/verdict.json", {"outcome": "stop", "checks": [{"metric": "snvs", "value": 12345}]})
+    run.write("results/S3/A3/verdict/verdict.json", {"outcome": "stop"})
+    assert messages(run) == [stopped(run, "S2", "calls/verdict"), stopped(run, "S3", "verdict")]
+    # New reads of S2 were stopped at the first gate. The second verdict is still that of the old reads.
+    run.write("results/S2/A3/verdict/verdict.json", {"outcome": "stop"})
+    assert messages(run) == [stopped(run, "S2", "verdict"), stopped(run, "S3", "verdict")]
+    change_samples(run, S2={"closed": True})
+    run.write("results/S1/A3/verdict/verdict.json", "cut off")
+    assert messages(run) == [stopped(run, "S3", "verdict")], "A verdict that cannot be read must not stop the others"
+    assert stopped(run, "S3", "verdict") in run.gwflow("status", check=False).stderr.splitlines(), "gwflow hides it"
+
+
 def test_the_operator_learns_which_sample_waits_and_nothing_about_the_family(relatives):
     run = relatives(3, F1)
     assert messages(run) == [], "At the start, no sample is finished"
     run.write("results/S2/A3/calls/verdict/verdict.json", {"outcome": "stop"})
     run.write("results/S1/A3/integration/integrated.vcf.gz", "unused")
     run.write("results/families/F1/A3/check/check.json", {"outcome": "does_not_fit"})
-    assert messages(run) == ["S1.A3 waits for S2.A3: stopped by a quality gate", "S1.A3 waits for S3.A3: not finished"]
+    assert messages(run) == [stopped(run, "S2", "calls/verdict"), "S1.A3 waits for S2.A3: stopped by a quality gate", "S1.A3 waits for S3.A3: not finished"]
     # A closed parent holds up nobody. Neither does an open one, if the child itself was stopped.
     change_samples(run, S2={"closed": True})
     assert messages(run) == ["S1.A3 waits for S3.A3: not finished"]
     run.write("results/S1/A3/verdict/verdict.json", {"outcome": "stop"})
-    assert messages(run) == []
+    assert messages(run) == [stopped(run, "S1", "verdict")]
 
 
 def commands(run):
@@ -931,6 +970,53 @@ def test_the_longest_accepted_keys_fit_in_the_job_names_of_nested_composites(del
     plan = run.plan()
     assert set(plan.values()) == {"run"} and len(plan) == 3
     run.gwflow("run", "--dry-run")
+
+
+def jobs_and_places(run):
+    """The names of all jobs, and the places of all results, in the plan."""
+    jobs = [job["name"] for row in run.status(details=True).values() for job in row["jobs"]]
+    # A Composite Task has the name of a child here, and only the child has a place.
+    places = [place for place in re.findall(r"^  \S+ <- (\S+)$", run.gwflow("run", "--dry-run").stdout, flags=re.MULTILINE) if "__" not in place]
+    assert len(jobs) > 100 and len(places) > 50, (jobs, places)
+    return jobs, places
+
+
+def test_two_samples_of_one_batch_never_share_a_job_or_a_place(relatives):
+    """The keys look as alike as they can: one begins with the other one, and both samples have a run R1."""
+    run = relatives(2)
+    manifest = json.loads((run.path / "run.json").read_text())
+    for entry, key in zip(manifest["samples"], keys := ("S1", "S1_R1"), strict=True):
+        entry["key"] = key
+    with_panels(run)
+    run.write("run.json", manifest)
+    together = jobs_and_places(run)
+    alone = []
+    for key, other in zip(keys, reversed(keys)):
+        change_samples(run, **{key: {"closed": False}, other: {"closed": True}})
+        alone.append(jobs_and_places(run))
+        assert {place.split("/")[0] for place in alone[-1][1]} == {key}
+    for found, first, second in zip(together, *alone):
+        assert sorted(found) == sorted([*first, *second]) and len({*found}) == len(found)
+
+
+def test_every_job_name_fits_with_the_longest_keys_and_every_tool(relatives):
+    """gwflow accepts names of up to 180 characters. The names of the children of a Composite Task have those of all levels above them."""
+    run = relatives(3)
+    manifest = json.loads((run.path / "run.json").read_text())
+    keys = [letter * 24 for letter in "SMF"]
+    for entry, key in zip(manifest["samples"], keys, strict=True):
+        entry["key"] = key
+        entry["runs"][0]["key"] = "R" * 8
+    manifest["families"] = [dict(zip(("proband", "mother", "father"), keys), key="K" * 24)]
+    run.write("run.json", manifest)
+    with_chromosomes(run)
+    released = science_parameters("modules")
+    with_science_parameters(run, cnv={"with_spectre": True}, annotation={f"with_{tool}": True for tool in TOOLS},
+                            modules={"with_modkit": True, "repeats": released["repeats"] | {"loci": ["HD_HTT"]}})
+    names, _ = jobs_and_places(run)
+    parts = [name for name in names if name.startswith("child_")]
+    assert {task for task in ("spectre", "exomiser", "modkit") if any(f"_{task}__" in name for name in parts)} == {"spectre", "exomiser", "modkit"}
+    assert max(map(len, names)) <= 180, max(names, key=len)
 
 
 @pytest.fixture

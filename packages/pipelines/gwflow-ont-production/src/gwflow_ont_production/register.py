@@ -1,6 +1,7 @@
 """Connect the Tasks of the production pipeline."""
 
 from dataclasses import fields, replace
+from pathlib import Path
 
 from gwflow_ont_annotation import AnnotationParameters, AnnotationReferences, annotation
 from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, PangenomeIndex, backbone
@@ -33,7 +34,7 @@ from gwflow_ont_targeted_modules import ModuleParameters, ModuleReferences, targ
 
 from .families import Families, FinishedSample, reads_of_parents
 from .manifest import accepted_models, caller_model, referral_file
-from .review import Reviews
+from .review import Reviews, tell_who_is_stopped
 from .validate import describe
 
 CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
@@ -194,6 +195,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             Person(IntegratedCallset(f"{sample.key}.{ARM}", **{name: integrated[name] for name in CALLSET_FILES}), AlignedSample(f"{sample.key}.{ARM}", haplotagged["bam"], haplotagged["bai"])),
             candidates=called["sv_sniffles2_snf"])
 
+    tell_who_is_stopped(manifest.open_samples, ARM, Path(workflow.working_dir, workflow.results_root))
     samples = {sample.key: sample for sample in manifest.samples}
     compared = {family.proband: families.register(workflow, family, ARM, samples, finished) for family in manifest.families if family.proband in finished}
     parents_of = {family.proband: reads_of_parents(family, finished) for family in manifest.families}

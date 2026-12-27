@@ -10,7 +10,7 @@ from gwflow_ont_sniffles2 import JointResources, sniffles2_joint
 from gwflow_ont_sniffles2 import Reference as JointReference
 
 from .manifest import parents_file
-from .review import tell, was_stopped
+from .review import readable_quality_stop, tell
 
 PARENTS = "mother", "father"
 TASKS = "joint", "check", "compare"  # The Tasks of the stage `family`
@@ -60,7 +60,7 @@ class Families:
             elif parent is None:
                 says[role] = {"cause": "not_listed"}
             else:
-                says[role] = {"cause": "stopped" if is_stopped(results / parent / arm) else "closed"}
+                says[role] = {"cause": "stopped" if readable_quality_stop(results / parent / arm) else "closed"}
         tell_who_waits(results, arm, family.proband, compared.values())
 
         joint = check = None
@@ -93,20 +93,12 @@ def reads_of_parents(family, finished):
     return {role: Alignment(alignment.bam, alignment.bai) for role, alignment in parents.items()}
 
 
-def is_stopped(written):
-    """Whether a quality gate stopped the sample whose results are in this directory. A verdict that cannot be read must not stop the other samples."""
-    try:
-        return was_stopped(written)
-    except (OSError, ValueError, KeyError):
-        return False
-
-
 def tell_who_waits(results, arm, proband, parents):
     """Tell the operator why a sample gets no review. The message says nothing else about the family, and nothing about the comparison."""
-    if is_stopped(results / proband / arm):
+    if readable_quality_stop(results / proband / arm):
         return
     for parent in parents:
-        if is_stopped(results / parent / arm):
+        if readable_quality_stop(results / parent / arm):
             tell(f"{proband}.{arm} waits for {parent}.{arm}: stopped by a quality gate")
         elif is_integrated(results / proband / arm) and not is_integrated(results / parent / arm):
             tell(f"{proband}.{arm} waits for {parent}.{arm}: not finished")
