@@ -17,7 +17,7 @@ LIMITATIONS = [
 
 def main():
     request = json.loads(sys.argv[1])
-    copies = read_karyotype()
+    copies = read_copies()
     result = ModuleResult("modkit", request["sample"], request["loci"], LIMITATIONS)
     result.measure("regions", request["regions"])
     haplotypes, has_methylation = extract_reads(request)
@@ -38,22 +38,6 @@ def main():
         rows += [(name, *group, *numbers.record().values()) for group, numbers in ordered(groups)]
     Path("methylation.tsv").write_text("".join("\t".join("" if value is None else str(value) for value in row) + "\n" for row in rows))
     result.write("result.json")
-
-
-def read_karyotype():
-    """The number of copies of each chromosome, as far as it is clear."""
-    document = json.loads(Path("karyotype.json").read_text())
-    if document["schema_version"] != 1:
-        raise ValueError("The karyotype has a schema version that this Task does not know")
-    if document["karyotype"] == "not_confident":
-        copies = {row["chromosome"]: None if row["copies"] is None else round(row["copies"]) for row in document["chromosomes"]}
-    else:
-        copies = {f"chr{number}": 2 for number in range(1, 23)}
-        for sign, number in re.findall(r",([+-])([0-9]+)", document["karyotype"]):
-            copies[f"chr{number}"] += 1 if sign == "+" else -1
-    sexes = document["sex_chromosomes"]
-    known = sexes != "not_confident"
-    return copies | {f"chr{name}": sexes.count(name) if known else None for name in "XY"}
 
 
 class Calls:

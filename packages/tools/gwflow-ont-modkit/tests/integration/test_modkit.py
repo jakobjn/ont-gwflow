@@ -8,20 +8,21 @@ from pathlib import Path
 import pytest
 from gwflow_ont_module_result import MODULE_RESULT_SCHEMA, broken_rules
 from gwflow_ont_samples import KARYOTYPE_SCHEMA, schema_problems
+from karyotype_documents import karyotype
 from synthetic_methylation import BOUNDARY, write_files
 from synthetic_svs import damaged
 
 PARAMETERS = {"min_studies": 3, "min_mapping_quality": 10, "unsure_calls": 0.1}
-KARYOTYPE = {"schema_version": 1, "karyotype": "47,XY,+21", "sex_chromosomes": "XY", "reason": None, "autosome_depth": 20, "chromosomes": []}
+KARYOTYPE = karyotype("XY", chr21=3)
 
 
 @pytest.fixture
 def measure(run_directory, runtime_image, tmp_path):
     """Run the Task on one person. Return the run directory, and the loci of the document by chromosome."""
-    def measure(karyotype=KARYOTYPE, damage=False, wait=True, **options):
-        assert schema_problems(karyotype, KARYOTYPE_SCHEMA) == []
+    def measure(document=KARYOTYPE, damage=False, wait=True, **options):
+        assert schema_problems(document, KARYOTYPE_SCHEMA) == []
         written = write_files(runtime_image("gwflow-ont-longphase"), tmp_path, **options)
-        files = {f"S1/{name}": path for name, path in written.items()} | {"S1/karyotype.json": karyotype}
+        files = {f"S1/{name}": path for name, path in written.items()} | {"S1/karyotype.json": document}
         if damage:
             files["S1/alignment.bam"] = damaged(written["alignment.bam"])
         files["samples.json"] = {"samples": ["S1"], "parameters": PARAMETERS}
@@ -71,11 +72,12 @@ def test_each_haplotype_of_each_phase_set_has_its_own_methylation(measure):
     assert json.loads((run.results / "S1/versions.json").read_text()) == {"modkit": "0.6.4"}
 
 
-def test_an_unclear_number_of_copies_is_not_judged(measure):
-    unclear = KARYOTYPE | {"karyotype": "not_confident", "sex_chromosomes": "not_confident", "reason": "It is not clear."}
-    _, loci = measure(unclear, chromosomes=("chr11", "chrX"))
-    assert {locus["state"] for locus in loci.values()} == {"not_assessed"}
-    assert all("The number of copies" in locus["not_assessed"]["reason"] for locus in loci.values())
+@pytest.mark.parametrize("copies, unclear", [({"chr15": 2.4}, "chr15"), ({"sexes": "not_confident"}, "chrX")], ids=["an autosome", "the sex chromosomes"])
+def test_an_unclear_number_of_copies_is_not_judged(measure, copies, unclear):
+    """2.4 copies are nearer to two than to three, but a chromosome like that can have a third copy in a part of the cells."""
+    _, loci = measure(karyotype(**{"sexes": "XY"} | copies), chromosomes=("chr11", "chr15", "chrX"))
+    assert {name: locus["state"] for name, locus in loci.items()} == {"chr11": "finding", "chr15": "finding", "chrX": "finding", unclear: "not_assessed"}
+    assert f"The number of copies of {unclear} is not clear" in loci[unclear]["not_assessed"]["reason"]
 
 
 def without_methylation(records):

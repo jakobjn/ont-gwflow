@@ -7,22 +7,17 @@ from pathlib import Path
 import pytest
 from gwflow_ont_module_result import MODULE_RESULT_SCHEMA, broken_rules
 from gwflow_ont_samples import KARYOTYPE_SCHEMA, schema_problems
+from karyotype_documents import karyotype
 from synthetic_repeats import VERSION, Repeat, write_files
 
 PARAMETERS = {"min_reads": 3, "min_mapping_quality": 10, "min_base_quality": 0}
 
 
-def karyotype(sexes="XY", copies={}, name=None):
-    return {"schema_version": 1, "karyotype": name or f"46,{sexes}", "sex_chromosomes": sexes, "reason": None if "not_confident" not in (name, sexes) else "It is not clear.",
-            "autosome_depth": 20, "chromosomes": [
-                {"chromosome": contig, "depth": 20, "bins": 20, "copies": number, "low_copies": number - 0.2, "high_copies": number + 0.2, "whole_copies": round(number)} for contig, number in copies.items()]}
-
-
 @pytest.fixture
 def judge(run_directory, runtime_image, tmp_path):
     """Run the Task on the repeats of one person. Return the run directory, and the loci of the document by name."""
-    def judge(repeats, sexes=None, change=None, loci=None, wait=True, **options):
-        chromosomes = karyotype(**({"sexes": sexes} if sexes else {}), **options)
+    def judge(repeats, sexes="XY", change=None, loci=None, wait=True, **copies):
+        chromosomes = karyotype(sexes, **copies)
         assert schema_problems(chromosomes, KARYOTYPE_SCHEMA) == []
         written = write_files(runtime_image("gwflow-ont-minimap2"), tmp_path, repeats)
         if change:
@@ -89,14 +84,17 @@ def test_a_repeat_that_a_tool_leaves_out_is_not_assessed(judge):
         "THREE_LONG_E": Repeat("chr18", ("CAG" * 17, "CAG" * 60)),
         "NOTHING_F": Repeat("chr3", normal, ranges=(None, None, None)),
         "GOOD_G": Repeat("chr4", normal),
-    }, sexes="not_confident", name="not_confident", copies={"chr1": 2, "chr2": 2, "chr3": 2, "chr4": 2, "chr18": 3, "chr21": 3})
-    reasons = {name: loci[name]["not_assessed"] for name in ("NONE_A", "FEW_B", "THREE_C", "UNCLEAR_D", "NOTHING_F")}
+        "UNCLEAR_H": Repeat("chr5", normal),
+    }, sexes="not_confident", chr18=3, chr21=3, chr5=2.4)
+    reasons = {name: loci[name]["not_assessed"] for name in ("NONE_A", "FEW_B", "THREE_C", "UNCLEAR_D", "NOTHING_F", "UNCLEAR_H")}
     assert {name: reason["cause"] for name, reason in reasons.items()} == {name: "gate_failed" for name in reasons} | {"NOTHING_F": "always"}
     for name in ("NONE_A", "FEW_B"):
         # LongTR has no record of such a repeat in its callset. Only its log has the reason.
         assert "STRdust has no result for each copy" in reasons[name]["reason"] and "LongTR left it out" in reasons[name]["reason"]
         assert "too few reads" in reasons[name]["reason"]
     assert "3 copies of chr21" in reasons["THREE_C"]["reason"] and "chrX is not clear" in reasons["UNCLEAR_D"]["reason"]
+    # 2.4 copies are nearer to two than to three, but a chromosome like that can have a third copy in a part of the cells.
+    assert "chr5 is not clear" in reasons["UNCLEAR_H"]["reason"]
     # A long copy is told in any case, together with the doubt.
     assert "3 copies of chr18" in loci["THREE_LONG_E"]["findings"][0]["summary"]
     assert loci["GOOD_G"]["state"] == "no_finding"

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from in_image import in_image
+from karyotype_documents import karyotype
 
 METHYLATED, UNMETHYLATED = 250, 3  # Of the 256 steps of a probability
 
@@ -253,10 +254,6 @@ class Man:
         return "".join(["##fileformat=VCFv4.2\n", contigs, HEADER, names, "\n", *lines])
 
 
-def karyotype(name="46,XY", sex_chromosomes="XY", reason=None):
-    return json.dumps({"schema_version": 1, "karyotype": name, "sex_chromosomes": sex_chromosomes, "reason": reason, "autosome_depth": 20, "chromosomes": []}) + "\n"
-
-
 def genes():
     """Genes as in the annotation of GENCODE, by what the callset has in them."""
     places = [
@@ -286,7 +283,7 @@ def write_files(image, directory, **options):
     write_alignment(image, directory, GENOME, man.alignments(**options))
     (directory / "calls.vcf").write_text(man.callset())
     in_image(image, directory, "bgzip calls.vcf; tabix --preset vcf calls.vcf.gz")
-    (directory / "karyotype.json").write_text(karyotype())
+    (directory / "karyotype.json").write_text(json.dumps(karyotype("XY")) + "\n")
     (directory / "par.bed").write_text("".join(f"{name}\t{start}\t{end}\n" for name, (start, end) in PAR.items()))
     (directory / "genes.gff3.gz").write_bytes(gzip.compress(genes().encode(), mtime=0))
     (directory / "truth.json").write_text(json.dumps({"copy": man.truth, "unphased": man.unphased}, indent=1) + "\n")

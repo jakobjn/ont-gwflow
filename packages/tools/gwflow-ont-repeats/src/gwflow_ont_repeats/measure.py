@@ -27,7 +27,9 @@ def main():
     request = json.loads(sys.argv[1])
     entries = {entry["id"]: entry for entry in json.loads(Path("catalogue.json").read_text())}
     repeats = [Repeat(entries[locus["name"]]) for locus in request["loci"]]
-    copies, one_copy = read_karyotype()
+    copies = read_copies()
+    # The tools assume two copies, unless they are told that there is one.
+    one_copy = ["chrX", "chrY"] if copies["chrX"] == copies["chrY"] == 1 else []
     found = {"STRdust": run_strdust(repeats, one_copy, request), "LongTR": run_longtr(repeats, one_copy, request)}
     result = ModuleResult("repeats", request["sample"], request["loci"], LIMITATIONS)
     result.measure("catalogue", request["catalogue"])
@@ -42,22 +44,6 @@ def main():
             rows += [(repeat.name, tool, number, *repeat.measured(allele).values()) for number, allele in enumerate(call.alleles, 1)]
     Path("alleles.tsv").write_text("".join("\t".join(",".join(value) if isinstance(value, list) else str(value) for value in row) + "\n" for row in rows))
     result.write("result.json")
-
-
-def read_karyotype():
-    """The number of copies of each chromosome as far as it is clear, and the chromosomes with one copy. chrX and chrY count as one only in a clear XY."""
-    document = json.loads(Path("karyotype.json").read_text())
-    if document["schema_version"] != 1:
-        raise ValueError("The karyotype has a schema version that this Task does not know")
-    if document["karyotype"] == "not_confident":
-        copies = {row["chromosome"]: None if row["copies"] is None else round(row["copies"]) for row in document["chromosomes"]}
-    else:
-        copies = {f"chr{number}": 2 for number in range(1, 23)}
-        for sign, number in re.findall(r",([+-])([0-9]+)", document["karyotype"]):
-            copies[f"chr{number}"] += 1 if sign == "+" else -1
-    sexes = document["sex_chromosomes"]
-    known = sexes != "not_confident"
-    return copies | {f"chr{name}": sexes.count(name) if known else None for name in "XY"}, ["chrX", "chrY"] if sexes == "XY" else []
 
 
 class Repeat:

@@ -11,6 +11,7 @@ from gwflow_ont_locityper import panel_loci
 from gwflow_ont_module_result import MODULE_RESULT_SCHEMA, broken_rules
 from gwflow_ont_samples import KARYOTYPE_SCHEMA, schema_problems
 from in_image import in_image
+from karyotype_documents import karyotype
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 GENOME = panel.genome()
@@ -18,11 +19,6 @@ LOCI = "chr1\t6250\t11250\tINSERTION\nchr1\t15250\t18250\tDELETION\nchr2\t1250\t
 PARAMETERS = {"background_region": f"{panel.BACKGROUND}:1-{len(GENOME[panel.BACKGROUND])}"}
 A1, A2, B1, C1, C2 = ("A", 1), ("A", 2), ("B", 1), ("C", 1), ("C", 2)
 MAP = "minimap2 -ax lr:hq -t 2 genome.fa {name}.fq 2> /dev/null | samtools sort --no-PG -o {name}.bam -; samtools index {name}.bam\n"
-
-
-def karyotype(name="46,XX", **copies):
-    return {"schema_version": 1, "karyotype": name, "sex_chromosomes": "XX", "reason": "It is not clear." if name == "not_confident" else None, "autosome_depth": 16, "chromosomes": [
-        {"chromosome": contig, "depth": 16, "bins": 30, "copies": copies.get(contig, 2), "low_copies": 1.8, "high_copies": 2.2, "whole_copies": None} for contig in GENOME if contig != "chrEBV"]}
 
 
 @pytest.fixture
@@ -87,8 +83,8 @@ def test_a_locus_that_cannot_be_judged_says_why(judge):
     one = panel.reads("one", both, GENOME, length=3000, depth=0.25, leave_out=[*(GENOME.keys() - {"chr1"})])
     _, found = judge({
         "none": (without, karyotype()), "one": (without + one, karyotype()), "long": (panel.reads("S1", both, GENOME, length=6000), karyotype()),
-        "three": (everything, karyotype("47,XX,+2", chr2=3)), "unsure": (everything, karyotype("not_confident", chr1=2.4, chr2=None)),
-        "nobody": (everything, karyotype("48,XX,+1,+2")),
+        "three": (everything, karyotype(chr2=3)), "unsure": (everything, karyotype(chr2=2.4)),
+        "nobody": (everything, karyotype(chr1=3, chr2=3)),
     })
     found = {name: haplotypes(document) for name, document in found.items()}
     pair = [["A.1", "A.2"]]

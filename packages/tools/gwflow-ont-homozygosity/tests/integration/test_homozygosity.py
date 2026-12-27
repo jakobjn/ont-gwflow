@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from gwflow_ont_module_result import MODULE_RESULT_SCHEMA, broken_rules
 from gwflow_ont_samples import CNV_CALLSET_SCHEMA, KARYOTYPE_SCHEMA, schema_problems
+from karyotype_documents import karyotype
 
 MB = 1_000_000
 CONTIGS = {**{f"chr{number}": 30 * MB for number in range(1, 8)}, "chr21": 30 * MB, "chrX": 30 * MB, "chrY": 10 * MB, "chrM": 16569}
@@ -26,12 +27,6 @@ def callset(same, only=(), missing=(), extra=(), sample="S1"):
     for name, position, ref, alt, tier, info, genotype in sorted([*records, *extra], key=lambda record: (order.index(record[0]), record[1])):
         lines.append("\t".join([name, str(position), ".", ref, alt, ".", tier, info or ".", "GT", genotype]))
     return "\n".join([*lines, ""])
-
-
-def karyotype(name="46,XX", sexes="XX", copies={}):
-    return {"schema_version": 1, "karyotype": name, "sex_chromosomes": sexes, "reason": None if "not_confident" not in (name, sexes) else "It is not clear.",
-            "autosome_depth": 30, "chromosomes": [
-                {"chromosome": contig, "depth": 30, "bins": 30, "copies": copies.get(contig, 2), "low_copies": 1.8, "high_copies": 2.2, "whole_copies": None} for contig in CONTIGS if contig not in ("chrM", "chrY")]}
 
 
 def cnvs(*judged, deletions=()):
@@ -137,17 +132,19 @@ def test_short_stretches_side_by_side_are_not_a_long_one(judge):
 
 def test_a_chromosome_that_cannot_be_judged_never_looks_like_one_without_a_stretch(judge):
     whole = [(name, 0, 30 * MB) for name in ("chr1", "chr2", "chr21", "chrX")]
-    unclear = karyotype("not_confident", "not_confident", copies={"chr2": 1.1, "chr3": None})
     _, found = judge(
-        man=(callset(whole, missing=[("chr1", 5 * MB, 30 * MB)]), karyotype("47,XY,+21", "XY"), cnvs("chr1")),
-        unclear=(callset(whole), unclear, cnvs("chr1")),
+        man=(callset(whole, missing=[("chr1", 5 * MB, 30 * MB)]), karyotype("XY", chr21=3), cnvs("chr1")),
+        # 2.4 copies are nearer to two than to three, but a chromosome like that can have a third copy in a part of the cells.
+        unclear=(callset(whole), karyotype(chr1=2.4, chr3=1.6, chr4=None), cnvs("chr1")),
+        sexes=(callset(whole), karyotype("not_confident"), cnvs("chr1")),
         empty=(callset([], only=CONTIGS), karyotype(), cnvs()))
     man = {locus["name"]: locus for locus in found["man"]["loci"]}
     reasons = {name: locus["not_assessed"]["reason"] for name, locus in man.items() if locus["not_assessed"]}
     assert reasons.keys() == {"chr1", "chr21", "chrX"}  # chr2 has a stretch over its whole length.
     assert "499" in reasons["chr1"] and "1000" in reasons["chr1"] and "3 copies" in reasons["chr21"] and "one copy" in reasons["chrX"], reasons
-    assert states(found["unclear"]) == {"chr1": "finding", "chr2": "not_assessed", "chr3": "not_assessed", "chr4": "no_finding", "chr5": "no_finding", "chr6": "no_finding",
-                                        "chr7": "no_finding", "chr21": "finding", "chrX": "not_assessed"}
+    judged = {"chr1": "finding", "chr2": "finding", "chr21": "finding", "chrX": "finding"} | dict.fromkeys(["chr3", "chr4", "chr5", "chr6", "chr7"], "no_finding")
+    assert states(found["unclear"]) == judged | dict.fromkeys(["chr1", "chr3", "chr4"], "not_assessed")
+    assert states(found["sexes"]) == judged | {"chrX": "not_assessed"}
     assert set(states(found["empty"]).values()) == {"not_assessed"}
     assert {locus["not_assessed"]["cause"] for document in found.values() for locus in document["loci"] if locus["not_assessed"]} == {"gate_failed"}
 

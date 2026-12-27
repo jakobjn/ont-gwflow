@@ -24,7 +24,9 @@ def main():
     result = ModuleResult("homozygosity", request["sample"], request["loci"], LIMITATIONS)
     lengths = {locus["name"]: locus["regions"][0]["end"] for locus in request["loci"]}
     copies = read_copies()
-    cnvs = read("cnvs.json")
+    cnvs = json.loads(Path("cnvs.json").read_text())
+    if cnvs["schema_version"] != 1:
+        raise ValueError("cnvs.json has a schema version that this Task does not know")
     judged = {region["chromosome"] for region in cnvs["regions"] if region["reason"] is None}
     sites, deletions = read_callset(request["sample"], lengths)
     for cnv in cnvs["cnvs"]:
@@ -41,27 +43,6 @@ def main():
         result.assessed(name, findings)
     result.measure("stretches_that_are_mostly_deletions", mostly_deleted)
     result.write("result.json")
-
-
-def read(path):
-    document = json.loads(Path(path).read_text())
-    if document["schema_version"] != 1:
-        raise ValueError(f"{path} has a schema version that this Task does not know")
-    return document
-
-
-def read_copies():
-    """The number of copies of each chromosome, as far as the karyotype document is sure."""
-    document = read("karyotype.json")
-    measured = {row["chromosome"]: row["copies"] for row in document["chromosomes"]}
-    if document["karyotype"] == "not_confident":
-        copies = {name: None if number is None else round(number) for name, number in measured.items()}
-    else:
-        copies = {f"chr{number}": 2 for number in range(1, 23)}
-        for sign, number in re.findall(r",([+-])([0-9]+)", document["karyotype"]):
-            copies[f"chr{number}"] += 1 if sign == "+" else -1
-    sexes = document["sex_chromosomes"]
-    return copies | {"chrX": None if sexes == "not_confident" else sexes.count("X")}
 
 
 def why_not(name, copies, snvs, min_snvs):

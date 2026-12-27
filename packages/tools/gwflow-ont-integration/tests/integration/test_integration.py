@@ -10,10 +10,11 @@ from pathlib import Path
 
 import evidence_files as files
 import pytest
-from evidence_files import NEVER, Module, cnvs, depth_record, gvcf, karyotype, large, locus, mosaic, small
+from evidence_files import NEVER, Module, cnvs, depth_record, gvcf, large, locus, mosaic, small
 from gwflow_ont_integrated_callset import FINDINGS_SCHEMA, GENE_COLUMNS, INFO, REASONS, UNANSWERED_COLUMNS, WHY_CHECK, ZYGOSITIES
 from gwflow_ont_module_result import ModuleResult
 from gwflow_ont_samples import schema_problems
+from karyotype_documents import karyotype
 
 GENES = [("chr1", 10_000, 20_000, "GENE_A"), ("chr1", 40_000, 50_000, "GENE_B"), ("chr1", 81_000, 84_000, "GENE_C"), ("chrX", 5_000, 15_000, "GENE_P"), ("chrX", 20_000, 30_000, "GENE_X"),
          ("chrY", 20_000, 30_000, "GENE_Y"), ("chr21", 10_000, 20_000, "GENE_21"), ("chrM", 100, 1000, "MT-A")]
@@ -152,8 +153,8 @@ def test_a_genotype_has_as_many_copies_as_the_karyotype(integrate):
     _, found = integrate(
         # A man, with one call in the part that chrX shares with chrY
         man={"records": [*calls("chrX"), small("chrX", 5000, genotype="0/1", name="shared")], "karyotype": karyotype("XY")},
-        trisomy={"records": calls("chr21"), "karyotype": karyotype("XX", "47,XX,+21", chr21=3)},
-        one_x={"records": calls("chrX"), "karyotype": karyotype("X", "45,X")},
+        trisomy={"records": calls("chr21"), "karyotype": karyotype(chr21=3)},
+        one_x={"records": calls("chrX"), "karyotype": karyotype("X")},
         # A few reads of chrX can look like calls on chrY.
         woman={"records": calls("chrY"), "karyotype": karyotype("XX")},
         unclear={"records": [*calls("chr21"), small("chr1", 100, name="other"), small("chrX", 20_000, name="sex", genotype="1/1")], "karyotype": karyotype("not_confident", chr21=None)},
@@ -200,7 +201,7 @@ def test_a_variant_in_a_deletion_is_on_one_copy(integrate):
         large("chr2", 30_000, 40_000, name="reads", SAME_EVENT="depth_DEL_chr2_30100_39000"), depth_record("chr2", 30_100, 39_000, tier="PASS", ERROR_MODES="read_depth,read_signatures", SAME_EVENT="reads"),
         small("chr2", 35_000, "A>G", "1/1", name="all_twice"),
     ]
-    _, found = integrate(S1={"records": records, "mosaic": [mosaic("chr1", 11_000)]}, trisomy={"karyotype": karyotype("XX", "47,XX,+21", chr21=3), "records": [
+    _, found = integrate(S1={"records": records, "mosaic": [mosaic("chr1", 11_000)]}, trisomy={"karyotype": karyotype(chr21=3), "records": [
         large("chr21", 1000, 5000, name="one"), small("chr21", 2000, "A>G", "1/1", name="all"), small("chr21", 3000, "A>G", "0/1", name="some")]})
     result = found["S1"]
     fields = result.of("ZYGOSITY", "tier", "why", "IN_DELETION", "IN_DUPLICATION")

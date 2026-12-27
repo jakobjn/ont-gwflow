@@ -4,6 +4,8 @@ import json
 
 import pytest
 from gwflow_ont_module_result import Locus, ModuleResult, broken_rules
+from gwflow_ont_module_result.result import read_copies
+from karyotype_documents import karyotype
 
 LOCI = [Locus("GENE1", "Copies of GENE1", ["GENE1", "GENE1P"], [("chr1", 100, 200), ("chr1", 500, 600)], decides=["structural"]), Locus("GENE2", "GENE2", decides=[])]
 
@@ -103,3 +105,20 @@ def test_a_variant_without_a_place_is_found(tmp_path, variant):
     document["loci"][1] |= {"state": "finding", "findings": [ModuleResult.finding("deletion", "Something is missing.", variants=[ModuleResult.variant("chr1", reference="N", **variant)])]}
     problem, = broken_rules(document)
     assert "GENE2" in problem and "variant" in problem
+
+
+@pytest.mark.parametrize("person, expected", [
+    ({"sexes": "XY", "chr21": 3}, {"chr1": 2, "chr21": 3, "chrX": 1, "chrY": 1}),
+    ({"sexes": "XX", "chr15": 2.4}, {"chr1": 2, "chr15": None, "chrX": 2, "chrY": 0}),
+    # The document has a clear number for chrY here. Nothing is assumed about it, because chrX is not clear.
+    ({"sexes": "XY", "chrX": 1.4}, {"chr1": 2, "chrX": None, "chrY": None}),
+], ids=["clear", "an unclear autosome", "an unclear chrX"])
+def test_a_program_gets_no_guess_for_an_unclear_number_of_copies(tmp_path, person, expected):
+    (tmp_path / "karyotype.json").write_text(json.dumps(karyotype(**person)))
+    assert expected.items() <= read_copies(tmp_path / "karyotype.json").items()
+
+
+def test_a_karyotype_of_another_version_is_no_karyotype(tmp_path):
+    (tmp_path / "karyotype.json").write_text(json.dumps(karyotype() | {"schema_version": 2}))
+    with pytest.raises(ValueError, match="schema version"):
+        read_copies(tmp_path / "karyotype.json")

@@ -11,6 +11,7 @@ import pytest
 import review_files
 from in_image import in_image
 from invented_reads import CONTIGS, GENOME, PAR, REPEATS, Family
+from karyotype_documents import karyotype
 from review_documents import SIGNATURES, Page
 from synthetic_sample import delivery
 
@@ -49,7 +50,7 @@ def write_inputs(family, directory, images):
         for name, content in {"merged.vcf.gz": files.callset(merged(family, person), sample, contigs=CONTIGS), "mosaic.vcf.gz": files.callset([], sample, files.MOSAIC, CONTIGS),
                               "calls.g.vcf.gz": files.gvcf(holes, CONTIGS)}.items():
             (folder / name).write_bytes(content)
-        for name, document in {"verdict.json": review_files.alignment_verdict(), "karyotype.json": files.karyotype(family.sexes[person]), "cnvs.json": files.cnvs(contigs=CONTIGS)}.items():
+        for name, document in {"verdict.json": review_files.alignment_verdict(), "karyotype.json": karyotype(family.sexes[person]), "cnvs.json": files.cnvs(contigs=CONTIGS)}.items():
             (folder / name).write_text(json.dumps(document))
     # The header must be compressed by bgzip itself, or the index does not fit.
     in_image(images["inheritance"], directory, """for file in S?/merged.vcf.gz S?/mosaic.vcf.gz; do

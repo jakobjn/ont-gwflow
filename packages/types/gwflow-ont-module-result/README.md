@@ -71,6 +71,8 @@ result.write("result.json")
 ```
 
 - Judge each locus exactly once. `write` raises an error if one has no judgment, so a program that skips a locus fails instead of hiding it.
+- `read_copies()` gives the copies of each chromosome from the `karyotype.json` of the job. **`None` means that the number is not clear. Then the locus is `not_assessed`.** Do not take the nearest
+  whole number instead: a chromosome with 2.4 copies can have a third copy in a part of the cells.
 - For a module that does not run, [gwflow-ont-unassessed](../../tools/gwflow-ont-unassessed) writes the document.
 - **The document holds findings.** Start the script with `umask o=`, and send the messages of the program to a file in the work directory. Other users can often read job logs.
 

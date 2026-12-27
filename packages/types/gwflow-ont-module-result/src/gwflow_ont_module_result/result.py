@@ -7,6 +7,20 @@ from pathlib import Path
 CAUSES = "switched_off", "gate_failed", "always"
 
 
+def read_copies(path="karyotype.json"):
+    """The number of copies of each chromosome by the karyotype document. None means that it is not clear, and then a module cannot judge the chromosome.
+
+    A measured number between two whole ones, such as 2.4, can be a change in a part of the cells. So nothing here rounds it.
+    """
+    document = json.loads(Path(path).read_text())
+    if document["schema_version"] != 1:
+        raise ValueError(f"{path} has a schema version that this Task does not know")
+    copies = {row["chromosome"]: row["whole_copies"] for row in document["chromosomes"]}
+    # If one sex chromosome is not clear, nothing is assumed about the other one either.
+    sexes = document["sex_chromosomes"]
+    return copies | {f"chr{sex}": None if sexes == "not_confident" else sexes.count(sex) for sex in "XY"}
+
+
 class ModuleResult:
     """What a module says about its loci in one sample.
 

@@ -77,16 +77,6 @@ def gvcf(blocks=(), contigs=CONTIGS):
     return compressed("".join(lines))
 
 
-def karyotype(sexes="XX", name=None, contigs=CONTIGS, **copies):
-    """The whole copies of each chromosome are 2, except for those that are given. None is unclear."""
-    counts = {f"chr{number}": 2 for number in range(1, 23)} | ({"chrX": sexes.count("X"), "chrY": sexes.count("Y")} if sexes != "not_confident" else {"chrX": None, "chrY": None}) | copies
-    if name is None:
-        name = "not_confident" if None in counts.values() else f"46,{sexes}"
-    return {"schema_version": 1, "karyotype": name, "sex_chromosomes": sexes, "reason": "It is not clear." if "not_confident" in (name, sexes) else None, "autosome_depth": 30, "chromosomes": [
-        {"chromosome": chromosome, "depth": 30, "bins": 20, "copies": 1.6 if number is None else number, "low_copies": 1, "high_copies": 2, "whole_copies": number}
-        for chromosome, number in counts.items()]}
-
-
 def cnvs(regions=None, not_run=("spectre",), contigs=CONTIGS):
     """The document of the read depth. `regions` has (chromosome, start, end, reason), by default every called contig without a reason."""
     regions = [(name, 0, contigs[name], None) for name in contigs if name not in NOT_CALLED] if regions is None else regions

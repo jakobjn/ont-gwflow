@@ -49,21 +49,6 @@ def main():
     Path("versions.json").write_text(json.dumps({"locityper": re.search(r"locityper v(\S+)", version)[1]}) + "\n")
 
 
-def read_copies():
-    """The number of copies of each chromosome, as far as the karyotype document is sure."""
-    document = json.loads(Path("karyotype.json").read_text())
-    if document["schema_version"] != 1:
-        raise ValueError("The karyotype has a schema version that this Task does not know")
-    if document["karyotype"] == "not_confident":
-        copies = {row["chromosome"]: None if row["copies"] is None else round(row["copies"]) for row in document["chromosomes"]}
-    else:
-        copies = {f"chr{number}": 2 for number in range(1, 23)}
-        for sign, number in re.findall(r",([+-])([0-9]+)", document["karyotype"]):
-            copies[f"chr{number}"] += 1 if sign == "+" else -1
-    sexes = document["sex_chromosomes"]
-    return copies | {f"chr{name}": None if sexes == "not_confident" else sexes.count(name) for name in "XY"}
-
-
 def why_not(chromosome, copies):
     number = copies.get(chromosome)
     if number is None:
