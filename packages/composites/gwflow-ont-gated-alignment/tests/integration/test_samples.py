@@ -68,6 +68,17 @@ def test_only_the_unusable_samples_stop(register):
     assert {name for name, check in checks.items() if check == ("not_assessed", None)} == {"contamination", "karyotype"}
     assert not (run.results / "empty/use").exists()
     assert_nothing_private_is_readable(run)
+    # The name of the job holds the key of the sample. So a log that differs says who has a finding.
+    for child in ("karyotype", "verdict", "gate"):
+        assert job_logs(run, "man", child) == job_logs(run, "trisomy", child)
+    assert any("verdict.json" in log for log in job_logs(run, "man", "gate"))
+
+
+def job_logs(run, key, child):
+    """Both streams of every job of a child, without the key of the sample."""
+    task = f"align__{key}.A3/{child}"
+    return [run.gwflow("logs", *stream, "--no-pager", job["name"]).stdout.replace(key, "KEY")
+            for job in run.status(task, details=True)[task]["jobs"] for stream in ([], ["--stderr"])]
 
 
 def assert_nothing_private_is_readable(run):

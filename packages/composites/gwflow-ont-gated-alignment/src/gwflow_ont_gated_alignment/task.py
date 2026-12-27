@@ -70,7 +70,8 @@ def gated_alignment(
     judged = add("verdict", quality_verdict, sample=reads.key, gate="alignment", metrics=[check["metrics"] for check in checks],
                  rules=alignment_rules(parameters), limitations=LIMITATIONS,
                  not_measured={MEASURED[child]: reason for child, reason in skipped.items()})
-    add("gate", quality_gate, verdict=judged["verdict"])
+    # A flag can show that the number of chromosomes is not normal, so the job log names none.
+    add("gate", quality_gate, verdict=judged["verdict"], private=True)
 
     # A clean-up removes the results of a child that the composite does not retain.
     for alias, child in children.items():

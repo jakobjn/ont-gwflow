@@ -17,7 +17,7 @@ The verdict of every sample states both in `limitations`. They are no flags, bec
 | `depth` | [mosdepth](../../tools/gwflow-ont-mosdepth) | Measures the depth of windows |
 | `karyotype` | [karyotype](../../tools/gwflow-ont-karyotype) | Estimates the copies of each chromosome from these windows |
 | `verdict` | [quality-gate](../../tools/gwflow-ont-quality-gate) | Retains the [verdict](../../types/gwflow-ont-samples/README.md#verdict) on all metrics. It always succeeds. |
-| `gate` | [quality-gate](../../tools/gwflow-ont-quality-gate) | Fails with `QUALITY STOP` if the verdict says stop |
+| `gate` | [quality-gate](../../tools/gwflow-ont-quality-gate) | Fails with `QUALITY STOP` if the verdict says stop. Its log names no reason, and is the same after a pass and after a flag. |
 
 **A Task that reads any output of this composite waits for the gate, and never runs after a stop.** The other samples are not affected. The verdict and
 all measurements of a stopped sample stay in its results directory, and `gwflow clean` keeps them too.

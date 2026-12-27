@@ -61,8 +61,9 @@ A verdict can hold findings, such as a karyotype.
 - **Job logs.** They follow the umask too, so other users can often read them. A message names each check with its outcome and its action, and shows
   the value and the limits of numbers only. For texts and for every reason, it points to the verdict. So the action of a rule must not
   hold anything about the sample.
-- **A private gate.** If a number or a flag reveals something about the person, such as how related the parents are, use `private=True`. The job log
-  then names no check. It is the same after a pass and after a flag, and points to the verdict.
+- **A private gate.** If a number or a flag reveals something about the person, such as how related the parents are, or that the karyotype is
+  not a normal one, use `private=True`. The job log then names no check. It is the same after a pass and after a flag, and points to the verdict.
+  The gates of the production pipeline are private.
 - **Command lines.** They show the rules and the limitations, but no value of the sample.
 
 ## Install for a workflow
