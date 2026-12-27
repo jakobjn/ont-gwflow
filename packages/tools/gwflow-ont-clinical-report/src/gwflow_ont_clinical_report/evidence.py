@@ -6,6 +6,9 @@ The programs carry this text behind that of facts.py.
 
 LINE = 60  # The bases in a line of the reference
 INDEXES = {"bam": ".bai", "vcf": ".tbi"}
+# What a reviewer needs to judge a variant in the reads of a parent: the copy, the differences from the reference, and the other parts of a split read. Any other tag stays out, because it can say
+# which flow cell, time, pore, or barcode a read is from.
+TAGS_OF_PARENT = "HP", "PS", "NM", "MD", "SA"
 
 
 class Places:
@@ -115,9 +118,9 @@ def cut_reads(source, index, target, bed):
 
 
 def cut_reads_of_parent(source, index, target, bed, shown):
-    """The same for a parent, without the lines and tags that can name the sample or a sequencing run of the parent. A parent who may not be shown gets a file without reads, because the Task
-    promises the file before anybody knows this."""
-    command = ["samtools", "view", "--bam", "--no-PG", "--remove-tag", "RG,PG", "--output", "parent.bam"]
+    """The same for a parent, without anything in the header or in the tags that can name the sample or a sequencing run of the parent. A parent who may not be shown gets a file without reads,
+    because the Task promises the file before anybody knows this."""
+    command = ["samtools", "view", "--bam", "--no-PG", "--keep-tag", ",".join(TAGS_OF_PARENT), "--output", "parent.bam"]
     if shown:
         command += ["--regions-file", bed, "--customized-index", source, index]
     else:

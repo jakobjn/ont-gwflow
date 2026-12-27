@@ -21,7 +21,8 @@ Results have names such as `align/verdict`: the stage, and the output of its Tas
 | `review.html` | The page to start with. It says first what can change a decision: contradictions, flags, the identity, the depth, the consents, and what did not run. |
 | `candidates.tsv` | **Every** candidate, in the order of the ranks, with its groups, its place for IGV, and its entry for the review record |
 | `session.xml` | The session for IGV. Every path in it is relative, so the directory still works after somebody copied it. |
-| `reads.bam`, `mother.bam`, `father.bam` | The reads at the shown places with their haplotypes, and those of the parents if they are given |
+| `reads.bam` | The reads at the shown places, with everything that the alignment has about them |
+| `mother.bam`, `father.bam` | The same places in the parents, if they are given. [They say less about each read](#what-the-reads-of-a-parent-say). |
 | `reference.fa.gz` | Every contig in its full length, with bases only at the shown places, and N elsewhere. So IGV needs no network, and every position is right. |
 | `calls.vcf.gz`, `genes.gff3` | The variants and the genes at the shown places |
 | `unsigned.json` | The [review record](../../types/gwflow-ont-samples/README.md#review-record) without what the reviewers add |
@@ -39,6 +40,15 @@ A group in the first row is always complete.
 A shown candidate brings the other ones of its pair with it. A special analysis with more than 20 findings, such as the rearrangements of Severus, gets one table instead of a card for each.
 
 **The reads.** `flank_bases` are cut out on both sides of a place. A variant longer than `whole_bases` has only its two ends there, and a junction has both of its places. For a candidate that the page does not show, open the results `haplotag/bam` and `annotation/variants` of the sample in IGV.
+
+### What the reads of a parent say
+
+- **Only five tags stay:** `HP`, `PS`, `NM`, `MD`, and `SA`, for the copy, the differences from the reference, and the other parts of a split read. The header has only the contigs. So neither the name of the parent's sample
+  nor the flow cell, time, pore, or barcode is there, and the modified bases are not there either.
+- **The names of the reads stay,** because IGV needs them to join the parts of a split read. They are random IDs from the sequencer (UUIDs), and say nothing about the person. Whoever has the raw data can find the same IDs there.
+- **If the laboratory withholds the comparison, the files have no reads,** and the page says so. They still exist, because gwflow has to know the names of all files before the comparison runs.
+
+### What the reviewers decide
 
 **Consent.** If the patient has not agreed to findings beside the question, the page marks each candidate that touches no gene of the panel and of the HPO terms. It decides nothing. The reviewers state `about_question` for each entry, and an entry with false does not count without the consent.
 The page shows the consent of each parent, and the report names a parent at an entry only if the reviewers wrote `name_parents`. A pair of variants names the parents only if both entries say so.

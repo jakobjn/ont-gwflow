@@ -466,9 +466,14 @@ def results(invented, *, judged=None, ranked=None, found=None, places=UNANSWERED
         "integration/genes": gene_table().encode(), "integration/unanswered": unanswered(places), "annotation/candidates": lines.encode(), "annotation/variants": compressed(vcf.decode())}
 
 
+# Tags that the sequencer and the basecaller write beside those of the aligner. Some say which flow cell, time, pore, and barcode a read is from.
+SEQUENCER_TAGS = ("RG:Z:R1", "PG:Z:minimap2", "fn:Z:FBA12345_pass_e4994c62_0.pod5", "f5:Z:FBA12345_0.pod5", "st:Z:2026-01-02T03:04:05.678+00:00", "ch:i:77", "mx:i:2", "rn:i:9", "BC:Z:SQK-NBD114-24_barcode01",
+                  "MM:Z:C+m?,0;", "ML:B:C,200", "MN:i:6000")
+
+
 def reads(sequences, places, spacing=700, length=6000, name="S1"):
     """SAM text with reads of both copies around some places. A place is (contig, position, base) with the base of the second copy, or without a base."""
-    order, lines = [*sequences], []
+    order, lines, more = [*sequences], [], "\t".join(SEQUENCER_TAGS)
     for contig, position, *base in places:
         for number, start in enumerate(range(max(position - 5000, 0), position + 4000, spacing)):
             text = sequences[contig][start:start + length]
@@ -477,8 +482,9 @@ def reads(sequences, places, spacing=700, length=6000, name="S1"):
             haplotype = number % 2 + 1
             if base and haplotype == 2 and start < position <= start + len(text):
                 text = text[:position - start - 1] + base[0] + text[position - start:]
-            lines.append((order.index(contig), start, f"{name}_{contig}_{position}_{number}\t0\t{contig}\t{start + 1}\t60\t{len(text)}M\t*\t0\t0\t{text}\t{'5' * len(text)}\tRG:Z:R1\tHP:i:{haplotype}\tPS:i:{position}\n"))
-    header = "@HD\tVN:1.6\tSO:coordinate\n" + "".join(f"@SQ\tSN:{contig}\tLN:{len(sequence)}\n" for contig, sequence in sequences.items()) + f"@RG\tID:R1\tSM:{name}\n"
+            lines.append((order.index(contig), start, f"{name}_{contig}_{position}_{number}\t0\t{contig}\t{start + 1}\t60\t{len(text)}M\t*\t0\t0\t{text}\t{'5' * len(text)}\tHP:i:{haplotype}\tPS:i:{position}\tNM:i:0\t{more}\n"))
+    header = "@HD\tVN:1.6\tSO:coordinate\n" + "".join(f"@SQ\tSN:{contig}\tLN:{len(sequence)}\n" for contig, sequence in sequences.items()) + (
+        f"@RG\tID:R1\tSM:{name}\n@PG\tID:minimap2\tPN:minimap2\tCL:minimap2 -R @RG SM:{name}\n@CO\t{name}\n")
     return header + "".join(line for *_, line in sorted(lines))
 
 
