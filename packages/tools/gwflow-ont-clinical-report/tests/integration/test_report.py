@@ -305,6 +305,12 @@ def test_a_variant_that_is_no_candidate_can_be_reported(alone):
     assert completed.returncode == 0 and "It fits." in card(page, "A > G, chr9:5,000")
 
 
+def test_a_record_without_an_answer_or_without_two_people_makes_no_report(alone):
+    """Whoever plans the report checks the record against its schema first. The job looks for the two most important parts again."""
+    for change in {"conclusion": []}, {"signatures": SIGNATURES[:1]}, {"signatures": [SIGNATURES[0], SIGNATURES[1] | {"staff_id": SIGNATURES[0]["staff_id"]}]}:
+        refused(alone, "needs a conclusion, and the signatures of two people", record=change)
+
+
 def test_results_that_changed_after_the_signatures_are_not_reported(alone):
     def changed(path, text):
         return lambda directory: (directory / path).write_text(text)

@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict
+from itertools import takewhile
 
 import pytest
 from acceptance_evidence import EXAMPLE, RELEASE, confirmed, criterion, documents, start
@@ -11,6 +12,7 @@ from gwflow_ont_reference_bundle import schema_problems as release_problems
 from gwflow_ont_release_manifest import ACCEPTANCE_SCHEMA, RELEASE_SCHEMA, content_sha256
 from gwflow_ont_samples import schema_problems
 from gwflow_ont_scores import SCORES_SCHEMA, SV_SCORES_SCHEMA
+from review_documents import Page
 from workspace import ROOT
 
 REPORT = "gwflow-ont-clinical-report"
@@ -49,10 +51,10 @@ def written_report(run_directory, runtime_image):
         run.wait()
         record = json.loads((run.results / "S1/review/unsigned.json").read_text())
         signatures = [{"name": f"Person {number}", "staff_id": f"P{number}", "signed_on": "2027-03-02", "comment": ""} for number in (1, 2)]
-        run.write("signed.json", record | {"sample_id": "LAB-1", "signatures": signatures})
+        run.write("signed.json", record | {"sample_id": "LAB-1", "conclusion": ["Nothing explains the symptoms."], "signatures": signatures})
         run.run()
         run.wait()
-        return (run.results / "S1/report/report.html").read_text()
+        return Page((run.results / "S1/report/report.html").read_text())
     return written_report
 
 
@@ -74,13 +76,18 @@ def test_an_accepted_release_takes_the_mark_off_the_report(evaluated, written_re
     assert read_acceptance(changed, release, local_images=False) == "The release manifest changed after the acceptance."
 
     report = written_report(read_acceptance(manifest, release, local_images=False))
-    assert "ACC-7, 2027-03-01" in report and "At least 95.04% (target 95%), 59 of 59 in 12 people" in report
-    assert "validated for these classes of variants: Class snv." in report
+    assert report.row("Acceptance record") == "ACC-7, 2027-03-01"
+    # What was looked for in this sample stands beside what the laboratory validated.
+    kinds = report.rows.index(["Kind", "Looked for in this sample", "Validated by the laboratory"])
+    looked = {row[0]: row[2] for row in takewhile(lambda row: len(row) == 3, report.rows[kinds:])}
+    assert looked["Class snv"] == "Yes. Found: At least 95.04% (target 95%), 59 of 59 in 12 people"
+    assert looked["Inversions"] == "No. The acceptance record does not have this kind."
     if unclaimed:
-        assert report.count(MARK) == report.count(f"{MARK}: {unclaimed}") > 4
-        assert "58 known variants are too few to show the target. 1 more is needed, if all of them are found. At least 94.96%" in report
+        assert report.text.count(MARK) == report.text.count(f"{MARK}: {unclaimed}") > 4
+        too_few = "The 58 known variants are too few to show the target. 1 more is needed, if all of them are found."
+        assert looked[unclaimed] == f"No. {too_few}" and f"{too_few} At least 94.96%" in report.everything
     else:
-        assert MARK not in report
+        assert MARK not in report.text
 
 
 def test_what_cannot_be_accepted_leaves_the_manifest_as_it_was(evaluated):

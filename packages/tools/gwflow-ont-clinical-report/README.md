@@ -65,7 +65,7 @@ The page shows the consent of each parent, and the report names a parent at an e
 | How the results were made | Releases, validated performance, runs, databases with their license marks, and tools |
 | Review | Who signed, as the record says |
 
-Every number and every name comes from the results, and not from the record. **The job refuses a record** if a result, `facts.json`, `quality`, or `page` changed after the signatures, if a verdict says stop, if an entry differs from the callset or from the finding, and if something beside the question is reported without the consent of the patient.
+Every number and every name comes from the results, and not from the record. **The job refuses a record** if a result, `facts.json`, `quality`, or `page` changed after the signatures, if a verdict says stop, if there is no conclusion or only one person signed, if an entry differs from the callset or from the finding, and if something beside the question is reported without the consent of the patient.
 A message names a result or the number of an entry, but never a person or a finding, because other users can often read job logs. The other messages stay in `messages.log` in the work directory.
 
 **The class of a variant.** The report looks for the key of its class in the acceptance record. A key that is not in this table is shown with its title, but no variant belongs to it.

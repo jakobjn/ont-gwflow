@@ -32,7 +32,9 @@ def main(request):
     verdicts = [read(name) for name in request["verdicts"]]
     if any(judged["outcome"] not in OUTCOMES for verdict in verdicts for judged in (verdict, *verdict["checks"])):
         raise Refused("A quality gate stopped this sample, so it gets no report.")
-    # The pipeline checks this before it plans a report. It is so important that nobody can go around it.
+    # The pipeline checks these two before it plans a report. They are so important that nobody can go around them.
+    if not record["conclusion"] or len({signature["staff_id"] for signature in record["signatures"]}) < 2:
+        raise Refused("The review record needs a conclusion, and the signatures of two people.")
     if not record["page"]["secondary_findings"] and any(entry["decision"] == "report" and not entry["about_question"] for entry in (*record["variants"], *record["findings"])):
         raise Refused("The review record reports something that is not about the question of the referral, and the patient has not agreed to such findings.")
     items = [*reported_variants(record), *reported_findings(record)]
