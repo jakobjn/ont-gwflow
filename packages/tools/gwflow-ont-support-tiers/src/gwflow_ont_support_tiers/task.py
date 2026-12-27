@@ -75,9 +75,10 @@ python -Ic {shlex.quote(program)} {shlex.quote(options)} 2> tiers.log || {{
     fi
     exit 1
 }}
-tabix --preset vcf backbone.vcf.gz
-tabix --preset vcf mosaic_tiers.vcf.gz
-tabix --preset bed unresolved.bed.gz
+{{ tabix --preset vcf backbone.vcf.gz && tabix --preset vcf mosaic_tiers.vcf.gz && tabix --preset bed unresolved.bed.gz; }} 2> index.log || {{
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}}
 printf '{{"python": "%s", "htslib": "%s"}}\\n' "$(python -c 'import platform; print(platform.python_version())')" "$(tabix --version | sed -n '1s/.* //p')" \\
     > versions.json""")
     for name, (source, path) in RETAINED.items():

@@ -46,7 +46,10 @@ python -Ic {shlex.quote(program)} {shlex.quote(json.dumps(options))} > rank.log 
     fi
     exit 1
 }}
-tabix --preset vcf annotated.vcf.gz"""
+tabix --preset vcf annotated.vcf.gz 2> index.log || {{
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}}"""
     return shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", script])
 
 

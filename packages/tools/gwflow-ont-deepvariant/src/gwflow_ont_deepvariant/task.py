@@ -98,7 +98,10 @@ def _gather(shards, contigs, cores):
     joined = "\n".join(
         f"""for shard in {' '.join(shards)}; do bgzip --decompress --stdout "$shard.{suffix}"; done |
     awk {shlex.quote(JOIN)} | bgzip --threads {cores} > calls.{suffix}
-tabix --preset vcf calls.{suffix}""" for suffix in ("vcf.gz", "g.vcf.gz"))
+tabix --preset vcf calls.{suffix} 2> index.log || {{
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}}""" for suffix in ("vcf.gz", "g.vcf.gz"))
     # The gVCF file has records for every contig, also without reads.
     return f"""{joined}
 if [ "$(tabix --list-chroms {CALLS['gvcf']} | paste -sd ' ')" != "{' '.join(contigs)}" ]; then

@@ -84,7 +84,10 @@ python -Ic {shlex.quote(program)} {shlex.quote(options)} 2> consensus.log || {{
     exit 1
 }}
 bgzip consensus.vcf
-tabix --preset vcf {RETAINED['vcf']}
+tabix --preset vcf {RETAINED['vcf']} 2> index.log || {{
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}}
 printf '{{"truvari": "%s", "kanpig": "%s", "htslib": "%s"}}\\n' "$(truvari version | sed 's/.* v//')" "$(kanpig --version | sed 's/.* //')" \\
     "$(tabix --version | sed -n '1s/.* //p')" > versions.json""")
     for name, path in RETAINED.items():

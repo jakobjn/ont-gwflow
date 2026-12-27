@@ -107,8 +107,10 @@ then
 fi
 awk -v sample={shlex.quote(sample)} -v min_sv_length={parameters.min_sv_length} {shlex.quote(SPLIT)} all.vcf
 for callset in {" ".join(CALLSETS)}; do
-    bcftools sort --temp-dir sorting --output-type z --write-index=tbi --output "$callset.vcf.gz" "$callset.vcf" 2> sort.log ||
-        {{ cat sort.log >&2; exit 1; }}
+    bcftools sort --temp-dir sorting --output-type z --write-index=tbi --output "$callset.vcf.gz" "$callset.vcf" 2> sort.log || {{
+        echo "The calls of longcallD could not be sorted. The reason is in sort.log in the work directory of this job." >&2
+        exit 1
+    }}
 done
 printf '{{"longcallD": "%s", "bcftools": "%s"}}\\n' "$(longcallD call --version)" "$(bcftools --version-only | sed 's/+.*//')" > versions.json""")
     for name, path in RETAINED.items():

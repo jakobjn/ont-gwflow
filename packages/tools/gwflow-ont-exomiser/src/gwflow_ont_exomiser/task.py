@@ -71,7 +71,10 @@ def exomiser(*, callset: IntegratedCallset, referral: object, data: Data, parame
 trap 'rm -rf data' EXIT
 {JAVA} -Xmx256m -jar {JAR} --version > version.txt
 {_program('prepare', parameters=asdict(parameters))}if [ -e analysis.yml ]; then
-    micromamba run -p /opt/conda/envs/runtime tabix --preset vcf given.vcf.gz
+    micromamba run -p /opt/conda/envs/runtime tabix --preset vcf given.vcf.gz 2> index.log || {{
+        echo "The variants could not be indexed. The reason is in index.log in the work directory of this job." >&2
+        exit 1
+    }}
     {_exomiser(resources)} > exomiser.log 2>&1 || {{
         echo "Exomiser failed. Its messages are in exomiser.log in the work directory of this job." >&2
         exit 1

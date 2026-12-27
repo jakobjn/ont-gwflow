@@ -80,8 +80,10 @@ python -Ic {shlex.quote(program)} {shlex.quote(options)} 2> merge.log || {{
     fi
     exit 1
 }}
-tabix --preset vcf {RETAINED['vcf']}
-tabix --preset vcf {RETAINED['mosaic_vcf']}
+{{ tabix --preset vcf {RETAINED['vcf']} && tabix --preset vcf {RETAINED['mosaic_vcf']}; }} 2> index.log || {{
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}}
 printf '{{"aardvark": "%s", "htslib": "%s"}}\\n' "$(aardvark --version | sed 's/.* //')" "$(tabix --version | sed -n '1s/.* //p')" > versions.json""")
     for name, path in RETAINED.items():
         task.retain(name, source=target.output(path), path=path)

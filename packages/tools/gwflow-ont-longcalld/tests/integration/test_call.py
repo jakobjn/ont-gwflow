@@ -19,11 +19,11 @@ TASK = "longcalld__S1.A3"
 @pytest.fixture
 def call(run_directory, runtime_image, tmp_path):
     """Run the example on another alignment. The run directory comes back, whether the job succeeded or not."""
-    def call(reads, cut=None, **options):
+    def call(reads, cut=None, env=(), **options):
         bam, bai = alignment(runtime_image("gwflow-ont-read-qc"), tmp_path, reads, REFERENCES, **options)
         if cut:
             os.truncate(bam, cut(bam.stat().st_size))
-        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-longcalld")},
+        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-longcalld"), **dict(env)},
                             files={"alignment.bam": bam, "alignment.bam.bai": bai})
         run.run()
         return run
@@ -55,6 +55,17 @@ def test_a_damaged_alignment_fails_the_job_without_its_messages(call, cut):
         run.wait()
     assert "Processed" not in str(failure.value) and "[E::" not in str(failure.value)
     assert not (run.results / "S1/A3/longcalld").exists()
+
+
+def test_a_failure_to_sort_does_not_show_a_position_in_the_job_log(call, tmp_path):
+    """bcftools names the position of the variant that it cannot read."""
+    broken = tmp_path / "bcftools"
+    broken.write_text("#!/bin/sh\necho '[E::vcf_parse_format] Invalid character at chr1:1234567' >&2\nexit 255\n")
+    broken.chmod(0o755)
+    run = call(list(records()), env={"APPTAINER_BIND": f"{broken}:/opt/conda/envs/runtime/bin/bcftools:ro"})
+    with pytest.raises(AssertionError, match="could not be sorted. The reason is in sort.log in the work directory of this job") as failure:
+        run.wait()
+    assert "1234567" not in str(failure.value)
 
 
 def test_the_alignment_of_another_sample_is_refused(call):

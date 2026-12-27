@@ -40,7 +40,10 @@ def _command(script):
 def _finish(vcf):
     """Compress the calls. Without the date, the same calls always give the same file."""
     return f"""sed '/^##fileDate=/d' calls.vcf | bgzip > {vcf}
-tabix --preset vcf {vcf}
+tabix --preset vcf {vcf} 2> index.log || {{
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}}
 printf '{{"sniffles2": "%s"}}\\n' "$(sniffles --version | sed 's/.* //')" > versions.json"""
 
 

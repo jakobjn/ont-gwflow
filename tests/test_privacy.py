@@ -1,4 +1,4 @@
-"""No command of a Task that handles a sample leaves a file that every user of the cluster can read."""
+"""No command of a Task that handles a sample leaves a file, or writes a message, that tells every user of the cluster about the person."""
 
 import json
 import re
@@ -76,6 +76,19 @@ def test_every_command_with_a_sample_first_closes_its_files_to_other_users(comma
     """gwflow protects the results only. The files in work/ get the mode that the umask of the job gives them."""
     first = re.compile(r"(?:(?:[^\n']* )?bash -euo pipefail -c ')?umask o=\n")
     assert [f"{template}: {job}" for template, job, command in commands if template not in NO_SAMPLE and not first.match(command)] == []
+
+
+def test_no_job_log_gets_the_messages_of_a_program_that_names_positions(commands):
+    """`tabix` and `bcftools sort` name the positions of variants that are out of order. Their messages belong in a file in work/."""
+    open_line = re.compile(r"^(?=.*(?:tabix --preset (?:vcf|bed)|bcftools sort) )(?!.* 2> \w+\.log)", re.MULTILINE)
+    assert [f"{template}: {job}" for template, job, command in commands if template not in NO_SAMPLE and open_line.search(command)] == []
+
+
+def test_no_job_log_repeats_a_file_of_messages(commands):
+    """The last line may go there after the exit status 3, because then our own program wrote it for the operator."""
+    shown = {line.strip() for template, _, command in commands if template not in NO_SAMPLE
+             for line in re.findall(r"^.*\.log\b.* >&2.*$", command, re.MULTILINE) if "echo" not in line and "work directory of this job" not in line}
+    assert {line for line in shown if not re.fullmatch(r"tail -n 1 \w+\.log >&2", line)} == set()
 
 
 def test_no_template_is_missing_above(commands):

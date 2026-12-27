@@ -13,6 +13,10 @@ from .resources import HaplotagResources, PhaseResources
 
 PHASED = {"vcf": "phased.vcf.gz", "tbi": "phased.vcf.gz.tbi", "blocks": "blocks.bed", "genes": "genes.tsv", "metrics": "metrics.json", "versions": "versions.json"}
 HAPLOTAGGED = {"bam": "haplotagged.bam", "bai": "haplotagged.bam.bai", "metrics": "metrics.json", "versions": "versions.json"}
+INDEX = """tabix --preset vcf phased.vcf.gz 2> index.log || {
+    echo "The result could not be indexed. The reason is in index.log in the work directory of this job." >&2
+    exit 1
+}"""
 VERSIONS = """longphase=$(longphase --version | sed -n 's/^LongPhase Ver //p')
 samtools=$(samtools --version | sed -n '1s/.* //p')
 printf '{"longphase": "%s", "samtools": "%s"}\\n' "$longphase" "$samtools" > versions.json"""
@@ -101,7 +105,7 @@ bgzip --threads {resources.methylation_cores} methylation.vcf""")
     target = task.target("phase", inputs=[*staged.values()], stage_as=staged, outputs=[*PHASED.values()], cores=resources.cores, memory=resources.memory,
                          walltime=resources.walltime, image=image)
     options = asdict(parameters) | {"sample": callset.key.partition(".")[0], "cores": resources.cores}
-    target << _command("\n".join([_program("phase", **options), "tabix --preset vcf phased.vcf.gz", VERSIONS]))
+    target << _command("\n".join([_program("phase", **options), INDEX, VERSIONS]))
     for name, path in PHASED.items():
         task.retain(name, source=target.output(path), path=path)
     return task
