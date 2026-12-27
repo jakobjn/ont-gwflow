@@ -1,17 +1,20 @@
-"""A family from its reads to what the parents say about each variant."""
+"""A family from its reads to what the parents say about each variant, and to the report of the child."""
 
 import csv
 import gzip
 import json
+import shutil
 from pathlib import Path
 
 import evidence_files as files
 import pytest
+import review_files
 from in_image import in_image
 from invented_reads import CONTIGS, GENOME, PAR, REPEATS, Family
+from review_documents import SIGNATURES, Page
 from synthetic_sample import delivery
 
-IMAGES = "minimap2", "sniffles2", "longphase", "integration", "inheritance", "candidate-ranking"
+IMAGES = "minimap2", "sniffles2", "longphase", "integration", "inheritance", "candidate-ranking", "clinical-report"
 PEOPLE = {"S1": "child", "S2": "mother", "S3": "father"}
 NEVER = files.locus("GENE_C", ("chrY", 15_000, 16_000), decides=("small", "structural", "copy_number"), genes=("GENE_C",))
 
@@ -46,7 +49,7 @@ def write_inputs(family, directory, images):
         for name, content in {"merged.vcf.gz": files.callset(merged(family, person), sample, contigs=CONTIGS), "mosaic.vcf.gz": files.callset([], sample, files.MOSAIC, CONTIGS),
                               "calls.g.vcf.gz": files.gvcf(holes, CONTIGS)}.items():
             (folder / name).write_bytes(content)
-        for name, document in {"karyotype.json": files.karyotype(family.sexes[person]), "cnvs.json": files.cnvs(contigs=CONTIGS)}.items():
+        for name, document in {"verdict.json": review_files.alignment_verdict(), "karyotype.json": files.karyotype(family.sexes[person]), "cnvs.json": files.cnvs(contigs=CONTIGS)}.items():
             (folder / name).write_text(json.dumps(document))
     # The header must be compressed by bgzip itself, or the index does not fit.
     in_image(images["inheritance"], directory, """for file in S?/merged.vcf.gz S?/mosaic.vcf.gz; do
@@ -118,3 +121,35 @@ def test_from_the_reads_to_the_answers_of_the_parents(boy, run_directory, runtim
     # These chromosomes are far too short to say whether three samples are of one family.
     assert json.loads((run.results / "families/F1/A3/check/check.json").read_text())["outcome"] == "not_checked"
     assert not [path for path in run.results.rglob("check.json") if "S1" in path.relative_to(run.results).parts], "The reviewers would see the check of the laboratory"
+    assert_the_documents_have_the_family(run, images["clinical-report"], tmp_path)
+
+
+def assert_the_documents_have_the_family(run, image, directory):
+    """The review and the report read the files that the real tools wrote."""
+    bundle = run.results / "S1/A3/review"
+    review = Page((bundle / "review.html").read_text())
+    assert {"insertion", "deletion"} <= {candidate["id"] for candidate in map(json.loads, (run.results / "S1/A3/annotation/candidate_ranking/candidates.jsonl").read_text().splitlines())}
+    assert "Consent to findings about her that nobody asked for: yes." in review.row("Parents") and "Consent to findings about him that nobody asked for: no." in review.row("Parents")
+    # The variant that does nothing known to a gene is no candidate. The page still shows it, with the reads of all three people.
+    assert next(row for row in review.rows if row[0].startswith("chr1:7,300"))[3:] == ["10 / 10 / 0", "0 / 20 / 0 (missed: less than 0.01%)", "0 / 20 / 0 (missed: less than 0.01%)"]
+    assert "The pipeline could not check whether these samples belong together." in review.sections["Comparison with the parents"]
+    # Its place, in the reads of each person. A read of a parent says nothing about the run.
+    copied = shutil.copytree(bundle, directory / "copied")
+    for person in ("reads", "mother", "father"):
+        lines = in_image(image, copied, f"samtools view {person}.bam chr1:7300-7300").splitlines()
+        assert len(lines) >= 15 and ("RG:Z:" in lines[0]) == (person == "reads"), person
+        assert {"HP", "PS", "NM"} <= {field[:2] for line in lines for field in line.split("\t")[11:]}, person
+
+    with (bundle / "candidates.tsv").open(newline="") as rows:
+        entries = {row["id"]: json.loads(row["entry_for_the_record"]) for row in csv.DictReader(rows, delimiter="\t", quoting=csv.QUOTE_NONE)}
+    decisions = {"decision": "report", "comment": "It breaks GENE_B.", "about_question": True}
+    record = json.loads((bundle / "unsigned.json").read_text()) | {
+        "sample_id": "LAB-1", "conclusion": ["Both copies of GENE_B can be broken."], "signatures": SIGNATURES,
+        "variants": [entries["insertion"] | decisions | {"name_parents": True}, entries["deletion"] | decisions | {"name_parents": False}]}
+    run.write("reviews/S1.json", record)
+    run.run()
+    run.wait("report__S1.A3")
+    report = Page((run.results / "S1/A3/report/report.html").read_text())
+    insertion, deletion = (next(text for text in report.text_of("div") if text.startswith(f"GENE_B: {name}")) for name in ("Insertion of 200 bases, chr2:", "Deletion of 300 bases, chr2:"))
+    assert "It can be new" in insertion and "The mother was looked at, and does not have it." in insertion
+    assert not [word for word in ("mother", "father", "parent") if word in deletion], deletion

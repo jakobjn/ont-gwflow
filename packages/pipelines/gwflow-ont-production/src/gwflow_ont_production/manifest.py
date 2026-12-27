@@ -1,6 +1,7 @@
 """Load the manifests that the workflow entry file and `validate` read."""
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 from gwflow_ont_samples import ManifestError, RunManifest
@@ -19,6 +20,11 @@ def load_run(path):
 def referral_file(directory, sample):
     """The file with what the annotation reads of a referral."""
     return input_file(directory / f"{sample.key}.json", {"hpo_terms": list(sample.referral.hpo_terms), "gene_panel": sample.referral.gene_panel})
+
+
+def review_file(directory, sample):
+    """The file with what the reviewers read of a referral. It is another one than that of the annotation, because a change of the consent must not repeat the annotation of the sample."""
+    return input_file(directory / f"{sample.key}.review.json", asdict(sample.referral) | {"hpo_terms": list(sample.referral.hpo_terms)})
 
 
 def parents_file(directory, proband, parents):

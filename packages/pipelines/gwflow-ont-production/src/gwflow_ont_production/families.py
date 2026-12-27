@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from gwflow_ont_clinical_report import Alignment
 from gwflow_ont_inheritance import CheckParameters, CheckResources, ComparisonParameters, Person, Reference, Resources, family_check, inheritance
 from gwflow_ont_samples import Callset
 from gwflow_ont_sniffles2 import JointResources, sniffles2_joint
@@ -84,6 +85,12 @@ class Families:
             family_check(family=family.key, **{role: finished[sample].person.calls for role, sample in people.items()}, parameters=self.check, resources=self.resources["check"], image=self.images["check"]),
             alias="family_check", key=key, result_dir=f"{folder}/check").outputs["check"]
         return Callset(key, joint["vcf"], joint["tbi"]), check
+
+
+def reads_of_parents(family, finished):
+    """The reads of each parent who is compared, with their haplotypes, for the reviewers of the proband."""
+    parents = {role: finished[getattr(family, role)].person.alignment for role in PARENTS if getattr(family, role) in finished}
+    return {role: Alignment(alignment.bam, alignment.bai) for role, alignment in parents.items()}
 
 
 def is_stopped(written):

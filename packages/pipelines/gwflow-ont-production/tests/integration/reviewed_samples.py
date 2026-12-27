@@ -1,4 +1,4 @@
-"""A workflow entry file with the review part of the pipeline. Small Tasks that copy files take the place of the alignment and the callers."""
+"""A workflow entry file with the review part of the pipeline. Small Tasks that copy files take the place of everything before it."""
 
 import json
 import os
@@ -6,17 +6,13 @@ import tomllib
 from pathlib import Path
 
 from gwflow import CompositeTask, Task, Workflow, shell, task_template
+from gwflow_ont_clinical_report import Alignment
 from gwflow_ont_production import load_run
-from gwflow_ont_production.review import CALLSETS, NOT_SHOWN, Reviews
+from gwflow_ont_production.review import Reviews
 from gwflow_ont_reference_fetch import load_bundle
-from gwflow_ont_targeted_modules import MODULES
 
 here = Path(__file__).resolve().parent
-# The results that the pipeline has besides those of the merged callset. Five modules do not run here, but they have a result too.
-SKIPPED = {"locityper": "The reference bundle has no locityper_loci.", "parakit": "The reference bundle has no parakit_graph.",
-           "mitoscope": "The reference bundle has no mitoscope_fasta.", "repeats": "The laboratory has not chosen which repeats to look at.",
-           "modkit": "The science profile of this pipeline switches this module off. The license of modkit allows its use for research only."}
-MODULE_RESULTS = [f"modules/{name}_result" for name in (*MODULES, "never_assessed")]
+GATES = "align/verdict", "calls/verdict"
 site = tomllib.loads((here / "site.toml").read_text())
 image = os.environ["WORKFLOW_SIF"]
 
@@ -54,16 +50,20 @@ def judged(verdict, files, after=None):
 
 gwf = Workflow(defaults={"cores": 1, "memory": "100m", "walltime": "00:05:00"})
 manifest = load_run(here / "run.json")
-reviews = Reviews.prepare(here / "reviews", manifest, bundle=load_bundle(os.environ["BUNDLE"], checksums=False),
+reviews = Reviews.prepare(here / "reviews", here / "referrals", manifest, bundle=load_bundle(here / "bundle.json", checksums=False),
                           release_manifest=here / site["release"]["manifest"] if "release" in site else None,
-                          resources=dict.fromkeys(["review", "report"], {"memory": "300m"}), images=dict.fromkeys(["review", "report"], image),
-                          skipped_modules=SKIPPED)
+                          resources=dict.fromkeys(["review", "report"], {"memory": "300m"}), images=dict.fromkeys(["review", "report"], image))
+probands = {family.proband: family for family in manifest.families}
+results = {}
 for sample in manifest.open_samples:
     key, folder = f"{sample.key}.A3", f"{sample.key}/A3"
-    aligned = gwf.task(judged(f"{sample.key}.json", {}), alias="align", key=key, result_dir=folder).outputs["verdict"]
-    of_family = ["family/family", "family/new_variants", "family/versions"] if any(family.proband == sample.key for family in manifest.families) else []
-    names = {name.replace("/", "_"): name for name in [*CALLSETS, *NOT_SHOWN, *MODULE_RESULTS, *of_family]}
-    called = gwf.task(judged(f"{sample.key}.calls.json", dict.fromkeys(names, f"{sample.key}.vcf.gz"), after=aligned),
-                      alias="calls", key=key, result_dir=f"{folder}/calls").outputs
-    reviews.register(gwf, sample, "A3", {"align/verdict": aligned, "calls/verdict": called["verdict"]} | {
-        name: called[output] for output, name in names.items()})
+    # The names of all results, and the file of each one
+    files = json.loads((here / f"{sample.key}.json").read_text())
+    names = {name.replace("/", "_"): name for name in files if name not in GATES and (sample.key in probands or not name.startswith("family/"))}
+    aligned = gwf.task(judged(files["align/verdict"], {}), alias="align", key=key, result_dir=folder).outputs["verdict"]
+    called = gwf.task(judged(files["calls/verdict"], {name: files[names[name]] for name in names}, after=aligned), alias="calls", key=key, result_dir=f"{folder}/calls").outputs
+    results[sample.key] = {"align/verdict": aligned, "calls/verdict": called["verdict"]} | {name: called[output] for output, name in names.items()}
+for sample in manifest.open_samples:
+    family = probands.get(sample.key)
+    parents = {role: results[getattr(family, role)] for role in ("mother", "father") if family and getattr(family, role) in results}
+    reviews.register(gwf, sample, "A3", results[sample.key], {role: Alignment(found["haplotag/bam"], found["haplotag/bai"]) for role, found in parents.items()})

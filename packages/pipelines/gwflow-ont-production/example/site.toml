@@ -268,7 +268,7 @@ walltime = "04:00:00"
 memory = "2g"
 walltime = "01:00:00"
 
-# This reads every result of a sample once for its checksum, also both alignments.
+# This reads every result of a sample once for its checksum, also the alignment, and cuts out the reads at the shown places.
 [resources.review]
 memory = "1g"
 walltime = "04:00:00"

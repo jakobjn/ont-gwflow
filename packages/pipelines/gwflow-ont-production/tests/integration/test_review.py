@@ -1,54 +1,62 @@
 """A review from the first run to the report, and what an operator reads if a review record cannot be used.
 
-The review part of the pipeline runs with its real image on constructed results. Small Tasks take the place of the alignment and the callers.
+The review part of the pipeline runs with its real image on an invented sample. Small Tasks take the place of everything before it. The tests of gwflow-ont-clinical-report check what both documents say.
 """
 
-import gzip
+import csv
 import json
-import re
+import shutil
 import tomllib
 from importlib.resources import files
 from pathlib import Path
 
 import pytest
+import review_files
 from containers import recording
 from gwflow_ont_clinical_report import Acceptance, Release
 from gwflow_ont_production.release import read_acceptance
+from gwflow_ont_production.review import TITLES
 from gwflow_ont_release_manifest import content_sha256
+from in_image import in_image
 from release_manifests import release_manifest
+from review_documents import Page, Sample
 
 BUNDLE = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/bundle.json"
 VERSION = tomllib.loads(files("gwflow_ont_science_profile").joinpath("science-profile.toml").read_text())["version"]
-CALLS = """##fileformat=VCFv4.2
-##CONFIRM=<ID=not_validated,Description="Nothing is validated yet.">
-#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1
-chr20\t100123\t.\tA\tG\t50\tcheck\tCALLERS=longcalld;MERGE=one_caller;ERROR_MODES=phased_consensus;ZYGOSITY=heterozygous;WHY_CHECK=one_error_mode;CONFIRM=not_validated\tGT\t0/1
-"""
-VARIANT = {"callset": "integration/vcf", "chromosome": "chr20", "position": 100123, "reference": "A", "alternative": "G", "decision": "report",
-           "comment": ""}
+# Two people can report each of these, although most of them have no genotype.
+REPORTED = {"small_1": "KCNQ2 c.821C>T (p.Thr274Met), chr20:100,123", "sv_INV_1": "HTT: Inversion of 900,000 bases, chr4:400,000-1,300,000", "sv_BND_1": "BCR, ABL1: Junction of two places, chr22:120,500 and chr9:280,100",
+            "sv_DUP_1": "CDKL5: Duplication of 12,000 bases, chrX:150,000-162,000", "depth_DEL_chr1_600000_1200000": "Deletion of 600,000 bases, chr1:600,000-1,200,000"}
 
 
 def sample(number):
     models = json.loads(BUNDLE.read_text())["basecall_models"][0]
     return {
-        "key": f"S{number}", "sample_id": f"LAB-{number}",
-        "referral": {"specimen_type": "blood", "hpo_terms": [], "gene_panel": None,
-                     "consent": dict.fromkeys(["secondary_findings", "reanalysis", "data_reuse"], False)},
+        "key": f"S{number}", "sample_id": f"LAB-{number}", "referral": review_files.REFERRAL,
         "runs": [{"key": "R1", "run_id": f"run-{number}", "sequencer_software": "MinKNOW 25.09.16", "basecall_model": models["basecall"],
                   "modified_base_model": models["modified"], "files": [{"path": f"reads_{number}.bam", "format": "uBAM", "sha256": "0" * 64}],
                   "records": {"count": 1, "bases": 1, "digest": str(number) * 64}}]}
 
 
-def verdict(outcome, gate="alignment"):
-    contamination = {"metric": "contamination", "value": 0.013, "threshold": {"flag_above": 0.01}, "provisional": True, "outcome": outcome,
-                     "reason": None, "action": "Confirm the variants."}
-    return {"schema_version": 1, "sample": "S1", "gate": gate, "outcome": outcome, "checks": [contamination], "information": [],
-            "limitations": []}
+def verdicts(outcomes):
+    """The verdicts of the first two gates, with the given outcomes."""
+    judged = review_files.verdicts(contamination={"pass": 0.0004, "flag": 0.013, "stop": 0.05}[outcomes[0]])
+    called = judged["calls/verdict"]
+    if outcomes[1] != "pass":
+        called |= {"outcome": outcomes[1], "checks": [check | {"outcome": outcomes[1]} if check["metric"] == "ti_tv_ratio" else check for check in called["checks"]]}
+    assert (judged["align/verdict"]["outcome"], called["outcome"]) == outcomes
+    return judged
+
+
+@pytest.fixture(scope="module")
+def invented(runtime_image, tmp_path_factory):
+    """The files of one invented sample. All samples of these tests have the same ones, besides their verdicts."""
+    return Sample(tmp_path_factory.mktemp("sample") / "files", runtime_image("gwflow-ont-clinical-report"), review_files.normal(with_parents=False, others=0), more=review_files.family_results() | {
+        "family/versions": {"pysam": "0.23.3"}})
 
 
 @pytest.fixture
-def start(run_directory, runtime_image, tmp_path):
-    """Run the pipeline until the reviewers have something to read, for samples with the given outcomes of both gates.
+def start(run_directory, runtime_image, invented, tmp_path):
+    """Run the pipeline until the reviewers have something to read, for samples with the given outcomes of the first two gates.
 
     The arguments of all containers are in `run.containers`.
     """
@@ -56,12 +64,18 @@ def start(run_directory, runtime_image, tmp_path):
 
     def start(*outcomes):
         samples = [sample(number) for number in range(1, len(outcomes) + 1)]
-        content = {f"S{number}.json": verdict(outcome) for number, (outcome, _) in enumerate(outcomes, start=1)} | {
-            f"S{number}.calls.json": verdict(outcome, "variant calling") for number, (_, outcome) in enumerate(outcomes, start=1)} | {
-            f"{entry['key']}.vcf.gz": gzip.compress(CALLS.encode()) for entry in samples}
-        run = run_directory(Path(__file__).with_name("reviewed_samples.py"), files=content | {
-            "run.json": {"schema_version": 1, "samples": samples}, "site.toml": ""}, cores=3, env={
-            "PATH": path, "WORKFLOW_SIF": runtime_image("gwflow-ont-clinical-report"), "BUNDLE": BUNDLE})
+        bundle = json.loads(BUNDLE.read_text())
+        bundle["files"] = {name: {"path": getattr(invented.genome, field).name, "size": getattr(invented.genome, field).stat().st_size, "sha256": "0" * 64, "source": bundle["files"]["fasta"]["source"]}
+                           for name, field in (("fasta", "fasta"), ("fai", "fai"), ("genes_gff3", "genes"))}
+        run = run_directory(Path(__file__).with_name("reviewed_samples.py"), files={
+            "run.json": {"schema_version": 1, "samples": samples}, "site.toml": "", "bundle.json": bundle, **{path.name: path for path in vars(invented.genome).values()}},
+            cores=3, env={"PATH": path, "WORKFLOW_SIF": runtime_image("gwflow-ont-clinical-report")})
+        for entry, judged in zip(samples, outcomes, strict=True):
+            directory = run.path / "given" / entry["key"]
+            shutil.copytree(invented.given, directory)
+            for name, verdict in verdicts(judged).items():
+                (directory / name.replace("/", "_")).write_text(json.dumps(verdict))
+            run.write(f"{entry['key']}.json", {name: str(directory / path.name) for name, path in invented.results.items()})
         run.containers = containers
         run.run()
         for number, judged in enumerate(outcomes, start=1):
@@ -74,12 +88,19 @@ def start(run_directory, runtime_image, tmp_path):
     return start
 
 
+def entries(run, key, names=REPORTED, **fields):
+    """The entries of some candidates, as the reviewers copy them from the table of the bundle."""
+    with (run.results / f"{key}/A3/review/candidates.tsv").open(newline="") as rows:
+        found = {row["id"]: json.loads(row["entry_for_the_record"]) for row in csv.DictReader(rows, delimiter="\t", quoting=csv.QUOTE_NONE)}
+    return [found[name] | {"decision": "report", "comment": "It fits the symptoms.", "about_question": True} | fields for name in names]
+
+
 def signed(run, key, **fields):
     """The unsigned record of a sample with what two people add."""
     record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
     people = [{"name": name, "staff_id": staff_id, "signed_on": "2026-12-20", "comment": ""}
               for name, staff_id in (("Ada Example", "AE1"), ("Bo Sample", "BS2"))]
-    return record | {"sample_id": f"LAB-{key[1:]}", "signatures": people, "candidates": [VARIANT]} | fields
+    return record | {"sample_id": f"LAB-{key[1:]}", "signatures": people, "conclusion": ["The variant in KCNQ2 explains the seizures."], "variants": entries(run, key)} | fields
 
 
 def planned(run):
@@ -114,28 +135,8 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     run.wait()
     after = run.submissions()
     assert {name for name in after if after[name] != before.get(name)} == {name for name in after if name.startswith("report__S1.A3")}
-    report = (run.results / "S1/A3/report/report.html").read_text()
-    for text in ("Report on sample LAB-1", "Not validated for clinical use", "chr20:100123 A &gt; G",
-                 "<td>heterozygous (GT 0/1)</td><td>check: one error mode</td><td>longcalld</td><td>phased consensus</td><td>not validated</td>",
-                 "one error mode: There is only one independent kind of evidence.", "not validated: Nothing is validated yet.",
-                 "Read the result cnv/cnvs.", ">Flag<",
-                 "Not assessed: Small variants and large deletions of the mitochondrial genome. The reference bundle has no mitoscope_fasta.",
-                 "Long stretches in which both copies of a chromosome are the same: this report cannot show them.", "Read the result modules/homozygosity_result.",
-                 "Inversions, translocations, and complex rearrangements: this report cannot show them.", "Read the result modules/severus_result.",
-                 "Not assessed: The length of repeats that can cause a disease. The laboratory has not chosen which repeats to look at.",
-                 "Not assessed: The methylation of imprinted regions in each haplotype. The science profile of this pipeline switches this module off. The license of modkit allows",
-                 "Not assessed: SMN1 and SMN2 (spinal muscular atrophy), PMS2 (Lynch syndrome), GBA1 (Gaucher disease). ",
-                 "Checks after the alignment", "Checks after the variant calling", "tiny_1", sample(1)["runs"][0]["basecall_model"], "Ada Example"):
-        assert text in report, text
-    assert "Read the result modules/mitoscope_result." not in report, "A module that did not run looks like one that did"
-    for gene in ("SMN1", "SMN2", "NAIP", "PMS2", "RSPH10B", "GBA1", "MTX1"):
-        assert re.search(rf"nor its absence can be trusted: [^<]*\b{gene}\b", report), gene
-    readable = [path for name in (".gwf", "work", "results") for path in (run.path / name).rglob("*")
-                if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
-    assert any(path.is_relative_to(run.path / ".gwf/logs") for path in readable)
-    assert "What was not assessed" in run.containers.read_text(), "The arguments do not show the program of the report"
-    for private in (b"Ada Example", b"AE1", b"LAB-1"):
-        assert not [path for path in [*readable, run.containers] if private in path.read_bytes()], private
+    assert_the_documents_fit_the_sample(run)
+    assert_nobody_else_can_read_about_the_sample(run)
 
     # A record that is no longer valid leaves the earlier report behind, so the operator is told.
     run.write("reviews/S1.json", record | {"signatures": []})
@@ -144,13 +145,45 @@ def test_the_second_run_makes_only_the_report_of_a_reviewed_sample(start):
     assert planned(run) == (set(), [])
 
     # A caller finds other variants, so what the reviewers saw is no longer the result.
-    run.write("S1.vcf.gz", gzip.compress(CALLS.replace("0/1", "1/1").encode()))
+    genes = run.path / "given/S1/integration_genes"
+    genes.write_text(genes.read_text().replace("0.71", "0.72"))
     run.run()
     run.wait("review__S1.A3")
-    actions, (message,) = planned(run)
+    actions, messages = planned(run)
     assert actions == set()
-    assert message.startswith("No report for S1: reviews/S1.json: these results changed after the review: cnv/cnvs, integration/vcf, modules/")
+    assert messages == ["No report for S1: reviews/S1.json: these results changed after the review: integration/genes"]
     assert not (run.results / "S1/A3/report/report.html").exists()
+
+
+def assert_the_documents_fit_the_sample(run):
+    review, report = (Page((run.results / "S1/A3" / name).read_text()) for name in ("review/review.html", "report/report.html"))
+    for title in REPORTED.values():
+        name, _, place = title.partition(", chr")
+        assert report.text_of("li", title), title
+        assert name in review.everything and place.partition(" and ")[0] in review.everything, title
+    for page in review, report:
+        for text in "Not validated for clinical use", "tiny_1", "HP:0001263", "contamination", "The genes there are SMN1, SMN2,":
+            assert text in page.everything, text
+    for text in ("Report on sample LAB-1", "Ada Example", sample(1)["runs"][0]["basecall_model"], "The variant in KCNQ2 explains the seizures.", str(VERSION)):
+        assert text in report.everything + report.title, text
+    # What the reviewers must not find on their page
+    assert "LAB-1" not in review.everything
+    for title in TITLES["repeats"], TITLES["severus"]:
+        assert title in review.everything, title
+    # The settings that nobody validated
+    assert {("longcalld", "min base quality", "10"), ("integration", "max distance", "500"), ("review", "best", "30")} <= {tuple(row) for row in report.rows}
+
+
+def assert_nobody_else_can_read_about_the_sample(run):
+    readable = [path for name in (".gwf", "work", "results", "referrals") for path in (run.path / name).rglob("*") if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o004]
+    assert any(path.is_relative_to(run.path / ".gwf/logs") for path in readable)
+    # What people wrote is in no file that others can read. The stand-ins for the earlier Tasks do not protect theirs.
+    for private in (b"Ada Example", b"AE1", b"LAB-1", b"explains the seizures", b"It fits the symptoms."):
+        assert not [path for path in [*readable, run.containers] if private in path.read_bytes()], private
+    own = [path for path in readable if not {"align__", "calls__"} & {part[:7] for part in path.parts} and "calls" not in path.parts]
+    for private in (b"HP:0001250", b"KCNQ2", b"epilepsy"):
+        assert not [path for path in [*own, run.containers] if private in path.read_bytes()], private
+    assert "What was not looked at" in run.containers.read_text(), "The arguments do not show the program of the report"
 
 
 SAME_PERSON = [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""},
@@ -160,6 +193,7 @@ SAME_PERSON = [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-
 REFUSED = {
     "no JSON": (lambda record: "{", "it is not valid JSON"),
     "no record": (lambda record: [], "The document must be of type object"),
+    "an old record": (lambda record: record | {"schema_version": 1}, "it was written for version 1 of the review record, and this release needs version 2. Copy review/unsigned.json again"),
     "no signature": (lambda record: record | {"signatures": []}, "signatures must have at least 2 entries. Two different people have to sign."),
     "one signer twice": (lambda record: record | {"signatures": SAME_PERSON}, "signatures 1 and 2 have the same name, but two different people have to sign"),
     "another sample": (lambda record: record | {"sample": "S1"}, "it is the review of another sample"),
@@ -167,17 +201,17 @@ REFUSED = {
     "a new run": (lambda record: record | {"runs": {}}, "these sequencing runs were added, removed, or changed after the review: R1"),
     "a removed run": (lambda record: record | {"runs": record["runs"] | {"R2": "a" * 64}},
                       "these sequencing runs were added, removed, or changed after the review: R2"),
-    "a callset that the report cannot show": (lambda record: record | {"candidates": [VARIANT | {"callset": "cnv/cnvs"}]},
-                                              "candidate 1 is from the callset cnv/cnvs, but the callsets are integration/vcf"),
     "another release": (lambda record: record | {"release": record["release"] | {"science_profile": 0}},
                         f"it was signed for the science profile 0, and the current one is {VERSION}"),
-    "the callset of a single caller": (lambda record: record | {"candidates": [VARIANT | {"callset": "longcalld/sv_vcf"}]},
-                                      "candidate 1 is from the callset longcalld/sv_vcf, but the callsets are integration/vcf"),
-    "a changed result": (lambda record: record | {"results": record["results"] | {"integration/vcf": "c" * 64}},
-                         "these results changed after the review: integration/vcf"),
+    "something beside the question": (lambda record: record | {"variants": [entry | {"about_question": False} for entry in record["variants"][:1]]},
+                                      "variant 1 is reported, but it is not about the question of the referral, and the patient has not agreed to such findings"),
+    "a consent that the patient did not give": (lambda record: record | {"page": record["page"] | {"secondary_findings": True}}, "the consent of the patient to other findings changed after the review"),
+    "a changed result": (lambda record: record | {"results": record["results"] | {"annotation/variants": "c" * 64}},
+                         "these results changed after the review: annotation/variants"),
     "a new result": (lambda record: record | {"results": {name: value for name, value in record["results"].items() if name != "align/verdict"}},
                      "these results changed after the review: align/verdict"),
     "a removed flag": (lambda record: record | {"quality": record["quality"][:1]}, "its part `quality` is not what the pipeline wrote"),
+    "another page": (lambda record: record | {"page": record["page"] | {"candidates": 1}}, "its part `page` is not what the pipeline wrote"),
 }
 
 
@@ -203,12 +237,32 @@ def test_a_record_that_does_not_fit_is_refused_and_stops_no_other_sample(start):
     assert planned(run) == ({"report__S1.A3"}, ["reviews/s2.json fits no sample of the run manifest"])
     # A manifest of the release that has no acceptance record yet does not take the mark off.
     (run.path / "reviews/s2.json").unlink()
-    run.write("release.json", release_manifest(BUNDLE))
+    run.write("release.json", release_manifest(run.path / "bundle.json"))
     run.write("site.toml", '[release]\nmanifest = "release.json"\n')
-    assert planned(run) == ({"report__S1.A3"}, ["Reports say that they are not validated for clinical use. The release manifest has no acceptance record."])
+    actions, messages = planned(run)
+    assert messages == ["Reports say that they are not validated for clinical use. The release manifest has no acceptance record."]
+    # Both documents give the reason, so both have to be written again. The signatures still count, because the results are the same.
+    assert actions == {"review__S1.A3", "review__S2.A3", "report__S1.A3"}
 
 
-def test_a_family_that_is_listed_after_the_report_needs_a_new_review(start):
+def test_a_consent_that_the_patient_takes_back_counts_at_once(start):
+    run = start(("pass", "pass"))
+    manifest = json.loads((run.path / "run.json").read_text())
+    agreed = json.loads(json.dumps(manifest))
+    agreed["samples"][0]["referral"]["consent"]["secondary_findings"] = True
+    run.write("run.json", agreed)
+    run.run()
+    run.wait()
+    beside = signed(run, "S1", variants=entries(run, "S1", ["mito_1"], about_question=False))
+    run.write("reviews/S1.json", beside)
+    assert planned(run) == ({"report__S1.A3"}, [])
+    run.write("run.json", manifest)
+    actions, messages = planned(run)
+    assert actions == {"review__S1.A3"}, "Only the review reads the consent"
+    assert messages == ["No report for S1: reviews/S1.json: the consent of the patient to other findings changed after the review"]
+
+
+def test_a_family_that_is_listed_after_the_report_needs_a_new_review(start, invented, tmp_path):
     run = start(("pass", "pass"), ("pass", "pass"))
     for key in ("S1", "S2"):
         run.write(f"reviews/{key}.json", signed(run, key))
@@ -216,27 +270,34 @@ def test_a_family_that_is_listed_after_the_report_needs_a_new_review(start):
     run.run()
     run.wait()
     reports = {key: run.results / f"{key}/A3/report/report.html" for key in ("S1", "S2")}
-    alone = reports["S1"].read_text()
-    assert "family/" not in alone and "can be new" not in alone
+    alone = Page(reports["S1"].read_text())
+    assert "mother" not in alone.everything
 
     manifest = json.loads((run.path / "run.json").read_text())
     run.write("run.json", manifest | {"families": [{"key": "F1", "proband": "S1", "mother": "S2"}]})
     # Not even the plan offers a report from the earlier review, before anything of the family is computed.
     actions, messages = planned(run)
     assert "report__S1.A3" not in actions and "review__S1.A3" in actions and "report__S2.A3" not in actions
-    assert messages == ["No report for S1: reviews/S1.json: these results changed after the review: family/family, family/new_variants, family/versions",
+    assert messages == ["No report for S1: reviews/S1.json: these results changed after the review: family/family, family/joint_calls, family/new_variants, family/versions",
                         f"{reports['S1']} was made from an earlier review. Do not use it."]
     run.run()
     run.wait()
+    review = run.results / "S1/A3/review"
+    shutil.copy(review / "mother.bam", tmp_path)
+    assert int(in_image(invented.image, tmp_path, "samtools view --count mother.bam")) > 0 and not (review / "father.bam").exists()
+    assert "Comparison with the parents" in Page((review / "review.html").read_text()).sections
+    # The reviewers have to say whether the report may name a parent.
     run.write("reviews/S1.json", signed(run, "S1"))
+    assert planned(run)[1][0].startswith("No report for S1: reviews/S1.json: name_parents must be true or false for variant 1")
+    run.write("reviews/S1.json", signed(run, "S1", variants=entries(run, "S1", name_parents=False)))
     assert planned(run) == ({"report__S1.A3"}, [])
     run.run()
     run.wait()
-    report = reports["S1"].read_text()
-    assert "Which parent each variant is from, and which variants can be new: this report cannot show them. " in report and "Read the result family/family." in report
+    report = Page(reports["S1"].read_text())
+    assert "Where an entry says nothing about the parents, ask the laboratory." in report.everything
     # The values that nobody validated are named only if they made a result.
-    for value in ("<td>family/check</td><td>fits up to</td><td>0.05</td>", "<td>family/compare</td><td>max distance</td><td>500</td>"):
-        assert value in report and value not in alone
+    for row in ["family/check", "fits up to", "0.05"], ["family/compare", "max distance", "500"]:
+        assert row in report.rows and row not in alone.rows
 
 
 RELEASE = Release("1.0.0", 7, "tiny_1")

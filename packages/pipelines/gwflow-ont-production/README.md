@@ -3,7 +3,7 @@
 The clinical production pipeline. So far it checks a delivery, turns each run into one filtered uBAM, aligns each sample once, stops
 a sample whose alignment cannot be used, calls the variants of the others, and stops a sample whose calls cannot be right. It then merges all callsets into one, in which each variant has its
 callers and a tier. [Modules](../../composites/gwflow-ont-targeted-modules) judge what the callers cannot. The [integration](../../tools/gwflow-ont-integration) puts everything into one last callset, and lists every place that nobody could judge. The [annotation](../../composites/gwflow-ont-annotation) ranks its candidates offline.
-Two people review the results, and a second run writes the report.
+Two people review the results on one page, and a second run writes the report.
 
 **This version does not verify the identity of a sample.** It checks that every file holds the sample ID in the manifest, but it cannot see that a specimen was swapped before
 sequencing. Confirm the identity in another way before results are used.
@@ -48,7 +48,7 @@ An aligned file or a file in another format is not read further, so its checksum
 ## Run
 
 Copy [workflow.py](example/workflow.py) and [site.toml](example/site.toml) into the run directory, beside `run.json`, and set the
-[site profile](#site-profile). gwflow loads `workflow.py` on every command, so it reads no large file. It also keeps the symptoms and the gene panel of each open sample in `referrals/`, in a file that other users cannot read. That file always follows `run.json`. It checks the manifest's schema,
+[site profile](#site-profile). gwflow loads `workflow.py` on every command, so it reads no large file. It also keeps the referral of each open sample in `referrals/`, in files that other users cannot read: `S1.json` for the ranking, and `S1.review.json` with the consent for the review. They always follow `run.json`. It checks the manifest's schema,
 that `validate` has read every open sample, that the bundle accepts their basecall models, and that the files of the bundle have the
 right size. The intake Task compares the reads with the digest again.
 
@@ -70,7 +70,7 @@ right size. The intake Task compares the reads with the digest again.
 | `family_check` | `F1.A3` | `families/F1/A3/check/` | Only for a family: `check.json`, [whether its samples fit together](#who-looks-at-the-check-of-a-family), with the Mendelian errors of each chromosome. **Only the laboratory may see it.** |
 | `family_compare` | `S1.A3` | `S1/A3/family/` | Only for the proband of a family: [what the parents say about each variant](../../types/gwflow-ont-family-result) |
 | `annotation` | `S1.A3` | `S1/A3/annotation/` | **[The candidates in the order in which to read them](../../types/gwflow-ont-ranked-candidates): `candidate_ranking/candidates.jsonl`**, each with every reason for its place. `ranking.json` beside it says what the ranking could not use, and `annotated.vcf.gz` has every other record with the reason why it is no candidate. [More below.](#annotation) |
-| `review` | `S1.A3` | `S1/A3/review/` | The [review record](#review-and-report) without signatures, after all other Tasks of the sample |
+| `review` | `S1.A3` | `S1/A3/review/` | The [review bundle](../../tools/gwflow-ont-clinical-report#the-review-bundle), after all other Tasks of the sample: the page for the reviewers, a table of every candidate, the reads around the shown ones, a session for IGV, and the [review record](#review-and-report) without signatures |
 | `report` | `S1.A3` | `S1/A3/report/` | The [report](../../tools/gwflow-ont-clinical-report). It is planned only when the signed record is valid. |
 
 Results are grouped by sample, arm, and stage. `A3` is the arm that aligns with minimap2, and the only one in production until the benchmark
@@ -80,34 +80,39 @@ To close a sample, set `"closed": true` in `run.json`. The other samples do not 
 
 ## Review and report
 
-1. After the first run, copy the record that the pipeline prepared. Its mode then lets nobody outside your group read it.
+1. After the first run, copy the directory `results/S1/A3/review` to where the reviewers work, and the record to `reviews`. Its mode then lets nobody outside your group read it.
 
    ```bash
    mkdir -p reviews && install -m 660 results/S1/A3/review/unsigned.json reviews/S1.json
    ```
 
-2. Two people review the results. **They read `quality` in the record first.** It has the flags of both [gates](#when-a-sample-stops), the checks that were not assessed, and what the gates
-   cannot see. In `reviews/S1.json`, they enter `sample_id` from the referral, the `candidates` with their decisions, and one signature each. See the
+2. Two people open `review.html`, and read its first section before any variant. It has what can change a decision: contradictions, the flags of the [gates](#when-a-sample-stops), the identity, the depth, the consents, and what did not run. The page
+   explains how to look at the reads in IGV and how to fill in the record. In `reviews/S1.json`, they enter `sample_id` from the referral, the conclusion, the entry of each variant and each finding that they decided on, and one signature each. See the
    [review record](../../types/gwflow-ont-samples/README.md#review-record), and what it does not prove.
 3. Run `gwflow run` again. It plans only the report, `S1/A3/report/report.html`. The report needs no network, so the file can be copied anywhere.
+
+**The review bundle has the reads, the symptoms, and the findings of a person, and also reads of the parents.** Only its owner and the group can read it. A copy has to be as well protected.
 
 A record that cannot be used stops no other sample. Every gwflow command then writes a line such as this one to its error output:
 
 ```text
-No report for S1: reviews/S1.json: these results changed after the review: integration/vcf
+No report for S1: reviews/S1.json: these results changed after the review: annotation/variants
 ```
 
 | Reason | What to do |
 | --- | --- |
 | The record breaks its schema, or two signatures are of the same person | Correct the record. |
 | It is for another sample, or its sample ID is not the one in the run manifest | Find out which sample was reviewed. |
-| Its part `quality` was changed | Restore it from `unsigned.json`. A flag stays in the record, and a signature can have a comment on it. |
+| Its part `quality` or `page` was changed | Restore it from `unsigned.json`. A flag stays in the record, and a signature can have a comment on it. |
+| It reports something that is not about the question of the referral, and the patient has not agreed to such findings | Leave it out. |
+| The consent of the patient changed after the review | Run the pipeline, and review the sample again. |
 | Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review. A family that was listed or removed later changes the results too. | Review the sample again, from step 1. |
 | The pipeline has not finished the results | Wait, or look for a failed job. |
 | A quality gate stopped the sample | A stopped sample gets no report. See [below](#when-a-sample-stops). |
 
-- **A candidate is a record of the integrated callset**, `integration/vcf`, with the position and the alleles that it has there. The file is `S1/A3/integration/integrated.vcf.gz`. An earlier callset cannot be used, because its `PASS`
-  does not know what the other callers, the modules, and the karyotype say.
+- **Every candidate can be reported, also one without a genotype,** such as an inversion, a translocation, a duplication, or a large copy-number variant, and also a finding that is no variant, such as a long repeat. The page and `candidates.tsv` have the entry for the record.
+- **The page shows a part of the candidates, and says which rule chose it.** `candidates.tsv` has all of them. Numbers in the table `review` of the [science profile](#science-profile) set how many the page shows.
+- **A variant that is no candidate can be reported too.** Write its entry by hand from `S1/A3/annotation/candidate_ranking/annotated.vcf.gz`. An earlier callset cannot be used, because its `PASS` does not know what the other callers, the modules, and the karyotype say. The job of the report compares each entry with that file.
 - **`check` means that a person has to look at the reads.** [`WHY_CHECK`](../../types/gwflow-ont-integrated-callset/README.md#whether-it-can-be-believed) has every reason, such as only one kind of evidence, callers that contradict each other, a module that did not find the variant, or a genotype that does not fit the
   number of copies. The reviewers can report such a variant, and the report gives the reasons. `CALLERS`, `ERROR_MODES`, `MERGE`, `DEPTH`, `GRAPH`, and `GENOTYPES` say more. The READMEs of the [merge](../../tools/gwflow-ont-aardvark/README.md#what-the-comparison-says) and of the
   [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) explain them. `S1/A3/backbone/resolve/unresolved.bed.gz` lists all regions with variants that did not pass before the integration. **No local assembly has looked
@@ -115,25 +120,11 @@ No report for S1: reviews/S1.json: these results changed after the review: integ
 - **Read `ZYGOSITY` instead of the genotype.** The genotype has as many alleles as the karyotype has copies, such as `1` on the only chrX of a man. A variant that seems to be on both copies can be in a deletion of one of them.
 - **`CONFIRM` names the rules by which another method has to confirm a variant.** The report gives the reason of each. The laboratory decides about them in the [science profile](#science-profile). So far, every variant and every finding has the mark.
 - **Before you say that nothing was found in a gene, look it up in `S1/A3/integration/genes.tsv`.** It says for small, structural, and copy-number variants whether all, some, or none of the gene has an answer, and why.
-- **Two variants are on the same copy only if their phase block is the same,** which is `PS` in the callset. With another block, `0|1` in both means nothing, and the report shows the block with the
-  genotype. This matters for two variants in one recessive gene. In `S1/A3/phase/genes.tsv`, `complete` means that all variants of the gene that are on one of two copies are in one block. A block can be wrong, so look at the reads and at
+- **Two variants are on the same copy only if their phase block is the same,** which is `PS` in the callset. With another block, `0|1` in both means nothing.
+  This matters for two variants in one recessive gene, where the page and the report say whether both are on the same copy, and who says so. In `S1/A3/phase/genes.tsv`, `complete` means that all variants of the gene that are on one of two copies are in one block. A block can be wrong, so look at the reads and at
   `PHASE_VOTES` before you rely on it. See [how to read a phase](../../tools/gwflow-ont-longphase/README.md#read-this-before-you-use-a-phase).
 - **`GENOTYPE_BEFORE` marks a genotype that comes from the pangenome graph.** The field has the genotype of the callers.
-- **The report can show a variant only if it has a genotype with at least one copy.** The integrated callset has all variants, also those that cannot be reported.
-
-  | Record in the integrated callset | Can it be reported? |
-  | --- | --- |
-  | Small variant, also a mosaic one | Yes |
-  | Deletion or insertion that kanpig, longcallD, or DeepVariant gave a genotype such as `0/1` | Yes |
-  | Deletion or insertion with `./.` or `0/0`, which only Sniffles2, cuteSV, or SVPG found | No |
-  | Inversion, translocation, or duplication. A duplication that a caller wrote as an insertion counts as one. | No. Nothing gives them a genotype, and an allele such as `<INV>` does not say where the variant ends. |
-  | Large copy-number variant, with `CLASS=copy_number` | No. The report cannot show them yet. |
-  | A variant that only a module found, with `WHY_CHECK=module_only` | No |
-
-  So the report says that it cannot show them, and names the results `sv/consensus_raw_calls` and `cnv/cnvs`. Those are the files
-  `S1/A3/sv/consensus/raw_calls.tsv` and `S1/A3/cnv/merge/cnvs.json`. **The reviewers have to read these variants in the integrated callset**, because the report does not say whether there is an inversion.
-  The same applies to the results of the [modules](#modules), which are together in `S1/A3/integration/findings.json`.
-- **A variant in SMN1, SMN2, PMS2, GBA1, or a gene that shares their region cannot be trusted.** It is always `check`, with the reason `never_assessed`, and every report names the genes.
+- **A variant in SMN1, SMN2, PMS2, GBA1, or a gene that shares their region cannot be trusted.** It is always `check`, with the reason `never_assessed`, and both documents name the genes.
 - gwflow restores or repeats a result whose file was changed by hand. While results are computed again, only the job of the report can see that they differ. It then fails with the same reason.
 - A new signature makes a new report and removes the earlier one, so keep a copy of what was sent out.
 - **Every report says "Not validated for clinical use"** until the release [counts as accepted](#when-a-release-counts-as-accepted). No setting takes the mark off.
@@ -145,7 +136,8 @@ No report for S1: reviews/S1.json: these results changed after the review: integ
 - **They find where each variant is from, which ones can be new, and which copy each is on.** Read [what a reader may conclude](../../types/gwflow-ont-family-result/README.md#what-a-reader-may-conclude) first. The files are in `S1/A3/family/`.
 - **Nothing here changes a tier.** A variant that seems to be new keeps its `check` or its `PASS`, and is only a candidate.
 - **The ranking uses it too.** [The candidates](../../types/gwflow-ont-ranked-candidates/README.md#its-parents) say what the parents say, one that can be new gets points, and the parents often know whether two hits in a gene are on different copies.
-- The report cannot show any of this yet. It says so, and names the result `family/family`.
+- **The review page shows all of this,** with the first variants that can be new, and the reads of both parents beside them. A variant that can be new and does nothing known to a gene is no candidate, so only that table and `new_variants.tsv` have it.
+- **The report names a parent only where the reviewers allow it.** Every answer about a parent is also a result of that parent, so the page shows the consent of each one, and the record needs `name_parents` for everything that is reported.
 
 **The child waits for its parents.** It gets no ranking, no review, and no report as long as a parent is open in `run.json` and not finished. Otherwise, somebody could take a comparison that is still missing for one that found nothing. With every gwflow command, the operator reads which sample waits for which one:
 
@@ -200,7 +192,7 @@ Every module writes [a document of the same form](../../types/gwflow-ont-module-
 It runs [without a network](../../composites/gwflow-ont-annotation#offline), and reads only the last callset, the referral, and files of the reference bundle.
 
 - **The rank is an order for reading, and no classification.** Nothing is removed: a frequent variant and one with `check` only have a later place. **Nobody has tested the points yet**, and no real sample was ranked. See [what a reader may conclude](../../types/gwflow-ont-ranked-candidates/README.md#what-a-reader-may-conclude).
-- **The report does not show the ranking yet.** The reviewers read the file, and the [review record](#review-and-report) has its checksum.
+- **The review page shows the first candidates of each kind, and `candidates.tsv` has all of them.** The report has only what the reviewers signed, and never a rank.
 - VEP and the comparison with collections of variants run. The [science profile](#science-profile) switches AnnotSV, Exomiser, and SvAnna off, because their licenses do not clearly allow our use. `ranking.json` gives this reason.
 - A tool whose files the bundle lacks does not run either, and `ranking.json` names the missing file. The bundle can lack all of these files. Without a collection of variants, no candidate has a frequency.
 - **To correct the symptoms or the gene panel, change `referral` of the sample in `run.json`**, and in the delivery manifest too. The next `gwflow run` repeats only what depends on them: the ranking, Exomiser, SvAnna, and the review. Reads are not checked again.
@@ -228,7 +220,7 @@ is a technical one.
 4. Otherwise, close the sample in `run.json`. A new attempt with the same data ends the same way. **Nobody can turn a stop into a pass in a run directory.** The limits change only
    with a [release](#science-profile). Until then, a wrong stop means that the sample needs another way to a result, so report that too.
 
-A **flag** does not stop a sample. The reviewers find the flags of both gates in the [review record](#review-and-report), and the report shows them. A check that could not run is a flag
+A **flag** does not stop a sample. The reviewers find the flags of all gates at the top of the [review page](#review-and-report), and the report shows them too. A check that could not run is a flag
 too, for example because the reference bundle lacks its files. The names in the bundle are `contamination_ud`, `contamination_mu`, `contamination_bed`, and `depth_regions`. A sample
 is not a flag because its identity was not verified, as that holds for every sample.
 

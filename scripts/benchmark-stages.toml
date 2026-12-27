@@ -21,6 +21,8 @@
 # It has no families, and it annotates nothing.
 "family.*" = "B6"
 "annotation.*" = "B6"
+# Nobody reviews its samples.
+"review.*" = "B6"
 # These decide the karyotype, which DeepVariant reads.
 "alignment_gate.min_depth_mapping_quality" = "B3"
 "alignment_gate.min_karyotype_depth" = "B3"

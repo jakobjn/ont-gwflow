@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 19
+version = 20
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -552,3 +552,17 @@ flag_low_het_hom = 0.8
 flag_high_het_hom = 2.5
 # An assumption: halfway between what one copy of chrX (0) and two copies (1) let expect. In the 20 callsets, the men had 0.10 to 0.26, and the women 0.94 to 1.06.
 flag_chrx_difference = 0.5
+
+# How much the page of the review shows. These are assumptions: nobody has tried them with real reviews. No value decides about a candidate, because candidates.tsv has all of them, and the page
+# says how many it leaves out.
+[review.provisional]
+# The first candidates by rank, whatever the reason
+best = 30
+# The first ones by rank of each group with a limit, such as those in a gene of the panel. The findings of modules, the pathogenic variants of ClinVar, and the contradictions have no limit.
+of_group = 10
+# The first lines of new_variants.tsv. A child has about 80 new small variants outside of repeats.
+new_variants = 20
+# The bases on both sides of a place, for the reads and the reference in IGV
+flank_bases = 500
+# A longer variant is shown at its two ends.
+whole_bases = 5000

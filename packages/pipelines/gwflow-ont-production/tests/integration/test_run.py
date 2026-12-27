@@ -13,10 +13,10 @@ from pathlib import Path
 import pytest
 import synthetic_reads
 from containers import recording
-from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
 from gwflow_ont_science_profile import provisional_values
 from gwflow_ont_targeted_modules import MODULES
 from in_image import in_image
+from review_documents import SIGNATURES, Page
 from synthetic_sample import MALE, Genome, Person, delivery
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
@@ -142,24 +142,28 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     # The third chr21 fits no phase of two copies.
     phased = records(run.results / "S2/A3/phase/phased.vcf.gz")
     assert {fields(record)["UNPHASED"] for record in phased if record[0] == "chr21" and record[6] == "PASS" and genotype(record)["GT"] == "0/1"} == {"copies"}
-    # A variant that DeepVariant and longcallD both found, on one copy
+    # One other base on one copy, that DeepVariant and longcallD both found. The entry for the review record is written by hand, because it can be no candidate.
     confirmed = next(record for record in records(run.results / "S2/A3/integration/integrated.vcf.gz")
-                     if fields(record).get("ERROR_MODES") == "pileup,phased_consensus" and "|" in genotype(record)["GT"] and record[6] == "PASS")
-    chromosome, position, _, reference, alternative = confirmed[:5]
-    call = genotype(confirmed)
-    report = report_after_two_signatures(run, "S2", closed="S3", candidate={
-        "callset": "integration/vcf", "chromosome": chromosome, "position": int(position), "reference": reference, "alternative": alternative,
-        "decision": "report", "comment": ""})
-    assert (f"<td>{chromosome}:{position} {reference} &gt; {alternative}</td><td>heterozygous (GT {call['GT']}, phase block {call['PS']})</td><td>PASS</td>"
-            "<td>deepvariant, longcalld</td>"
-            "<td>pileup, phased consensus</td><td>not validated</td>") in report
-    for text in ("not validated: The laboratory has not validated this pipeline for any kind of result yet.", "Report on sample LAB-2", "Not validated for clinical use", "The sample is flagged", "47,XY,+21",
-                 "Checks after the variant calling", "The check of ti tv ratio was not assessed.", "does not verify the identity of the sample", "sets no minimum depth", "These checks use provisional limits",
-                 "every inversion and translocation, most duplications, and some deletions and insertions): this report cannot show them.",
-                 "Read the result sv/consensus_raw_calls.", "Large copy-number variants: this report cannot show them.", "Read the result cnv/cnvs.",
-                 "The reference bundle has no mitoscope_fasta.", "Read the result modules/homozygosity_result.", "Read the result modules/severus_result.",
-                 "The reference bundle has no strchive_loci.", "The license of modkit allows its use for research only.", "Not assessed: SMN1 and SMN2"):
-        assert text in report, text
+                     if fields(record).get("ERROR_MODES") == "pileup,phased_consensus" and "|" in genotype(record)["GT"] and record[6] == "PASS" and len(record[3]) == len(record[4]) == 1)
+    chromosome, position, name, reference, alternative = confirmed[:5]
+    position = int(position)
+    report = report_after_two_signatures(run, "S2", closed="S3", variant={
+        "id": name, "chromosome": chromosome, "position": position, "end": position, "mate": None, "type": None, "length": 1, "reference": reference, "alternative": alternative,
+        "decision": "report", "comment": "Chosen by the test.", "about_question": True, "name_parents": None})
+    assert report.title == "Not validated for clinical use. Report on sample LAB-2" and "Nothing here explains a symptom." in report.sections["Question and answer"]
+    card, = (text for text in report.text_of("div") if text.partition("\n")[0].endswith(f"{chromosome}:{position:,}"))
+    for text in ("Chosen by the test.", f"{reference} > {alternative}", "(heterozygous)", "PASS: more than one kind of evidence"):
+        assert text in card, (text, card)
+    assert all("Not validated for clinical use" in text for text in report.sections.values()), report.sections.keys()
+    for section, texts in {
+            "Question and answer": ("does not verify the identity of the sample", "The laboratory has set no minimum", "Not everything ran."),
+            "What was found": ("The laboratory has not validated this pipeline for any kind of result yet.",),
+            "What was not looked at, and what can be missed": (
+                "The referral names no gene panel", "The reference bundle has no mitoscope_fasta.", "The reference bundle has no strchive_loci.", "The license of modkit allows its use for research only.",
+                "SMN1 and SMN2", "The check of ti tv ratio was not assessed.", "This sample has one copy of chrX and chrY.", "The caller “qdnaseq”", "The tool “annotsv”"),
+            "Quality of the sample": ("The sample is flagged", "47,XY,+21", "Checks after the variant calling", "sets no minimum depth", "These checks use provisional limits")}.items():
+        for text in texts:
+            assert text in report.sections[section], (section, text)
     assert not (run.results / "S3/A3/report").exists()
     assert_only_settings_in_use_are_listed(report, planned=run.plan())
     assert_no_sample_id_is_readable(run)
@@ -353,19 +357,19 @@ def assert_every_call_is_in_the_merged_callset(results):
 
 def assert_only_settings_in_use_are_listed(report, planned):
     """A caller that is switched off, or that lacks its files, has no Task. Its settings made no result."""
-    rows = {tuple(re.findall("<td>(.*?)</td>", row)) for row in re.findall("<tr>(.*?)</tr>", report)} - {()}  # The head has no such cells
+    rows = {tuple(row) for row in report.rows}
     assert {("longcalld", "min base quality", "10"), ("cnv/cnvpytor", "bin size", "10,000"), ("cnv/merge", "min overlap", "0.5"),
             ("backbone/tiers", "min depth overlap", "0.5"), ("backbone/windows", "max regions", "10,000"), ("backbone/graph", "min reads", "10"),
             ("phase", "tiers", "PASS"), ("phase", "max sv length", "10,000"), ("modules/homozygosity", "min snvs", "1,000"),
-            ("integration", "max distance", "500"), ("integration", "min calls against", "3"), ("annotation/vep", "distance", "0"), ("annotation/candidate ranking", "common share", "0.05")} <= rows
+            ("integration", "max distance", "500"), ("integration", "min calls against", "3"), ("annotation/vep", "distance", "0"), ("annotation/candidate ranking", "common share", "0.05"), ("review", "best", "30")} <= rows
     children = {(stage, name) for stage, table in provisional_values().items() for name, value in table.items() if isinstance(value, dict)}
-    listed = {row[0].replace(" ", "_") for row in rows}
+    listed = {row[0].replace(" ", "_") for row in rows if row}
     assert {child for child in children if "/".join(child) in listed} == {
         (stage, name) for stage, name in children if {f"calls__S2.A3/{stage}/{name}", f"{stage}__S2.A3/{name}"} & set(planned)}
     assert "{" not in "".join(cell for row in rows for cell in row), "A table of settings was written as text"
 
 
-def report_after_two_signatures(run, key, closed, candidate):
+def report_after_two_signatures(run, key, closed, variant):
     """Close a stopped sample, sign the review of another one with a variant to report, and run the pipeline again. Only the report may run."""
     run.wait(f"review__{key}.A3", timeout=900)
     manifest = json.loads((run.path / "run.json").read_text())
@@ -373,13 +377,13 @@ def report_after_two_signatures(run, key, closed, candidate):
         sample["closed"] = sample["key"] == closed
     run.write("run.json", manifest)
     record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
-    assert record["results"].keys() >= CALLSETS.keys() | NOT_SHOWN.keys() | {f"modules/{name}_result" for name in (*MODULES, "never_assessed")}
+    # The two people sign for the callset, its order, the findings of all modules, the reads, and the verdict of each gate.
+    assert record["results"].keys() >= {"annotation/variants", "annotation/candidates", "annotation/ranking", "integration/findings", "haplotag/bam", "align/verdict", "calls/verdict", "backbone/verdict"}
     # Whoever reviews the sample reads the flags of both gates in the record, before any variant.
     assert {gate["gate"]: [check["metric"] for check in gate["not_passed"]] for gate in record["quality"]} == {
         "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"], "second look": []}
-    signatures = [{"name": name, "staff_id": name, "signed_on": "2026-12-20", "comment": ""} for name in ("Ada", "Bo")]
-    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "signatures": signatures, "candidates": [candidate]})
+    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "conclusion": ["Nothing here explains a symptom."], "signatures": SIGNATURES, "variants": [variant]})
     assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}
     run.run()
     run.wait(f"report__{key}.A3", timeout=900)
-    return (run.results / f"{key}/A3/report/report.html").read_text()
+    return Page((run.results / f"{key}/A3/report/report.html").read_text())

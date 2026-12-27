@@ -22,7 +22,6 @@ from gwflow_ont_integration import IntegrationParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longphase import PhaseParameters
 from gwflow_ont_production.register import STAGES
-from gwflow_ont_production.review import CALLSETS, NOT_SHOWN, NOT_SHOWN_OF_FAMILY
 from gwflow_ont_read_intake import samtools_command
 from gwflow_ont_samples import PUBLIC_RUNS
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
@@ -536,7 +535,7 @@ def test_a_laboratory_can_use_every_tool_of_the_annotation_once_the_licenses_are
     assert dependencies["annotation__S1.A3/candidate_ranking"] == {"integration__S1.A3", *tools}
 
 
-def test_the_annotation_reads_the_referral_from_a_closed_file_that_always_fits_the_manifest(deliver):
+def test_the_annotation_and_the_review_read_the_referral_from_closed_files_that_always_fit_the_manifest(deliver):
     """Other users can read a command, so the symptoms are in none. The file follows `run.json`, so nobody ranks the candidates with symptoms that were corrected."""
     run = deliver({"reads.bam": GOOD})
     accepted(run)
@@ -553,7 +552,15 @@ def test_the_annotation_reads_the_referral_from_a_closed_file_that_always_fits_t
     run.write("run.json", manifest)
     run.plan()
     assert json.loads(path.read_text()) == {"hpo_terms": ["HP:0001263"], "gene_panel": "epilepsy"} and not path.stat().st_mode & 0o007
-    assert [other.name for other in path.parent.iterdir()] == ["S1.json"]
+
+    # The reviewers need the consent and the kind of sample too. A change of them must not repeat the annotation, so they are in another file.
+    written, manifest["samples"][0]["referral"]["consent"]["secondary_findings"] = path.stat(), True
+    run.write("run.json", manifest)
+    run.plan()
+    review = path.with_name("S1.review.json")
+    assert json.loads(review.read_text()) == manifest["samples"][0]["referral"] and not review.stat().st_mode & 0o007
+    assert (path.stat().st_ino, path.stat().st_mtime_ns) == (written.st_ino, written.st_mtime_ns)
+    assert {other.name for other in path.parent.iterdir()} == {"S1.json", "S1.review.json"}
 
 
 @pytest.fixture
@@ -595,7 +602,8 @@ def test_only_the_families_in_the_manifest_are_compared(relatives):
     assert {name for name in dependencies if any(needed.startswith("family_") for needed in dependencies[name])} == {
         "family_compare__S1.A3", "annotation__S1.A3", "annotation__S1.A3/candidate_ranking", "review__S1.A3"}
     assert dependencies["annotation__S1.A3/vep"] == {"integration__S1.A3"}, "The other tools need no parent"
-    assert {name for name in dependencies["review__S1.A3"] if name.startswith("family_") or "S1" not in name} == {"family_compare__S1.A3"}
+    # They also see the reads of both parents beside a variant that can be new.
+    assert {name for name in dependencies["review__S1.A3"] if name.startswith("family_") or "S1" not in name} == {"family_compare__S1.A3", "haplotag__S2.A3", "haplotag__S3.A3"}
     run.write("run.json", json.loads((run.path / "run.json").read_text()) | {"families": []})
     assert of_families(run.dependencies()) == {}
 
@@ -673,21 +681,11 @@ def test_no_command_has_the_consent_of_a_parent_or_why_one_is_not_compared(relat
     assert before == after and says_of_parents(run) == {"mother": {"secondary_findings": True}, "father": {"cause": "stopped"}} != inputs
 
 
-def test_the_report_names_the_results_of_every_caller():
-    """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found.
-
-    test_review.py checks what the report says about the modules.
-
-    The annotation has no variant of its own. The variants of DeepVariant and longcallD, and those of the stages `backbone` and `phase`, are in the integrated callset. test_run.py checks that it has all of them.
-    """
-    assert not CALLSETS.keys() & NOT_SHOWN.keys()
-    merged = {"deepvariant", "longcalld", "backbone", "phase"}
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN | NOT_SHOWN_OF_FAMILY} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "annotation", "review", "report"}
-
-
-def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
-    """The filter of a single caller says PASS for a variant that nobody confirmed, and that of an earlier step for one that a module or the karyotype contradicts."""
-    assert CALLSETS.keys() == {"integration/vcf"}
+def test_a_new_stage_has_to_say_how_the_reviewers_see_it():
+    """Without this, a reader takes a new kind of variant for one that was not found. Everything in the first list is in the integrated callset, or the callset says why not. test_run.py checks that it has all of it."""
+    integrated = {"deepvariant", "longcalld", "sv", "cnv", "backbone", "phase", "modules"}
+    in_the_documents = {"align", "calls", "haplotag", "integration", "family", "annotation"}
+    assert integrated | in_the_documents == set(STAGES) - {"intake", "review", "report"}
 
 
 def test_the_callers_of_structural_variants_are_siblings_and_use_what_longcalld_found(deliver):

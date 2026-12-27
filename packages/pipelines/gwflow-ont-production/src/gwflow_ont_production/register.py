@@ -29,9 +29,9 @@ from gwflow_ont_read_qc import RunMetrics
 from gwflow_ont_samples import AlignedSample, Callset, ManifestError, SampleReads
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
 from gwflow_ont_sv_evidence import SvParameters, SvReferences
-from gwflow_ont_targeted_modules import ModuleParameters, ModuleReferences, not_assessed, targeted_modules
+from gwflow_ont_targeted_modules import ModuleParameters, ModuleReferences, targeted_modules
 
-from .families import Families, FinishedSample
+from .families import Families, FinishedSample, reads_of_parents
 from .manifest import accepted_models, caller_model, referral_file
 from .review import Reviews
 from .validate import describe
@@ -59,8 +59,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
     module_references = replace(_references(ModuleReferences, bundle), versions={name: file.source["version"] for name, file in bundle.files.items() if file.source})
     module_parameters = ModuleParameters.from_profile(science_parameters("modules"))
     # Before anything reads more of the bundle, because this refuses another one than the release expects.
-    reviews = Reviews.prepare(reviews, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images,
-                              skipped_modules=not_assessed(module_references, module_parameters))
+    reviews = Reviews.prepare(reviews, referrals, manifest, bundle=bundle, release_manifest=release_manifest, resources=resources, images=images)
     # The site profile can name another bundle than the one that `validate` used.
     accepted = accepted_models(bundle)
     if refused := [f"{sample.run_key(run)}: {describe(run.models)} is not accepted by the bundle {bundle.release}"
@@ -197,6 +196,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
 
     samples = {sample.key: sample for sample in manifest.samples}
     compared = {family.proband: families.register(workflow, family, ARM, samples, finished) for family in manifest.families if family.proband in finished}
+    parents_of = {family.proband: reads_of_parents(family, finished) for family in manifest.families}
     for sample in manifest.open_samples:
         of_family = compared.get(sample.key, {})
         parents = FamilyResult(f"{sample.key}.{ARM}", **{name: output for name, output in of_family.items() if name != "versions"}) if of_family else None
@@ -210,7 +210,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
         # The reviewers see all results in here, so those of a new Task belong here too.
         for stage, outputs in ("family", of_family), ("annotation", ranked):
             results[sample.key] |= {f"{stage}/{name}": output for name, output in outputs.items()}
-        reviews.register(workflow, sample, ARM, results[sample.key])
+        reviews.register(workflow, sample, ARM, results[sample.key], parents_of.get(sample.key))
 
 
 def _for_calls(settings):
