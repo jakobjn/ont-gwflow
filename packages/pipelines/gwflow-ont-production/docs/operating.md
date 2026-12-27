@@ -29,7 +29,7 @@ The laboratory also has [some things to decide](#what-the-laboratory-has-to-deci
 
 ## One directory for each case
 
-**A case is one sample, or one family. Give each case its own run directory.** Do not collect samples in one directory: every command of gwflow then gets slower for all of them, and a stopped sample can hold up the others.
+**A case is one sample, or one family. Give each case its own run directory.** Do not collect samples in one directory: every command of gwflow then gets slower for all of them, and a stopped sample can hold up the others. With six finished samples in one directory, `gwflow status` took 7 minutes, and with one 1 to 2 minutes.
 
 ```text
 /path/to/cases/CASE/
