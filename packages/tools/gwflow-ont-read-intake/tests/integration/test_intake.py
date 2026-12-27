@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -157,3 +158,20 @@ def test_the_reads_of_another_task_are_filtered_like_delivered_ones(intake, run_
     assert (results / "records.json").read_bytes() == (delivered / "records.json").read_bytes()
     metrics = [json.loads((path / "metrics.json").read_text()) for path in (results, delivered)]
     assert metrics[0] == metrics[1] | {"run_id": "run-1"}
+
+
+@pytest.fixture
+def usual_umask():
+    """The umask of most clusters. It alone lets every user read new files."""
+    before = os.umask(0o022)
+    yield
+    os.umask(before)
+
+
+def test_other_users_cannot_read_the_work_files(usual_umask, intake):
+    """The reads and the metrics of a person stay in work/ until a clean-up."""
+    run = intake({"reads.bam": synthetic.ubam(synthetic.make_reads(1, 3, GROUP), GROUP)})
+    finished(run)
+    modes = {path.name: path.stat().st_mode & 0o777 for path in (run.path / "work").rglob("*") if path.is_file() and not path.is_symlink()}
+    assert {"reads.bam", "metrics.json", "records.json"} <= modes.keys()
+    assert {name: oct(mode) for name, mode in modes.items() if mode & 0o007} == {}

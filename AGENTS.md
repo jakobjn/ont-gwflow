@@ -52,6 +52,8 @@ release, because a new version changes the pins of every dependent.
 - **Command.** A pure function renders the command. Every value that can change a result appears in its text:
   parameters, thread counts, and heap sizes. gwflow does not track package code, tool versions, or resources.
   Embed small helper scripts in the command, and put larger ones in `images/runtime/`.
+- **Closed files.** The first line of every command that handles a sample is `umask o=`, because gwflow protects the results only, and not the files in `work/`.
+  No job log shows a finding, a value of the referral, or a sample ID. [tests/test_privacy.py](tests/test_privacy.py) finds a command without that line.
 - **Resources.** Only cores, memory, and walltime. Never accept a partition or an account, because a package setting
   overrides the site profile. Changing memory or walltime keeps Reuse. Changing cores starts a fresh attempt.
 - **CPU only.** No package accepts a GPU option.

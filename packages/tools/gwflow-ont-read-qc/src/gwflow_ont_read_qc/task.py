@@ -51,7 +51,9 @@ def read_qc(
         image=_image(image),
     )
     program = files(__package__).joinpath("combine.py").read_text()
-    target << _command(f"""samtools flagstat -@ {resources.cores - 1} -O json alignment.bam > flagstat.json
+    # Other users must not read the work files.
+    target << _command(f"""umask o=
+samtools flagstat -@ {resources.cores - 1} -O json alignment.bam > flagstat.json
 python -Ic {shlex.quote(program)} {len(documents)}
 samtools=$(samtools --version-only)
 python=$(python -Ic 'import platform; print(platform.python_version())')

@@ -66,6 +66,7 @@ def read_intake(
     program = files(__package__).joinpath("records.py").read_text()
     arguments = ["run.json", str(float(parameters.min_read_quality)), str(resources.cores - 1)]
     target << "\n".join([
+        "umask o=",  # Other users must not read the work files.
         *describe,
         f"samtools=$({shlex.join([*RUNTIME, 'samtools', '--version-only'])})",
         f"python=$({shlex.join([*RUNTIME, 'python', '-c', 'import platform; print(platform.python_version())'])})",

@@ -60,8 +60,8 @@ def _add_target(task, name, scripts, *args, inputs, outputs, resources, image, t
     """Run scripts of this package as one Bash script. `inputs` and `outputs` have the names of the files in the scripts."""
     target = task.target(name, inputs=[*inputs.values()], stage_as=inputs, outputs=outputs, cores=resources.cores,
                          memory=resources.memory, walltime=resources.walltime, image=_image(image))
-    # gwflow tracks only the command, so it holds the text of the scripts.
-    parts = [files(__package__).joinpath(script).read_text() for script in scripts]
+    # gwflow tracks only the command, so it holds the text of the scripts. The first line keeps other users out of the work files.
+    parts = ["umask o=", *(files(__package__).joinpath(script).read_text() for script in scripts)]
     if tools:
         parts.append(_report(tools))
     target << shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime",

@@ -43,11 +43,12 @@ def _job(script, *args, tools):
     """Run a Bash script of this package in the environment of the image, and then write the versions of its tools.
 
     gwflow tracks only the command, so the command holds the text of the script. Python scripts are arguments of it.
+    The first line keeps other users out of the work files.
     """
     versions = [f"{tool}=$({VERSIONS[tool]})" for tool in tools]
     form = ", ".join(f'"{tool}": "%s"' for tool in tools)
     values = " ".join(f'"${tool}"' for tool in tools)
-    text = "\n".join([_text(script), *versions, f"printf '{{{form}}}\\n' {values} > versions.json"])
+    text = "\n".join(["umask o=", _text(script), *versions, f"printf '{{{form}}}\\n' {values} > versions.json"])
     return shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/runtime", "bash", "-euo", "pipefail", "-c", text,
                        script, *map(str, args)])
 
