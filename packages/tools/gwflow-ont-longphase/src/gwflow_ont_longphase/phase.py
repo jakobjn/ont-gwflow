@@ -48,13 +48,8 @@ class Copies:
         if karyotype["schema_version"] != 1:
             raise Refused("karyotype.json has a schema version that this Task does not know")
         # An autosome without a clear number counts as two copies, like in the genotypes of the callers.
-        self.counts = {name: 2 for name in contigs if name in AUTOSOMES}
-        if karyotype["karyotype"] == "not_confident":
-            measured = {row["chromosome"]: row["copies"] for row in karyotype["chromosomes"]}
-            self.counts |= {name: round(measured[name]) for name in self.counts if measured.get(name) is not None}
-        else:
-            changes = Counter(re.findall(r",([+-])([0-9]+)", karyotype["karyotype"]))
-            self.counts = {name: 2 + changes["+", name[3:]] - changes["-", name[3:]] for name in self.counts}
+        whole = {row["chromosome"]: row["whole_copies"] for row in karyotype["chromosomes"]}
+        self.counts = {name: 2 if whole.get(name) is None else whole[name] for name in contigs if name in AUTOSOMES}
         self.par = {}
         if any(name in contigs for name in SEX_CHROMOSOMES):
             self.par = read_regions("par.bed")

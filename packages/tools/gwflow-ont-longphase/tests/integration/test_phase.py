@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 from in_image import in_image
-from synthetic_haplotypes import GENOME, PAR, Copy, Man, deletion, karyotype, reads, write_alignment
+from karyotype_documents import karyotype
+from synthetic_haplotypes import GENOME, PAR, Copy, Man, deletion, reads, write_alignment
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 PACKAGE = "gwflow-ont-longphase"
@@ -280,15 +281,16 @@ def test_the_settings_decide_what_is_phased(phase):
         assert found[name][1] == found[other][1] and (found[name][0] == found[other][0]) == (copies[name] == copies[other])
 
 
-@pytest.mark.parametrize("name, sex_chromosomes, on_two_copies, genes_not_on_two", [
-    ("47,XY,+2", "XY", {"chr1", "par"}, {"FAR2", "ONEX"}),
-    ("46,XX", "XX", {"chr1", "chr2", "par", "chrX"}, set()),
-    ("47,XXY", "XXY", {"chr1", "chr2", "chrX"}, {"PARX"}),  # Three copies of the pseudoautosomal regions
-    ("not_confident", "not_confident", {"chr1", "chr2"}, {"PARX", "ONEX"}),
-])
-def test_only_two_copies_are_phased(phase, name, sex_chromosomes, on_two_copies, genes_not_on_two):
-    """Three copies do not fit into two haplotypes, and of a chromosome that is not known nothing is assumed."""
-    results = phase(PHASE, files={"karyotype.json": karyotype(name, sex_chromosomes)})
+@pytest.mark.parametrize("copies, on_two_copies, genes_not_on_two", [
+    ({"sexes": "XY", "chr2": 3}, {"chr1", "par"}, {"FAR2", "ONEX"}),
+    ({"sexes": "XX"}, {"chr1", "chr2", "par", "chrX"}, set()),
+    ({"sexes": "XXY"}, {"chr1", "chr2", "chrX"}, {"PARX"}),  # Three copies of the pseudoautosomal regions
+    ({"sexes": "not_confident"}, {"chr1", "chr2"}, {"PARX", "ONEX"}),
+    ({"sexes": "XX", "chr2": 2.6}, {"chr1", "chr2", "par", "chrX"}, set()),  # An autosome without a clear number counts as two, like for the callers.
+], ids=["trisomy", "woman", "XXY", "unclear sex chromosomes", "unclear autosome"])
+def test_only_two_copies_are_phased(phase, copies, on_two_copies, genes_not_on_two):
+    """Three copies do not fit into two haplotypes, and nothing is assumed about sex chromosomes that are not clear."""
+    results = phase(PHASE, files={"karyotype.json": json.dumps(karyotype(**copies))})
     _, records = vcf(results / "phase/phased.vcf.gz")
     for chromosome, position, *_, info, call in records:
         if sorted(re.split("[/|]", call["GT"])) == ["0", "1"] and info.get("UNPHASED") != "tier":

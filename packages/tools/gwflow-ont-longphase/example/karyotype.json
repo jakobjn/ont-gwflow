@@ -1,1 +1,33 @@
-{"schema_version": 1, "karyotype": "46,XY", "sex_chromosomes": "XY", "reason": null, "autosome_depth": 20, "chromosomes": []}
+{
+  "schema_version": 1,
+  "karyotype": "46,XY",
+  "sex_chromosomes": "XY",
+  "reason": null,
+  "autosome_depth": 30,
+  "chromosomes": [
+    {"chromosome": "chr1", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr2", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr3", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr4", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr5", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr6", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr7", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr8", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr9", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr10", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr11", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr12", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr13", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr14", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr15", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr16", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr17", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr18", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr19", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr20", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr21", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chr22", "depth": 30, "bins": 30, "copies": 2, "low_copies": 1.9, "high_copies": 2.1, "whole_copies": 2},
+    {"chromosome": "chrX", "depth": 15, "bins": 30, "copies": 1, "low_copies": 0.9, "high_copies": 1.1, "whole_copies": 1},
+    {"chromosome": "chrY", "depth": 15, "bins": 30, "copies": 1, "low_copies": 0.9, "high_copies": 1.1, "whole_copies": 1}
+  ]
+}
