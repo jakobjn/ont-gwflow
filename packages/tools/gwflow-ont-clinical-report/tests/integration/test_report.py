@@ -165,7 +165,8 @@ def test_a_finding_beside_the_question_needs_the_consent_of_the_patient(sample, 
     beside = [alone.entry("small_1"), alone.entry("mito_1", about_question=False)]
     completed, _ = alone.report(beside)
     assert completed.returncode == 1 and not (alone.last / "report.html").exists()
-    assert completed.stderr == "The review record reports something that is not about the question of the referral, and the patient has not agreed to such findings.\n"
+    # The job log is open to others, so it does not say what the patient agreed to.
+    assert completed.stderr == "The review record reports something that the run manifest does not allow.\n"
     # What is left out is not reported, so it needs no consent.
     completed, page = alone.report([beside[0], beside[1] | {"decision": "leave_out"}])
     assert completed.returncode == 0 and "MT-ND4" not in page.text

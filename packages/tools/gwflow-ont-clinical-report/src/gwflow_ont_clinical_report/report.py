@@ -36,7 +36,8 @@ def main(request):
     if not record["conclusion"] or len({signature["staff_id"] for signature in record["signatures"]}) < 2:
         raise Refused("The review record needs a conclusion, and the signatures of two people.")
     if not record["page"]["secondary_findings"] and any(entry["decision"] == "report" and not entry["about_question"] for entry in (*record["variants"], *record["findings"])):
-        raise Refused("The review record reports something that is not about the question of the referral, and the patient has not agreed to such findings.")
+        # Other users can read the job log, so it does not say what the patient agreed to. The pipeline tells the operator.
+        raise Refused("The review record reports something that the run manifest does not allow.")
     items = [*reported_variants(record), *reported_findings(record)]
     candidates = {candidate["id"]: candidate for candidate in candidates_of({item.name for item in items})}
     for item in items:
