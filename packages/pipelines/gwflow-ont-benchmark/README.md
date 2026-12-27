@@ -93,6 +93,7 @@ These are for a reference without chrX. The human one has a few more, for CNVpyt
 
 - **Split by genome, never by arm.** The reads, the truth, and the software are the same in all arms only within one campaign. The comparison refuses a genome that is in two of them.
 - Start with HG002, because it is the only one with large variants. A campaign can be compared alone.
+- **Commands take minutes when a campaign is finished,** because gwflow checks every result again. For HG002 in three arms, `gwflow status` and a `gwflow run` with nothing left to do took 3 minutes each, on a workstation with placeholder tools and a local disk. Nobody has measured this on a cluster.
 - A genome can have fewer arms than the others. Each comparison uses the genomes that have both of its arms. But each arm needs at least one genome with every score that the criteria name, or the
   comparison is refused. So A2 can run on HG002 alone.
 
