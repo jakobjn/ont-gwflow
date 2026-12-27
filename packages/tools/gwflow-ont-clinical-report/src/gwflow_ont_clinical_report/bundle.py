@@ -539,7 +539,7 @@ class ReviewPage:
         section = self.section("reads", "How to look at the reads")
         add_list(section, [
             "Copy the whole directory of this page to a place where only you can read it. The session works there too, and needs no network.",
-            "Open IGV, choose Open Session in the menu File, and take session.xml. Without a network, IGV can warn that it finds no genome server, or not its own genome. Press OK, because the session has its own.",
+            "Open IGV, choose Open Session in the menu File, and take session.xml. Without a network, IGV shows a message for each address that it cannot reach, such as that of its genome server. Press OK, because the session has its own genome.",
             "Copy the places of a candidate from this page or from candidates.tsv into the search box of IGV. Two places, such as the ends of a deletion, are then side by side.",
             "Color and group the reads by the tag HP to see the two copies. Reads without the tag could not be given to a copy.",
         ], "ol")
