@@ -196,7 +196,7 @@ SAME_PERSON = [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-
 REFUSED = {
     "no JSON": (lambda record: "{", "it is not valid JSON"),
     "no record": (lambda record: [], "The document must be of type object"),
-    "an old record": (lambda record: record | {"schema_version": 1}, "it was written for version 1 of the review record, and this release needs version 2. Copy review/unsigned.json again"),
+    "an old record": (lambda record: record | {"schema_version": 1}, "it was written for version 1 of the review record, and this release needs version 3. Copy review/unsigned.json again"),
     "no signature": (lambda record: record | {"signatures": []}, "signatures must have at least 2 entries. Two different people have to sign."),
     "one signer twice": (lambda record: record | {"signatures": SAME_PERSON}, "signatures 1 and 2 have the same name, but two different people have to sign"),
     "another sample": (lambda record: record | {"sample": "S1"}, "it is the review of another sample"),

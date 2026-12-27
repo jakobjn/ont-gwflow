@@ -158,6 +158,12 @@ def test_where_a_large_variant_is_from(compare):
     family.add("turned", "chr2", 25_001, "cm", bases[25_000:28_000], bases[25_000:28_000][::-1].translate(str.maketrans("ACGT", "TGCA")), **symbolic("INV", 25_001, 28_000))
     family.passed_on("doubled", "chr2", 34_001, "m1", "", bases[32_000:34_000], **symbolic("DUP", 32_001, 34_000))
     family.say("mother", "doubled", call=None)
+    # One duplication, which a caller writes as an insertion at any place of the original in one person, and by its ends in the other
+    family.passed_on("copied", "chr2", 37_801, "f1", "", bases[37_800:38_000] + bases[36_000:37_800])
+    family.say("father", "copied", **symbolic("DUP", 36_001, 38_000))
+    original = GENOME["chr1"][46_000:48_000]
+    family.passed_on("copied_back", "chr1", 46_001, "m1", "", original, **symbolic("DUP", 46_001, 48_000))
+    family.say("mother", "copied_back", position=47_400, alleles=(original[1399], original[1399:] + original[:1400]), SVTYPE="INS", END=47_400, SVLEN=2000)
     # A longer repeat in the child and its mother, with a different number in each
     family.add("repeat", "chr1", 30_001, "cf", "", "GATA" * 20)
     family.add("other_repeat", "chr1", 30_001, "m2", "", "GATA" * 15)
@@ -167,8 +173,9 @@ def test_where_a_large_variant_is_from(compare):
     result = found["F1"]
     assert result.says() == {
         "found_beside": ("father", "absent", "some_copies"), "missed": ("maybe_parent", "absent", "reads"), "long": ("new", "absent", "absent"), "inserted": ("maybe_parent", "reads", "absent"),
-        "turned": ("new", "absent", "absent"), "doubled": ("maybe_parent", "reads", "absent"), "repeat": ("mother", "some_copies", "absent"), "nobody_looked": ("not_known", "absent", "not_known")}
-    assert result.of("PARENT_NOTES") == dict.fromkeys(result.records) | {"found_beside": "father/similar", "repeat": "mother/similar", "nobody_looked": "father/not_callable"}
+        "turned": ("new", "absent", "absent"), "doubled": ("maybe_parent", "reads", "absent"), "repeat": ("mother", "some_copies", "absent"), "nobody_looked": ("not_known", "absent", "not_known"),
+        "copied": ("father", "absent", "some_copies"), "copied_back": ("mother", "some_copies", "absent")}
+    assert result.of("PARENT_NOTES") == dict.fromkeys(result.records) | {"found_beside": "father/similar", "repeat": "mother/similar", "nobody_looked": "father/not_callable", "copied": "father/similar", "copied_back": "mother/similar"}
     numbers = {(name, person): [int(number) for number in record[f"{person}_READS"].split(",")] for name, record in result.records.items() for person in ("CHILD", "MOTHER", "FATHER")}
     # About half of the reads show what one of two copies has, and all of them are like the reference if no copy has it.
     for name in result.records:
@@ -253,20 +260,22 @@ def test_the_copy_is_named_only_if_each_parent_gave_one(compare, case):
     assert result.of("COPY") == (named if case in ("XX", "two") else dict.fromkeys(named))
 
 
-def test_no_copy_is_named_beside_a_duplication_or_in_a_part_from_one_parent(compare):
+@pytest.mark.parametrize("written", [symbolic("DUP", 2000, 4000), {"DUPLICATED": "2000,4000"}], ids=["by its ends", "as an insertion"])
+def test_no_copy_is_named_beside_a_duplication_or_in_a_part_from_one_parent(compare, written):
     family = Family()
     for number, place in enumerate((2200, 12_200, 22_200, 32_200)):
         family.passed_on(f"mother_{number}", "chr1", place, "m1")
         family.passed_on(f"father_{number}", "chr1", place + 400, "f1")
     # The reads show one duplication, and the depth another one, with ends that are only roughly known.
-    family.passed_on("doubled", "chr1", 4001, "m1", "", GENOME["chr1"][1999:4000], **symbolic("DUP", 2000, 4000), tier="check")
+    family.passed_on("doubled", "chr1", 4001, "m1", "", GENOME["chr1"][1999:4000], **written, tier="check")
+    family.passed_on("behind", "chr1", 4001, "f1")
     for name in ("mother_0", "father_0"):
         family.say("child", name, IN_DUPLICATION="doubled")
     family.lines.append(("child", ["chr1", 13_000, "depth", "N", "<DUP>", ".", "check", "SVTYPE=DUP;END=18000;SVLEN=5000;CLASS=copy_number;EXPECTED_COPIES=2;ZYGOSITY=unknown", "GT:GQ:PS", "./.:.:."]))
     segment = {"chromosome": "chr1", "start": 21_000, "end": 31_000, "missing": "father", "kind": "one_parent", "informative": 40, "not_shared": 20}
     _, found = compare(family, {"F1": {"segments": [segment]}})
     result = found["F1"]
-    assert result.of("COPY") == {"mother_0": None, "father_0": None, "doubled": "mother", "mother_1": None, "father_1": None, "depth": None, "mother_2": None, "father_2": None, "mother_3": "mother", "father_3": "father"}
+    assert result.of("COPY") == {"mother_0": None, "father_0": None, "doubled": "mother", "behind": None, "mother_1": None, "father_1": None, "depth": None, "mother_2": None, "father_2": None, "mother_3": "mother", "father_3": "father"}
     assert result.of("SEGMENT", "mother_2", "father_2", "mother_3") == {"mother_2": "segment_1", "father_2": "segment_1", "mother_3": None}
     part, = result.family["segments"]
     assert (part["id"], part["missing"], part["share_of_chromosome"]) == ("segment_1", "father", 0.167) and "from the mother" in part["text"]

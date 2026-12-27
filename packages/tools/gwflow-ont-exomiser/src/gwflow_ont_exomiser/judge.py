@@ -92,12 +92,14 @@ def unpack(path, kind, needed=()):
 
 def as_line(record):
     """A tier of `check` must not remove a variant, so each one has PASS. A symbolic allele has the sign of its length that the format asks for."""
-    info = "."
-    if record.symbolic:
+    ref, alt, info = record.ref, record.alt, "."
+    if record.duplicated:
+        ref, alt = "N", "<DUP>"  # Its place as an insertion says nothing about what is there twice.
+    if record.symbolic or record.duplicated:
         length = -record.length if record.type == "DEL" else record.length
         info = f"SVTYPE={record.type};END={record.end};SVLEN={length}"
     genotype, _ = record.genotype_for_tools
-    return f"{record.contig}\t{record.position}\t{record.id}\t{record.ref}\t{record.alt}\t.\tPASS\t{info}\tGT\t{genotype}\n"
+    return f"{record.contig}\t{record.start}\t{record.id}\t{ref}\t{alt}\t.\tPASS\t{info}\tGT\t{genotype}\n"
 
 
 def job(terms, dominant_share, homozygous_share, compound_share, mitochondrial_share, min_gene_score, predictors):

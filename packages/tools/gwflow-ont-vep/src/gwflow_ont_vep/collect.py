@@ -15,9 +15,9 @@ LIMITATIONS = [
 def main(options):
     known = with_genes()
     versions = set()
-    breakends = {}
-    for name, effects in answers("breakends.annotated.vcf.gz", options["fields"], versions):
-        breakends.setdefault(name, []).append(effects)
+    more = {}
+    for name, effects in answers("more.annotated.vcf.gz", options["fields"], versions):
+        more.setdefault(name, []).append(effects)
     others = answers("callset.annotated.vcf.gz", options["fields"], versions)
     following = next(others, None)
     with AnnotationResult("vep", "unknown", ["fasta", "genes_gff3"], LIMITATIONS) as result:
@@ -26,11 +26,9 @@ def main(options):
             if not asked:
                 result.not_given(record, "GENCODE has no gene on this contig.")
                 continue
-            found = []
-            if record.type == "BND":
-                found = breakends.get(record.id, [])
-            elif following and following[0] == record.id:
-                found = [following[1]]
+            found = more.get(record.id, [])
+            if following and following[0] == record.id:
+                found = [following[1], *found]
                 following = next(others, None)
             if len(found) < len(asked) or None in found:
                 result.no_answer(record, "VEP left it out of its result, and gives no reason.")
@@ -65,7 +63,7 @@ def answers(path, names, versions):
 
 
 def transcripts(record, effects):
-    """One entry for each transcript. A breakend can hit one more than once."""
+    """One entry for each transcript. A record with several places can hit one more than once."""
     found = {}
     for effect in effects:
         if not effect["Feature"]:

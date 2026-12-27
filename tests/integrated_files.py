@@ -6,7 +6,7 @@ import json
 from evidence_files import CONTIGS, compressed
 from gwflow_ont_integrated_callset import GENE_COLUMNS, INFO
 
-EARLIER = {"CALLERS": ".", "SVTYPE": "1", "SVLEN": "1", "END": "1", "SAME_EVENT": "."}
+EARLIER = {"CALLERS": ".", "SVTYPE": "1", "SVLEN": "1", "END": "1", "DUPLICATED": "2", "SAME_EVENT": "."}
 GENES = [("chr1", 10_000, 20_000, "GENE_A"), ("chr1", 40_000, 50_000, "GENE_B"), ("chr1", 81_000, 84_000, "GENE_C"), ("chrX", 20_000, 30_000, "GENE_X"), ("chrM", 100, 1000, "MT-A")]
 
 
@@ -35,10 +35,15 @@ def depth_deletion(contig, start, end, **options):
     return deletion(contig, start, end, name=f"depth_DEL_{contig}_{start}_{end}", CLASS="copy_number", genotype="./.", tier="check", **options)
 
 
+def second_copy(contig, start, end, at, **options):
+    """An insertion behind the base `at` that is a second copy of the bases start (at 0) to end, as the consensus writes it. Its own bases are invented."""
+    return record(contig, at, "A>A" + ("ACGT" * (end - start))[:end - start], SVTYPE="INS", END=at, SVLEN=end - start, DUPLICATED=f"{start + 1},{end}", **options)
+
+
 def callset(records, contigs=CONTIGS):
     lines = ["##fileformat=VCFv4.2\n", '##FILTER=<ID=PASS,Description="All filters passed">\n', '##FILTER=<ID=check,Description="A person must look at it">\n',
              '##FILTER=<ID=MOSAIC,Description="In a part of the cells">\n',
-             *(f'##INFO=<ID={name},Number={number},Type={"Integer" if name in ("SVLEN", "END") else "String"},Description="As the earlier step says">\n' for name, number in EARLIER.items()),
+             *(f'##INFO=<ID={name},Number={number},Type={"Integer" if name in ("SVLEN", "END", "DUPLICATED") else "String"},Description="As the earlier step says">\n' for name, number in EARLIER.items()),
              *(f'##INFO=<ID={name},Number={number},Type={kind},Description="{text}">\n' for name, (number, kind, text) in INFO.items()),
              '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n', '##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set">\n',
              *(f"##contig=<ID={name},length={length}>\n" for name, length in contigs.items()), "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS1\n"]

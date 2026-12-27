@@ -12,7 +12,7 @@ from gwflow_ont_annotation_result import ANNOTATION_SCHEMA, LINE_SCHEMA
 from gwflow_ont_integrated_callset import FINDINGS_SCHEMA
 from gwflow_ont_ranked_candidates import CANDIDATE_SCHEMA, INFO, RANKING_SCHEMA, RULES
 from gwflow_ont_samples import schema_problems
-from integrated_files import deletion, depth_deletion, module, record
+from integrated_files import deletion, depth_deletion, module, record, second_copy
 
 PARAMETERS = {
     "points": {"effect_unknown": 1, "structural_in_gene": 0, "clinvar_pathogenic": 6, "clinvar_conflicting": 2, "clinvar_benign": -4, "panel_gene": 3, "hpo_gene": 4, "never_seen": 1, "frequent": -3,
@@ -383,6 +383,26 @@ def test_with_more_copies_than_the_phase_expects_nobody_says_that_two_variants_a
     assert phases == {f"{name}{number}": [(f"{name}{3 - number}", "unknown")] for name in unknown for number in (1, 2)} | {f"{name}{number}": [(f"{name}{3 - number}", "same_copy")] for name in "dg" for number in (1, 2)} | {"y1": [], "y2": [], "m1": [], "m2": []}
     assert genes["a1"]["partners"][0]["text"] == "A duplication has a part of them (dup_a), so there can be more copies than the phase expects."
     assert [(entry["id"], entry["phase"]) for entry in genes["b1"]["same_codon"]] == [("b2", "unknown")]
+
+
+def test_an_insertion_that_is_a_second_copy_of_the_bases_beside_it_is_a_duplication_of_them(rank):
+    """Its own place is in front of the gene, or in an intron, and says nothing about what it does."""
+    copy = second_copy("chr1", 9500, 12_000, at=9500, name="copy", genotype="0|1:900")
+    new = record("chr1", 9400, "A>A" + "ACGT" * 625, SVTYPE="INS", END=9400, SVLEN=2500, name="new")
+    variants = [record("chr1", position, genotype=genotype, name=name) for position, genotype, name in ((11_000, "1|0:900", "twice"), (15_000, "0|1:900", "once"), (16_000, "1|0:900", "other"))]
+    tools = says("vep", [{"id": name, "transcripts": [effect("GENE_A", "missense_variant")]} for name in ("twice", "once", "other")], 5)
+    _, found = rank(S1=files.files([new, copy, *variants]) | {"tools": tools})
+    result = found["S1"]
+    assert "new" not in result.by_id and result.records["new"]["NOT_RANKED"] == "no_gene"
+    assert result.records["copy"]["line"][:5] == [str(field) for field in copy[:5]]  # The callset keeps the insertion.
+    described = result.by_id["copy"]["variant"]
+    assert {name: described[name] for name in ("contig", "position", "end", "length", "type", "duplicated")} == {
+        "contig": "chr1", "position": 9500, "end": 9500, "length": 2500, "type": "INS", "duplicated": [9501, 12_000]}
+    assert result.by_id["once"]["variant"]["duplicated"] is None
+    assert [gene["gene_name"] for gene in result.by_id["copy"]["genes"]] == ["GENE_A"]
+    # A variant in the bases that are there twice can be on either of both, so the phase says nothing.
+    phases = {(name, other["id"]): other["phase"] for name in ("twice", "once") for gene in result.by_id[name]["genes"] for other in gene["partners"]}
+    assert phases["twice", "other"] == phases["twice", "once"] == "unknown" and phases["once", "other"] == "other_copy"
 
 
 def test_a_place_that_is_hard_to_judge_gets_no_points_for_being_in_no_database(rank):

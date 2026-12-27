@@ -9,7 +9,7 @@ from annotsv_files import archive
 from containers import without_network
 from gwflow_ont_annotation_result import ANNOTATION_SCHEMA, LINE_SCHEMA
 from gwflow_ont_samples import schema_problems
-from integrated_files import CONTIGS, deletion, depth_deletion, record
+from integrated_files import CONTIGS, deletion, depth_deletion, record, second_copy
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def test_each_deletion_and_duplication_gets_a_class_and_every_other_record_a_rea
     seq = "ACGTTGCAAC" * 7
     records = [
         deletion("chr1", 10_500, 19_500, name="whole_region"), deletion("chr1", 10_500, 19_500, name="same_place"), deletion("chr1", 39_000, 51_000, name="frequent", tier="check"),
-        depth_deletion("chr1", 60_000, 70_000), record("chr1", 10_600, SVTYPE="DUP", END=19_600, SVLEN=9000, name="more"), record("chr1", 80_000, f"A{seq}>A", SVTYPE="DEL", END=80_070, SVLEN=-70, name="sequence"),
+        depth_deletion("chr1", 60_000, 70_000), record("chr1", 10_600, SVTYPE="DUP", END=19_600, SVLEN=9000, name="more"), second_copy("chr1", 10_600, 19_600, at=9000, name="as_insertion"), record("chr1", 80_000, f"A{seq}>A", SVTYPE="DEL", END=80_070, SVLEN=-70, name="sequence"),
         deletion("chrX", 19_000, 31_000, name="of_a_man", genotype="1/1", zygosity="hemizygous", copies="1"), record("chr1", 900, name="snv"), record("chr1", 950, name="snv_2"),
         record("chr1", 11_000, f"A>A{seq}", SVTYPE="INS", END=11_000, SVLEN=70, name="insertion"), record("chr1", 12_000, SVTYPE="INV", END=13_000, SVLEN=1000, name="inversion"),
         record("chr1", 65_000, "N>N[chr2:900[", SVTYPE="BND", name="breakend"), deletion("chrM", 100, 1000, name="mito"), deletion("chrUn_1", 100, 1000, name="unplaced")]
@@ -46,14 +46,14 @@ def test_each_deletion_and_duplication_gets_a_class_and_every_other_record_a_rea
     summary, lines = found["S1"]
     classes = {name: [(statement["name"], statement["gene_name"], statement["value"]) for statement in line["statements"]] for name, line in lines.items()}
     assert classes == {"whole_region": [("acmg_class", None, 5)], "same_place": [("acmg_class", None, 5)], "frequent": [("acmg_class", None, 1)], "depth_DEL_chr1_60000_70000": [("acmg_class", None, 3)],
-                       "more": [("acmg_class", None, 5)], "sequence": [("acmg_class", None, 3)], "of_a_man": [("acmg_class", None, 3)]}
+                       **dict.fromkeys(("more", "as_insertion"), [("acmg_class", None, 5)]), "sequence": [("acmg_class", None, 3)], "of_a_man": [("acmg_class", None, 3)]}
     text = lines["whole_region"]["statements"][0]["text"]
     assert "class 5" in text and "score 1" in text and "P_loss_source" in text
-    assert "P_gain_source" in lines["more"]["statements"][0]["text"]
+    assert "P_gain_source" in lines["more"]["statements"][0]["text"] and lines["as_insertion"]["statements"] == lines["more"]["statements"]
     left_out = {(entry["state"], entry["reason"]): entry["ids"] or entry["records"] for entry in summary["left_out"]}
     assert left_out == {("not_given", "AnnotSV judges only structural variants."): 2, ("not_given", "AnnotSV ranks only deletions and duplications."): ["insertion", "inversion", "breakend"],
                         ("not_given", "The rules that AnnotSV follows are for chr1 to chr22, chrX, and chrY."): ["mito", "unplaced"]}
-    assert (summary["records"], summary["given"], summary["annotated"], summary["nothing"]) == (14, 7, 7, 0)
+    assert (summary["records"], summary["given"], summary["annotated"], summary["nothing"]) == (15, 8, 8, 0)
     assert (summary["version"], summary["databases"], summary["reads_genotypes"]) == ("3.5.11", ["annotsv_annotations"], False)
     assert judge.networks.read_text().split() == ["lo"]
 

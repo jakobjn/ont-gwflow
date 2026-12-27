@@ -75,7 +75,7 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 | --- | --- |
 | `check` | The call of this parent has the tier `check`. |
 | `other_form` | The callers wrote it in another way in this parent, and the sequence is the same. |
-| `similar` | A structural or copy-number variant of the same type at about the same place with about the same length. It can be another one. |
+| `similar` | A structural or copy-number variant of the same type at about the same place with about the same length. It can be another one. An insertion and a duplication count as the same type if the insertion is in the bases that are there twice, because callers write one duplication in both ways. |
 | `joint` | Only the joint call shows that this parent can have it, and the reads are those that Sniffles2 counted. If Sniffles2 has no such read, this proves nothing, so it is never the reason for `absent`. |
 | `not_callable` | DeepVariant could not judge the place in this parent, or something else is not settled there. |
 | `no_reads` | No read of this parent goes across the whole place and is like the reference. If there are others, they say nothing about the variant. |

@@ -47,6 +47,8 @@ def schema_problems(value, schema, root=None, path=""):
                 report(f"must be at least {rule}, not {value}")
             case "minItems" if of("array") and len(value) < rule:
                 report("must not be empty" if rule == 1 else f"must have at least {rule} entries")
+            case "maxItems" if of("array") and len(value) > rule:
+                report(f"has {len(value)} entries, more than the {rule} allowed")
             case "uniqueItems" if of("array") and len({json.dumps(item) for item in value}) < len(value):
                 report("repeats an entry")
             case "required" if of("object"):
@@ -69,7 +71,7 @@ def schema_problems(value, schema, root=None, path=""):
 
 
 SUPPORTED = ANNOTATIONS | {
-    "$ref", "type", "const", "enum", "pattern", "minLength", "maxLength", "minimum", "minItems", "uniqueItems",
+    "$ref", "type", "const", "enum", "pattern", "minLength", "maxLength", "minimum", "minItems", "maxItems", "uniqueItems",
     "required", "additionalProperties", "properties", "items",
 }
 

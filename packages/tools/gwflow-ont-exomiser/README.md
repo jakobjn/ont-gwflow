@@ -38,6 +38,7 @@ A variant has a statement `place` for each gene for which it counts: the best pl
 | Record | What happens |
 | --- | --- |
 | A small variant, or a structural one with its sequence or as a symbolic allele | It is given, also with the tier `check` and from the read depth. |
+| An insertion with `DUPLICATED` | It is given as `<DUP>` of these bases, and not with its sequence. So Exomiser does not learn what a second copy inside of one exon does to the reading frame, which only VEP gets. This was not tried with the real data of Exomiser. |
 | The genotype | From `ZYGOSITY` and not from `GT`: `1/1` for a variant on every copy, also on the only one, and otherwise `0/1`. The phase is left out, so Exomiser can take two variants on one copy as a pair. |
 | A single end of a rearrangement | Not given, because the [documentation](https://exomiser.readthedocs.io) does not name it among the types that Exomiser compares |
 | On a contig that is not a chromosome or chrM | Not given |

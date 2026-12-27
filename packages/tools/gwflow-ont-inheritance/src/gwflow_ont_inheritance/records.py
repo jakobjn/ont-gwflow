@@ -13,7 +13,7 @@ BASES = {*"ACGTN"}
 class Record:
     """A line of a callset. `start`, `deleted`, and `inserted` are its shortest and leftmost form, from 0. A symbolic allele has neither bases."""
 
-    __slots__ = ("contig", "position", "id", "reference", "alternative", "filter", "kind", "zygosity", "copies", "side", "block", "share", "why", "duplicated",
+    __slots__ = ("contig", "position", "id", "reference", "alternative", "filter", "kind", "zygosity", "copies", "side", "block", "share", "why", "duplicated", "copied",
                  "type", "start", "end", "length", "deleted", "inserted", "mate")
 
     def __init__(self, fields, sequence):
@@ -33,7 +33,10 @@ class Record:
         self.place(info, sequence)
 
     def place(self, info, sequence):
-        self.type, self.mate = info.get("SVTYPE"), None
+        self.type, self.mate, self.copied = info.get("SVTYPE"), None, None
+        if "DUPLICATED" in info:  # An insertion that is a second copy of these bases
+            first, last = map(int, info["DUPLICATED"].split(","))
+            self.copied = first - 1, last
         self.start = self.position - 1
         self.deleted = self.inserted = None
         if self.reference == "N" or not {*self.reference.upper(), *self.alternative.upper()} <= BASES:
@@ -185,6 +188,10 @@ class Similar:
 
     def structural(self, record, start, length, type, mate=None):
         """Whether a structural variant from another callset is at about the same place, and has about the same length."""
+        if {type, record.type} == {"INS", "DUP"}:
+            # Callers write one duplication in both ways, and the inserted copy can be anywhere along the bases that are there twice.
+            behind = (start - record.start) * (1 if type == "INS" else -1)
+            return -self.distance <= behind <= max(length, record.length) + self.distance and self.lengths(length, record.length)
         if type != record.type:
             return False
         if type == "BND":
@@ -196,6 +203,10 @@ class Similar:
     def of(self, record, other):
         """The structural variant of the other person that is most like this one."""
         first, last = self.repeats.around(record.start, record.end) or (record.start, record.start)
+        if record.type == "INS":
+            first = min(first, record.start - int(record.length / self.similarity))  # The start of a duplication
+        elif record.type == "DUP":
+            last = max(last, record.end)
         found = [near for near in other.large[bisect_left(other.large_starts, first - self.distance):bisect_right(other.large_starts, last + self.distance)]
                  if self.structural(record, near.start, near.length, near.type, near.mate)]
         return min(found, key=lambda near: (not near.passes, abs(near.length - record.length), abs(near.start - record.start)), default=None)

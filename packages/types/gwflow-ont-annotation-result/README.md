@@ -30,6 +30,7 @@ Each tool has a format of its own, and each of them leaves some records out with
 | `mitochondrial` | `0/1` | Only without a `SHARE` |
 | `mosaic`, `contradiction`, `unknown` | `0/1`, which rules the least out | Yes |
 
+- `record.type`, `record.start`, and `record.end` have the event. An insertion with `DUPLICATED` is a `DUP` of these bases. `record.position`, `record.ref`, `record.alt`, `record.written_end`, and `record.written_type` have what the callset says.
 - `AnnotationResult` counts the records and writes both files. It refuses to write if the numbers do not add up.
 
 ## Test a checkout

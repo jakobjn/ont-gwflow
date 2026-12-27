@@ -174,7 +174,7 @@ class Invented:
         self.candidates.append({
             "id": name, "kind": "variant", "rank": 0, "points": points, "gene": of_genes[0]["gene_id"] if of_genes else None, "reasons": [*reasons], "finding": None, "parents": parents,
             "variant": {"contig": contig, "position": position, "end": end, "reference": ref if len(ref) <= 100 else None, "alternative": alt if len(alt) <= 100 or not alt.isalpha() else None,
-                        "class": line[7]["CLASS"], "type": kind if structural else None, "length": length, "tier": tier,
+                        "class": line[7]["CLASS"], "type": kind if structural else None, "duplicated": [*map(int, fields["DUPLICATED"].split(","))] if "DUPLICATED" in fields else None, "length": length, "tier": tier,
                         "why_check": line[7]["WHY_CHECK"].split(",") if "WHY_CHECK" in line[7] else [], "zygosity": zygosity, "expected_copies": copies,
                         "share": float(fields["SHARE"]) if "SHARE" in fields else None, "genotype": call, "phase_set": block or None, **listed},
             "genes": [*of_genes], "frequencies": [database()] if frequencies is None else frequencies, "clinvar": [*clinvar],
@@ -365,7 +365,7 @@ def ranking(invented, **changes):
     looks = {"KCNQ2": [], "ALDH7A1": [], "TBC1D24": [gap | {"answered_share": 0.71, "reasons": ["no_usable_reads", "low_quality"]}, {"question": "structural", "answered_share": 0.8, "reasons": ["no_usable_reads"]}]}
     named = {gene["gene_name"] for candidate in invented.candidates for gene in candidate["genes"]}
     return {
-        "schema_version": 2, "sample": "S1", "records": len(invented.records) + OTHER_RECORDS, "candidates": {"variant": kinds.count("variant"), "finding": kinds.count("finding")},
+        "schema_version": 3, "sample": "S1", "records": len(invented.records) + OTHER_RECORDS, "candidates": {"variant": kinds.count("variant"), "finding": kinds.count("finding")},
         "not_ranked": {"no_effect": 3_100_000, "no_gene": 899_990, "effect_unknown": 10},
         "tools": [{"tool": "vep", "ran": True, "why_not": None, "version": "115.2", "given": 100, "annotated": 90, "nothing": 10, "left_out": [], "limitations": ["It judges each variant alone."]},
                   {"tool": "annotsv", "ran": False, "why_not": "The reference bundle has no annotsv_annotations.", "version": None, "given": None, "annotated": None, "nothing": None, "left_out": [], "limitations": []}],

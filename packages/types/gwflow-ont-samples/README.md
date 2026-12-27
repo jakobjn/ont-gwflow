@@ -10,7 +10,7 @@ Records that the pipelines share for samples. They hold values and paths, and ne
 | `READ_METRICS_SCHEMA` | The [JSON Schema](src/gwflow_ont_samples/read-metrics.schema.json) of the read metrics, version 1 |
 | `QC_METRICS_SCHEMA`, `VERDICT_SCHEMA`, `KARYOTYPE_SCHEMA` | The JSON Schemas of the [QC metrics](#qc-metrics), the [verdict](#verdict), and the [karyotype](#karyotype), each version 1 |
 | `DEPTH_CALLS_SCHEMA`, `CNV_CALLSET_SCHEMA` | The JSON Schemas of the [depth calls](#depth-calls) of one caller, and of the merged [CNV callset](#cnv-callset), each version 1 |
-| `REVIEW_SCHEMA`, `review_problems(document)` | The JSON Schema of the [review record](#review-record), version 2, and one line for each reason why a record cannot be used |
+| `REVIEW_SCHEMA`, `review_problems(document)` | The JSON Schema of the [review record](#review-record), version 3, and one line for each reason why a record cannot be used |
 | `schema_problems(document, schema)` | One line for each way in which a document breaks one of these schemas |
 | `SampleReads` | The filtered uBAM file of each run of a sample. Every aligner takes this record, and a file can be without reads. |
 | `PUBLIC_RUNS` | The [public reads](#public-reads) of the GIAB genomes by run ID, each a `PublicRun` |
@@ -197,7 +197,7 @@ Two people sign this document before a sample gets a report. The pipeline writes
 
 ```json
 {
-  "schema_version": 2, "sample": "S1",
+  "schema_version": 3, "sample": "S1",
   "runs": {"R1": "…"},
   "release": {"pipeline": "0.1.0", "science_profile": 20, "reference_bundle": "GRCh38_GIABv3"},
   "results": {"align/verdict": "…", "haplotag/bam": "…", "annotation/candidates": "…"},
@@ -210,7 +210,7 @@ Two people sign this document before a sample gets a report. The pipeline writes
   "sample_id": "LAB-2026-0001",
   "conclusion": ["The variant in KCNQ2 explains the seizures."],
   "variants": [{
-    "id": "sv_INV_1", "chromosome": "chr4", "position": 400000, "end": 1300000, "mate": null, "type": "INV", "length": 900000, "reference": "N", "alternative": "<INV>",
+    "id": "sv_INV_1", "chromosome": "chr4", "position": 400000, "end": 1300000, "mate": null, "type": "INV", "duplicated": null, "length": 900000, "reference": "N", "alternative": "<INV>",
     "decision": "report", "comment": "…", "about_question": true, "name_parents": false
   }],
   "findings": [{
@@ -231,13 +231,13 @@ Two people sign this document before a sample gets a report. The pipeline writes
 - `page` says what the reviewers had in front of them: how many candidates there are and how many the page showed, the parents that were compared, and whether the patient agreed to findings beside the question. `facts` is the checksum of everything else that the page and the report say about the sample.
 - `sample_id` is copied from the referral by a person, and must be the one in the run manifest.
 - `conclusion` answers the question of the referral, also if nothing was found. It is the first thing in the report.
-- **`variants` needs no genotype.** An inversion, a duplication, or a deletion has its `end`, and a junction has the other place in `mate`. An allele of more than 100 bases is null. The report job compares every entry with the callset, also one that is left out.
+- **`variants` needs no genotype.** An inversion, a duplication, or a deletion has its `end`, and a junction has the other place in `mate`. `duplicated` has the first and the last base of what an insertion doubles, if it is a second copy of the bases beside it. The page and the report call it a duplication then. An allele of more than 100 bases is null. The report job compares every entry with the callset, also one that is left out.
 - `findings` has what a special analysis found and no record of a VCF file can say, such as the length of a repeat. `summary` has to be the one of the result.
 - `decision` is `report` or `leave_out`. A reported entry needs a comment, and `about_question` as true or false. **If it is false and the patient has not agreed to such findings, the record does not count.**
 - `name_parents` is true or false for a reported entry if parents were compared, and null otherwise. True lets the report say what a parent has.
 - **Two signers are different people** if both their staff IDs and their names differ. Case, accents, punctuation, spaces, and the order of the words in a name do not
   count. Two people with the same name have to write their names in different ways.
-- **A record of version 1 does not count.** It had no place for a variant without a genotype. Copy the new `unsigned.json`, and review the sample again.
+- **A record of an earlier version does not count.** Copy the new `unsigned.json`, and review the sample again.
 
 **What the record proves.** It shows which results were reviewed, and that the file names two people. It does not prove who wrote it, because anyone
 who can write the file can write any name. If the laboratory needs that proof, it has to come from outside the pipeline, for example from its document system.

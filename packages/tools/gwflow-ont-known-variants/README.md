@@ -20,7 +20,7 @@ Each file can be missing. Then the result has `not_used` for it.
 
 - **A small variant** needs the same place and the same alleles. The callset and all of these files are normalized: moved to the left, with one alternative allele in each record.
 - **A structural variant** has other ends in every collection. It is similar to one of the same type if both ends are at most `max_distance` apart and the shorter one has at least `min_size_ratio` of the length of the longer one, or if they cover at least `min_overlap` of each other.
-  An insertion is similar to a duplication if it is anywhere along the sequence that is there twice.
+  An insertion is similar to a duplication if it is anywhere along the sequence that is there twice. An insertion with `DUPLICATED` is compared as a duplication of these bases.
 - The most similar record is given, and `others` has the number of the rest. A record that the database marks as unreliable comes after every other one.
 - An insertion is compared by its place and length, and not by its sequence. The result says so.
 - A single end of a rearrangement is not compared with anything.

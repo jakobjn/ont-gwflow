@@ -27,6 +27,7 @@ LIMITATIONS = [
     "A structural variant can be missed where reads cover the genome, above all in repeats. The files name only the places without a read that DeepVariant can use, because no caller of structural variants says where it could look.",
     "A region that is there more than once in the genome can have a wrong call that passes, or lack a call. Only the regions that are listed as never assessed are known for this.",
     "On the only copy of chrX or chrY, DeepVariant leaves out a small variant that fewer than about 70% of the reads have. That is so for one in a part of the cells, and it can be so for an insertion or a deletion in a long run of one base. Such a place still counts as judged.",
+    "An insertion is only known to be a duplication if it is a second copy of the bases beside it. A copy from another place of the genome is an insertion here, and nothing says so.",
     "The read depth shows only deletions and duplications that are many bins long, and only their approximate ends.",
     "The number of copies of a chromosome is that of the whole chromosome in most cells. A change in a part of the cells makes it unclear, or stays unseen.",
 ]
@@ -138,9 +139,9 @@ def read_records(path):
 
 
 class Record:
-    """A line of a callset. `start` and `end` are what it changes, as in BED. Both are the same for an insertion and for a breakend."""
+    """A line of a callset. `start` and `end` are what it changes, as in BED. Both are the same for an insertion and for a breakend. `copied` has the bases of which an insertion is a second copy."""
 
-    __slots__ = "fields", "place", "kind", "start", "end", "mosaic"
+    __slots__ = "fields", "place", "kind", "start", "end", "copied", "mosaic"
 
     def __init__(self, fields, order):
         self.fields = fields
@@ -151,10 +152,13 @@ class Record:
             raise Refused("A callset has a contig that the phased callset does not name") from None
         self.mosaic = tier.startswith("MOSAIC")
         position = int(position)
-        self.kind = None
+        self.kind = self.copied = None
         if "SVTYPE=" in info:
             values = info_of(info)
             self.kind = values["SVTYPE"]
+            if "DUPLICATED" in values:
+                first, last = map(int, values["DUPLICATED"].split(","))
+                self.copied = first - 1, last
             self.start, self.end = position, int(values.get("END", position)) if self.kind not in ("INS", "BND") else position
         elif len(reference) == len(alternative):
             self.start, self.end = position - 1, position - 1 + len(reference)
@@ -178,8 +182,10 @@ class Record:
         return "copy_number" if self.name.startswith("depth_") else "structural"
 
     def places(self):
-        """Where the record is: what it changes, and also the other side of a breakend."""
+        """Where the record is: what it changes, and also the other side of a breakend, and the bases that are there twice."""
         yield self.fields[0], self.start, max(self.end, self.start + 1)
+        if self.copied:
+            yield self.fields[0], *self.copied
         if self.kind == "BND" and (mate := MATE.search(self.fields[4])):
             yield mate[1], max(int(mate[2]) - 1, 0), max(int(mate[2]), 1)
 
@@ -227,29 +233,35 @@ class Event:
     calls_for: int = 0
     passes: bool = False
 
+    def __post_init__(self):
+        self.is_deletion = self.record.kind == "DEL"
+        self.start, self.end = self.record.copied or (self.record.start, self.record.end)
+        contig, _ = self.record.place
+        self.place = contig, self.start
+
     def contains(self, record):
-        own, start, end = self.record, record.start, record.end
-        if record.name == own.name or record.name in self.same_event:
+        start, end = record.start, record.end
+        if record.name == self.record.name or record.name in self.same_event:
             return False
-        return own.start < start < own.end if start == end else own.start <= start and end <= own.end
+        return self.start < start < self.end if start == end else self.start <= start and end <= self.end
 
 
 class Sweep:
     """The events that can contain a record, if the records come in the order of the genome."""
 
     def __init__(self, events=()):
-        self.waiting, self.open = [*events][::-1], []
+        self.waiting, self.open = sorted(events, key=lambda event: event.place)[::-1], []
 
     def add(self, event):
         self.open.append(event)
 
     def containing(self, record):
-        while self.waiting and self.waiting[-1].record.place <= record.place:
+        while self.waiting and self.waiting[-1].place <= record.place:
             self.open.append(self.waiting.pop())
         if not self.open:
             return ()
         contig, position = record.place
-        self.open = [event for event in self.open if event.record.place[0] == contig and event.record.end >= position]
+        self.open = [event for event in self.open if event.place[0] == contig and event.end >= position]
         return [event for event in self.open if event.contains(record)]
 
 
@@ -266,7 +278,7 @@ class Survey:
         self.modules.compare(record)
         if fields[6] == "check" and ("MERGE=conflict" in fields[7] or "MERGE=not_compared" in fields[7]):
             self.add_conflict(record)
-        if record.kind in ("DEL", "DUP") and not record.mosaic and record.end > record.start:
+        if not record.mosaic and (record.copied or record.kind in ("DEL", "DUP") and record.end > record.start):
             self.add_event(record)
         elif self.sweep.open and record.kind is None and fields[6] == "PASS":
             self.compare_with_deletions(record)
@@ -490,7 +502,7 @@ class Tiers:
     def settle_events(self, events):
         """Find which deletions pass in the end, because only these say something about other records. A longer one comes first: it can contain the others."""
         sweep = Sweep()
-        for event in sorted(events, key=lambda event: (event.record.place, -event.record.end)):
+        for event in sorted(events, key=lambda event: (event.place, -event.end)):
             loci = self.modules.at(event.record)
             nothing_left = any(other.passes and other.most_left == 0 for other in sweep.containing(event.record))
             event.passes = not (nothing_left and self.zygosity(event.record) in ON_COPIES or self.reasons(event.record, loci))
@@ -547,8 +559,8 @@ class Tiers:
         return self.line(record, info, extra, reasons, ":".join([genotype, rest]) if rest else genotype)
 
     def look_inside(self, record, events, extra, reasons):
-        deletions = [event for event in events if event.record.kind == "DEL"]
-        for field, found in (("IN_DELETION", deletions), ("IN_DUPLICATION", [event for event in events if event.record.kind == "DUP"])):
+        deletions = [event for event in events if event.is_deletion]
+        for field, found in (("IN_DELETION", deletions), ("IN_DUPLICATION", [event for event in events if not event.is_deletion])):
             if found:
                 extra[field] = ",".join(event.record.name for event in found)
         zygosity = extra["ZYGOSITY"]

@@ -199,7 +199,7 @@ def places_of_callset():
     places = {}
     for record in records("integrated.vcf.gz"):
         if record.kind != "small" and record.type in GROUPS and record.length:
-            places.setdefault(record.contig, []).append((record.position, record.id, Place(record.position, record.end, record.length, record.type)))
+            places.setdefault(record.contig, []).append((record.start, record.id, Place(record.start, record.end, record.length, record.type)))
     for contig in places.values():
         contig.sort()
     return places

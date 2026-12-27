@@ -14,8 +14,10 @@ AnnotSV leaves out some records of a VCF file without a word. So this package gi
 | Record | Why not |
 | --- | --- |
 | A small variant, below 50 bases | AnnotSV judges only structural variants. |
-| An insertion, an inversion, or a single end of a rearrangement | AnnotSV has a class only for deletions and duplications. |
+| An insertion without `DUPLICATED`, an inversion, or a single end of a rearrangement | AnnotSV has a class only for deletions and duplications. |
 | On chrM, or on a contig that is not a chromosome | AnnotSV gives a deletion on chrM a class, but the rules are not for chrM. It leaves out the other contigs without a word. |
+
+An insertion with `DUPLICATED` is a second copy of these bases, so AnnotSV gets it as a duplication of them.
 
 A record of the tier `check` and a copy-number variant from read depth are given too. AnnotSV does not learn the tier, the genotype, or the symptoms of the patient, so its class is about the variant and not about the patient. Its option `-hpo` is not used, because it starts a web service, and because other users can read the arguments of a process.
 

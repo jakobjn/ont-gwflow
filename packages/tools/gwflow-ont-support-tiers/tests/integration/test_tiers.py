@@ -4,7 +4,7 @@ import gzip
 from pathlib import Path
 
 import pytest
-from small_callsets import CONSENSUS_HEADER, LONGCALLD_HEADER, compress, deletion, small, snv, sv, symbolic, vcf
+from small_callsets import CONSENSUS_HEADER, LONGCALLD_HEADER, compress, deletion, insertion, small, snv, sv, symbolic, vcf
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
 BOTH = "deepvariant,longcalld"
@@ -155,6 +155,16 @@ def test_the_read_depth_is_a_kind_of_evidence_of_its_own(judge):
     assert variant[:7] == ["chr1", "2000", "depth_DEL_chr1_2000_6000", "N", "<DEL>", ".", "PASS"] and variant[8:] == ["GT", "./."]
     assert {key: info(variant)[key] for key in ("SVTYPE", "END", "SVLEN", "CALLERS", "MERGE", "SAME_EVENT", "COPIES")} == {
         "SVTYPE": "DEL", "END": "6000", "SVLEN": "-4000", "CALLERS": "qdnaseq", "MERGE": "bypassed", "SAME_EVENT": "sv1", "COPIES": "qdnaseq:1.04"}
+
+
+def test_the_read_depth_supports_an_insertion_that_is_a_second_copy(judge):
+    """It is inserted at the end of the 3000 bases that are there twice. The other one has the same place and length, and new bases."""
+    copy, new = insertion(4000, "ACGTA" * 600), insertion(14_000, "ACGTA" * 600)
+    tiers = judge([merged_sv("sv1", copy, "sniffles2", duplicated="1001,4000"), merged_sv("sv2", new, "sniffles2")], cnvs=cnv_callset(cnv(1000, 4000, "DUP"), cnv(11_000, 14_000, "DUP")))
+    assert {name: (tier, modes) for name, tier, modes in tiers.tiers} == {
+        "sv1": ("PASS", "read_signatures,read_depth"), "depth_DUP_chr1_1000_4000": ("PASS", "read_depth,read_signatures"),
+        "sv2": ("check", "read_signatures"), "depth_DUP_chr1_11000_14000": ("check", "read_depth")}
+    assert tiers.depth["sv1"] == "changed" and tiers.depth["sv2"] is None
 
 
 def test_a_long_deletion_in_two_pieces(judge):

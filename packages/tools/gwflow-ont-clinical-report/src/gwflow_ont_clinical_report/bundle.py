@@ -216,7 +216,7 @@ def write_evidence(request, index, places, merged, parents):
 def write_record(request, facts, page):
     """The review record without what the reviewers add. `page`, `results`, and `quality` are compared again before a report is written."""
     signature = dict.fromkeys(["name", "staff_id", "signed_on", "comment"], "")
-    record = {"schema_version": 2, "sample": request["sample"], "runs": request["runs"], "release": request["release"], "results": json.loads(Path("checksums.json").read_text()),
+    record = {"schema_version": 3, "sample": request["sample"], "runs": request["runs"], "release": request["release"], "results": json.loads(Path("checksums.json").read_text()),
               "quality": facts["quality"], "page": page, "sample_id": "", "conclusion": [], "variants": [], "findings": [], "signatures": [signature, signature]}
     Path("unsigned.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -371,7 +371,8 @@ class ReviewPage:
         add(card, "h3", f"{candidate['rank']:,}. {title(candidate)}")
         add_fields(card, [
             ("Consent", self.beside(candidate)),
-            ("Variant", f"{place(entry)}. {change(entry)}" + (f". {names_of(effect)}" if effect else "")),
+            ("Variant", ". ".join(filter(None, [place(entry), change(entry), entry["duplicated"] and f"In the callset and in the reads it is an insertion behind {entry['chromosome']}:{entry['position']:,}",
+                                                 effect and names_of(effect)]))),
             ("Effect", [effect_as_text(one) + (f" In {one['transcript_id']}, {CHOICES[one['choice']]}." if one["choice"] != "mane_select" else "") for one in gene["transcripts"]] if effect else self.no_effect(candidate)),
             ("Copies", sentence(copies(variant))),
             ("Sure", confidence(variant)),

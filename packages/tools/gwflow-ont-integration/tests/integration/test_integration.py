@@ -200,6 +200,9 @@ def test_a_variant_in_a_deletion_is_on_one_copy(integrate):
         # Two records of one event do not contain each other.
         large("chr2", 30_000, 40_000, name="reads", SAME_EVENT="depth_DEL_chr2_30100_39000"), depth_record("chr2", 30_100, 39_000, tier="PASS", ERROR_MODES="read_depth,read_signatures", SAME_EVENT="reads"),
         small("chr2", 35_000, "A>G", "1/1", name="all_twice"),
+        # An insertion that is a second copy of the bases beside it is a duplication of them, wherever in them it is.
+        large("chr2", 42_500, 0, "INS", name="copy", SVLEN=1000, DUPLICATED="42001,43000"), *(small("chr2", 42_000 + number, name=f"copied_{number}") for number in (0, 1, 499, 501, 1000, 1001)),
+        large("chr2", 44_500, 0, "INS", name="new_bases", SVLEN=1000), small("chr2", 44_501, name="beside_new_bases"),
     ]
     _, found = integrate(S1={"records": records, "mosaic": [mosaic("chr1", 11_000)]}, trisomy={"karyotype": karyotype(chr21=3), "records": [
         large("chr21", 1000, 5000, name="one"), small("chr21", 2000, "A>G", "1/1", name="all"), small("chr21", 3000, "A>G", "0/1", name="some")]})
@@ -220,6 +223,8 @@ def test_a_variant_in_a_deletion_is_on_one_copy(integrate):
     assert fields["all_depth"] == ("homozygous_or_hemizygous", "PASS", None, "depth_DEL_chr2_10000_20000", None) and fields["some_depth"][:3] == ("heterozygous", "PASS", None)
     assert fields["reads"][3] is None and fields["depth_DEL_chr2_30100_39000"][3] is None and fields["all_twice"][0] == "hemizygous"
     assert fields["m11000"][:4] == ("mosaic", "MOSAIC;check", "mosaic", "sure")
+    assert {name: found[4] for name, found in fields.items() if "cop" in name or "new_bases" in name} == {
+        **dict.fromkeys(("copied_1", "copied_499", "copied_501", "copied_1000"), "copy"), **dict.fromkeys(("copy", "copied_0", "copied_1001", "new_bases", "beside_new_bases"))}
     # A deletion never changes a genotype. The reader sees what speaks against it, and for it: the calls that would pass without it. Few of them change nothing.
     assert result.records["all_sure"]["GT"] == "1/1" and [fields[name][1] for name in ("sure", "unsure", "both", "more")] == ["PASS", "check", "PASS", "PASS"]
     said = {name: found for name, found in result.of("CALLS_AGAINST", "CALLS_FOR").items() if found != (None, None)}
@@ -250,6 +255,8 @@ def test_a_module_decides_in_its_own_loci_and_nowhere_else(integrate):
         small("chr1", 40_030, "A>ACAGCAG", name="in_repeat"), small("chr2", 10_030, name="in_repeat_off"), small("chr2", 20_030, name="in_repeat_failed"), small("chr1", 40_020, tier="check", name="weak"),
         small("chr1", 82_000, name="in_never"), large("chr1", 70_000, 95_000, "INV", name="sv_over_never"), large("chr1", 84_000, 95_000, "INV", tier="check", name="sv_into_never"),
         large("chr2", 45_000, 0, "BND", alt="N]chr1:83000]", name="join_into_never"),
+        # The insertion is in front of the locus, and its bases are a second copy of a part of it.
+        large("chr1", 29_000, 0, "INS", name="copy_of_parakit", SVLEN=3000, DUPLICATED="29001,32000"),
     ]
     _, found = integrate(S1={"records": records, "modules": modules})
     result = found["S1"]
@@ -259,6 +266,7 @@ def test_a_module_decides_in_its_own_loci_and_nowhere_else(integrate):
         "last_base": ("check", "module", "parakit/known_variants/finding"), "base_after": ("PASS", None, None),
         "sv_in_parakit": ("check", "module", "parakit/fusions/no_finding"), "sv_into_parakit": ("check", "module", "parakit/fusions/no_finding"),
         "depth_DUP_chr1_32000_37000": ("check", "module", "parakit/fusions/no_finding"),
+        "copy_of_parakit": ("check", "module", "parakit/fusions/no_finding"),
         # Both ends are outside of the locus, where the callers can be believed.
         "sv_over_parakit": ("PASS", None, "parakit/fusions/no_finding"),
         "in_repeat": ("check", "module", "repeats/HD_HTT/no_finding"), "weak": ("check", "one_error_mode,module", "repeats/HD_HTT/no_finding"),

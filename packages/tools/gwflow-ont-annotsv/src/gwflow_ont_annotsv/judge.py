@@ -31,7 +31,7 @@ def prepare():
         output.write("#Chrom\tStart\tEnd\tSV_type\tRecord\n")
         for record in records("integrated.vcf.gz"):
             if not why_not_given(record):
-                output.write(f"{record.contig.removeprefix('chr')}\t{record.position}\t{record.end}\t{record.type}\t{record.id}\n")
+                output.write(f"{record.contig.removeprefix('chr')}\t{record.start}\t{record.end}\t{record.type}\t{record.id}\n")
 
 
 def collect():

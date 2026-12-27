@@ -148,7 +148,7 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     chromosome, position, name, reference, alternative = confirmed[:5]
     position = int(position)
     report = report_after_two_signatures(run, "S2", closed="S3", variant={
-        "id": name, "chromosome": chromosome, "position": position, "end": position, "mate": None, "type": None, "length": 1, "reference": reference, "alternative": alternative,
+        "id": name, "chromosome": chromosome, "position": position, "end": position, "mate": None, "type": None, "duplicated": None, "length": 1, "reference": reference, "alternative": alternative,
         "decision": "report", "comment": "Chosen by the test.", "about_question": True, "name_parents": None})
     assert report.title == "Not validated for clinical use. Report on sample LAB-2" and "Nothing here explains a symptom." in report.sections["Question and answer"]
     card, = (text for text in report.text_of("div") if text.partition("\n")[0].endswith(f"{chromosome}:{position:,}"))

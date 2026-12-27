@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "sample": "S1",
   "runs": {
     "R1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -12,10 +12,10 @@
   "results": {
     "align/verdict": "9b6d1c4feee5aece74c98f47bdfa83d6704650254fc17f6b32f1a67abdb4b940",
     "align/versions": "3e4d0a392038558c0f4cbd6e500960d6ab25a9b321f7e51d025c9f3212ff52ba",
-    "annotation/candidates": "4462143b015b467394afad840c0cd5041b922639ebd1d9a0672ab27ea154825a",
-    "annotation/ranking": "57fd49c05f1459e920fe2fd0bc6410c320e3002405c0111f88f26a1faf61a3dd",
-    "annotation/variants": "768cb8845902764bd2341379a594d886e1b8647d335fe916d7e91c352d1c3d93",
-    "annotation/variants_tbi": "7c5712ecb6221820194e973c51f931226c1752c1f0b6c85ef002e834db795e86",
+    "annotation/candidates": "d7733df93f0fd8320cfb1bd3c9c47e52d1958f426cba983d613a7869afe1d9d2",
+    "annotation/ranking": "94df9d693ecf569991083d2f3f69362b53aaf50aed2d8bd55ff2103ff36a64e0",
+    "annotation/variants": "af0bb9721a2d9bbc274fbfcb94f91bab44525cfce3819d5c5e01a715beacec2b",
+    "annotation/variants_tbi": "f8db581ddd4353a24e7fd2887fea8384a5f9ee99a17423e93181e93ba0bad2cb",
     "backbone/verdict": "2cc242c2adb7e06e2b6b3f7ce3e034ffae9a9d3d7fb6f9a7c2cbe384bc18fc89",
     "calls/deepvariant_versions": "36c7a824b1cc363a91bf5a5ce06d7dd207d4ff0277b69bdd597e20708c1a9f0e",
     "calls/verdict": "83e9bceee18fe3be04e645d30ea8acf5388f1e567b29a80d1ca42fc6825cbb2a",
@@ -24,7 +24,7 @@
     "family/new_variants": "f71844bbec847c2cc387e8a44b1435d1f0fa54151068a5273e4984b5e0ff84b8",
     "haplotag/bai": "ba5af146f799b9f45328929b9bd55c7a7329f10ed1ac07a2d2261a163d5a2578",
     "haplotag/bam": "89894b25c727ee47a4e41d185e6f86ff1eb5bd15545edd8803ba5b67e65ec329",
-    "integration/findings": "a34becb1ee8588659a5b3a1dbce57b52ed293888819b3b765585ee7287e7505e",
+    "integration/findings": "2155816efd119fd19cbd77b92050e604e498692df58a1bb73ead17279fabcd48",
     "integration/genes": "8836163aa8357e0310caa3f62e27a3a2501ada68c28d673755691ce4952dcc39",
     "integration/unanswered": "262c5982e5d088f811b9957dc0454b8e3822634f0cbae03d8a5c17502ab169b5",
     "integration/versions": "15b34663839409bf1b7102d6a00425602679c7bd14c52be5759ff854a14f7c97"
@@ -76,7 +76,7 @@
       "father"
     ],
     "secondary_findings": false,
-    "facts": "a8570165deed559abe0040bf92d9735f0736a58a408d765b1526accb958524c7"
+    "facts": "8a7d254b5e0afaf783ba1299cc2951d2aa826e9c03e002757eb326023c2912f2"
   },
   "sample_id": "LAB-1",
   "conclusion": [
@@ -92,6 +92,7 @@
       "end": 100123,
       "mate": null,
       "type": null,
+      "duplicated": null,
       "length": 1,
       "reference": "G",
       "alternative": "A",
@@ -107,6 +108,7 @@
       "end": 61700,
       "mate": null,
       "type": null,
+      "duplicated": null,
       "length": 1,
       "reference": "C",
       "alternative": "T",
@@ -122,6 +124,7 @@
       "end": 50200,
       "mate": null,
       "type": null,
+      "duplicated": null,
       "length": 1,
       "reference": "C",
       "alternative": "G",
@@ -137,6 +140,7 @@
       "end": 162000,
       "mate": null,
       "type": "DUP",
+      "duplicated": null,
       "length": 12000,
       "reference": "N",
       "alternative": "<DUP>",
@@ -152,6 +156,7 @@
       "end": 1300000,
       "mate": null,
       "type": "INV",
+      "duplicated": null,
       "length": 900000,
       "reference": "N",
       "alternative": "<INV>",
@@ -170,6 +175,7 @@
         "position": 280100
       },
       "type": "BND",
+      "duplicated": null,
       "length": null,
       "reference": "N",
       "alternative": "N[chr9:280100[",
@@ -185,6 +191,7 @@
       "end": 11778,
       "mate": null,
       "type": null,
+      "duplicated": null,
       "length": 1,
       "reference": "G",
       "alternative": "A",

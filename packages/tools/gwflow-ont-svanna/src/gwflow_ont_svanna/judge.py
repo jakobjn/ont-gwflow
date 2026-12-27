@@ -103,13 +103,13 @@ def as_line(record):
         if record.type == "INS":
             length = record.length
         elif record.type == "DEL":
-            length = record.position - record.end
+            length = record.start - record.end
         elif record.type == "INV":
             length = 0
         else:
-            length = record.end - record.position
+            length = record.end - record.start
         info += f";END={record.end};SVLEN={length}"
-    return f"{record.contig}\t{record.position}\t{record.id}\t{ref}\t{alt}\t.\tPASS\t{info}\tGT\t0/1\n"
+    return f"{record.contig}\t{record.start}\t{record.id}\t{ref}\t{alt}\t.\tPASS\t{info}\tGT\t0/1\n"
 
 
 def phenopacket(terms):

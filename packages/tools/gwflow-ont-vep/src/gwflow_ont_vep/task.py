@@ -12,7 +12,7 @@ from .parameters import VepParameters
 from .resources import Resources
 
 FIELDS = ["Consequence", "SYMBOL", "Gene", "Feature", "EXON", "INTRON", "HGVSc", "HGVSp", "HGVS_OFFSET", "Protein_position", "MANE", "CANONICAL"]
-RUNS = "callset", "breakends"
+RUNS = "callset", "more"  # The second one has the places of a record besides its own
 RETAINED = {"summary": "vep.json", "lines": "vep.jsonl.gz", "versions": "versions.json"}
 
 

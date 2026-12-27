@@ -85,7 +85,7 @@ class Knowledge:
                 contig, position = mate
                 places.append((contig, position - 1, position))
         else:
-            places = [(record.contig, record.position, max(record.end, record.position + 1))]
+            places = [(record.contig, record.start, max(record.end, record.start + 1))]
         return [key for contig, start, end in places for first, last, key in self.places.get(contig, ()) if first < end and start < last]
 
     def has(self, key, contig, position):
@@ -643,13 +643,13 @@ class Ranking:
         """The IDs of the duplications that have at least a part of one of these records. A duplication is not in itself. Of a junction, the side at the gene counts."""
         found = set()
         for record in records:
-            contig, start, end = record.contig, record.position, record.end
+            contig, start, end = record.contig, record.start, record.end
             if gene and self.is_at_mate(record, gene):
                 contig, start = mate_of(record)
                 end = start
             same_event = {record.id, *record.listed("SAME_EVENT")}
             for duplication in self.duplications[contig]:
-                if duplication.position < end and start <= duplication.end and duplication.id not in same_event:
+                if duplication.start < end and start <= duplication.end and duplication.id not in same_event:
                     found.add(duplication.id)
         return sorted(found)
 
@@ -836,8 +836,8 @@ def what_the_parents_say(answers):
 def variant(record):
     sample, info = record.sample, record.info
     return {
-        "contig": record.contig, "position": record.position, "end": record.end, "reference": record.ref if len(record.ref) <= LONG else None,
-        "alternative": record.alt if len(record.alt) <= LONG or record.symbolic else None, "class": record.kind, "type": record.type, "length": record.length, "tier": record.tier,
+        "contig": record.contig, "position": record.position, "end": record.written_end, "reference": record.ref if len(record.ref) <= LONG else None,
+        "alternative": record.alt if len(record.alt) <= LONG or record.symbolic else None, "class": record.kind, "type": record.written_type, "duplicated": record.duplicated, "length": record.length, "tier": record.tier,
         "why_check": record.listed("WHY_CHECK"), "zygosity": info["ZYGOSITY"], "expected_copies": info["EXPECTED_COPIES"], "share": float(info["SHARE"]) if "SHARE" in info else None,
         "genotype": sample["GT"], "phase_set": sample["PS"] if sample.get("PS", ".") != "." else None,
         **{name.lower(): record.listed(name) for name in ("IN_DELETION", "IN_DUPLICATION", "SAME_EVENT", "MODULES", "FINDINGS", "CONFIRM")}}
@@ -913,7 +913,7 @@ def write_ranking(options, ranking, knowledge):
     rules += [{"rule": rule, "case": case, "points": points, "text": options["rules"][rule]}
               for rule, cases in (("consequence", options["consequences"]), ("module_finding", options["findings"])) for case, points in cases.items()]
     document = {
-        "schema_version": 2, "sample": options["sample"], "records": ranking.records, "candidates": {"variant": variants, "finding": len(ranking.candidates) - variants}, "not_ranked": ranking.not_ranked,
+        "schema_version": 3, "sample": options["sample"], "records": ranking.records, "candidates": {"variant": variants, "finding": len(ranking.candidates) - variants}, "not_ranked": ranking.not_ranked,
         "tools": [tool_summary(tool) for tool in ranking.tools], "databases": databases, "hpo_terms": knowledge.terms, "gene_panel": knowledge.panel,
         "parents": {"compared": parents.compared, "limitations": parents.limitations} if parents.compared else None, "genes_not_found": strangers,
         "not_used": not_used, "rules": rules,

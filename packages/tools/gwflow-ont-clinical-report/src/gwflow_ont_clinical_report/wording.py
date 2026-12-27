@@ -137,15 +137,15 @@ def entry_of(name, variant):
     """What the review record says about a variant besides the decision. Both a candidate and a record of the callset give the same."""
     mate = re.search(r"[][](.+):([0-9]+)[][]", variant["alternative"] or "") if variant["type"] == "BND" else None
     return {"id": name, "chromosome": variant["contig"], "position": variant["position"], "end": variant["end"], "mate": mate and {"chromosome": mate[1], "position": int(mate[2])},
-            "type": variant["type"], "length": variant["length"], "reference": variant["reference"], "alternative": variant["alternative"]}
+            "type": variant["type"], "duplicated": variant["duplicated"], "length": variant["length"], "reference": variant["reference"], "alternative": variant["alternative"]}
 
 
 def variant_of(record):
     """A record of the callset with the fields of a candidate."""
     info = record.info
     return {
-        "contig": record.contig, "position": record.position, "end": record.end, "reference": record.ref if len(record.ref) <= LONG else None,
-        "alternative": record.alt if len(record.alt) <= LONG or record.symbolic else None, "class": record.kind, "type": record.type, "length": record.length, "tier": record.tier,
+        "contig": record.contig, "position": record.position, "end": record.written_end, "reference": record.ref if len(record.ref) <= LONG else None,
+        "alternative": record.alt if len(record.alt) <= LONG or record.symbolic else None, "class": record.kind, "type": record.written_type, "duplicated": record.duplicated, "length": record.length, "tier": record.tier,
         "why_check": record.listed("WHY_CHECK"), "zygosity": info["ZYGOSITY"], "expected_copies": info["EXPECTED_COPIES"], "share": float(info["SHARE"]) if "SHARE" in info else None,
         "genotype": record.sample["GT"], "phase_set": record.sample["PS"] if record.sample.get("PS", ".") != "." else None,
         **{name.lower(): record.listed(name) for name in ("IN_DELETION", "IN_DUPLICATION", "SAME_EVENT", "MODULES", "FINDINGS", "CONFIRM")}}
@@ -153,6 +153,9 @@ def variant_of(record):
 
 def place(entry):
     """Where it is, as in chr2:1,000-5,000."""
+    if entry["duplicated"]:
+        first, last = entry["duplicated"]
+        return f"{entry['chromosome']}:{first - 1:,}-{last:,}"  # As that of a duplication in the callset, which has the base in front of it
     text = f"{entry['chromosome']}:{entry['position']:,}"
     if entry["mate"]:
         return f"{text} and {entry['mate']['chromosome']}:{entry['mate']['position']:,}"
@@ -168,7 +171,8 @@ def places_of(regions):
 def change(entry):
     """What is different, as in A > G or Deletion of 4,000 bases."""
     if entry["type"]:
-        what = TYPES.get(entry["type"], entry["type"])
+        kind = "DUP" if entry["duplicated"] else entry["type"]
+        what = TYPES.get(kind, kind)
         return f"{what} of {plural(entry['length'], 'base')}" if entry["length"] else what
     if entry["reference"] and entry["alternative"] and len(entry["reference"] + entry["alternative"]) <= 40:
         return f"{entry['reference']} > {entry['alternative']}"

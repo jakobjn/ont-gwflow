@@ -9,7 +9,7 @@ from collection_files import FIRST, clinvar, colors, database, gnomad, gnomad_sv
 from gwflow_ont_annotation_result import ANNOTATION_SCHEMA, LINE_SCHEMA
 from gwflow_ont_ranked_candidates import CANDIDATE_SCHEMA
 from gwflow_ont_samples import schema_problems
-from integrated_files import CONTIGS, deletion, depth_deletion, record
+from integrated_files import CONTIGS, deletion, depth_deletion, record, second_copy
 
 ENTRIES = {"$schema": CANDIDATE_SCHEMA["$schema"], "type": "object", "properties": {name: CANDIDATE_SCHEMA["properties"][name] for name in ("frequencies", "clinvar")}, "$defs": CANDIDATE_SCHEMA["$defs"]}
 
@@ -91,7 +91,7 @@ def test_a_structural_variant_is_known_if_a_similar_one_is(compare):
         deletion("chr1", 10_000, 12_000, name="del"), deletion("chr1", 20_000, 22_000, name="del_shorter"), deletion("chr1", 30_000, 30_060, name="del_small"), record("chr1", 40_000, f"A>A{seq[:300]}", name="ins", END=40_000, **insertion),
         record("chr1", 45_000, f"A>A{seq[:300]}", name="ins_longer", END=45_000, **insertion), record("chr1", 50_000, SVTYPE="DUP", END=51_000, SVLEN=1000, name="dup"), record("chr1", 60_000, SVTYPE="INV", END=61_000, SVLEN=1000, name="inv"),
         record("chr1", 65_000, "N>N[chr2:900[", SVTYPE="BND", name="bnd"), record("chr1", 66_000, "N><INS>", SVTYPE="INS", name="no_length"), deletion("chr1", 70_000, 80_000, name="many"), depth_deletion("chr1", 70_500, 80_500),
-        depth_deletion("chr1", 90_000, 99_000), depth_deletion("chr1", 130_000, 139_000), record("chr1", 110_000, SVTYPE="DUP", END=120_000, SVLEN=10_000, name="more"),
+        depth_deletion("chr1", 90_000, 99_000), depth_deletion("chr1", 130_000, 139_000), record("chr1", 110_000, SVTYPE="DUP", END=120_000, SVLEN=10_000, name="more"), second_copy("chr1", 110_000, 120_000, at=115_000, name="as_insertion"),
         record("chrX", 20_000, SVTYPE="DUP", END=30_000, SVLEN=10_000, name="x_dup"), deletion("chrX", 35_000, 36_000, name="x_del"), deletion("chrY", 20_000, 21_000, name="y_del")]
     long_reads = database(
         # The contigs of the real file are in the order of their names.
@@ -120,7 +120,7 @@ def test_a_structural_variant_is_known_if_a_similar_one_is(compare):
         # An insertion with the same length is more similar than one that is a little closer.
         "ins": {"colorsdb_sv_vcf": ("found", 9, 2854)},
         "dup": {"colorsdb_sv_vcf": ("found", 11, 2854), "ont1000g_sv_vcf": ("found", 2, 1816)}, "inv": {"colorsdb_sv_vcf": ("found", 12, 2854), "ont1000g_sv_vcf": none},
-        "bnd": no_type, "no_length": no_type, "many": {"gnomad_sv_vcf": ("found", 100, 1000)}, "depth_DEL_chr1_70500_80500": {"gnomad_sv_vcf": ("found", 100, 1000)}, "more": {"gnomad_sv_vcf": ("found", 150, 1000)},
+        "bnd": no_type, "no_length": no_type, "many": {"gnomad_sv_vcf": ("found", 100, 1000)}, "depth_DEL_chr1_70500_80500": {"gnomad_sv_vcf": ("found", 100, 1000)}, "more": {"gnomad_sv_vcf": ("found", 150, 1000)}, "as_insertion": {"gnomad_sv_vcf": ("found", 150, 1000)},
         # The ends of a variant from read depth are not exact, so only the overlap says that it is the same.
         "depth_DEL_chr1_90000_99000": {"colorsdb_sv_vcf": ("found", 13, 2854)},
         # Of a man, two copies of chrX are a duplication.
@@ -132,7 +132,7 @@ def test_a_structural_variant_is_known_if_a_similar_one_is(compare):
     assert "men and women together" in result.entry("x_dup", "gnomad_sv_vcf")["text"] and "1,990 bases at chr1:10,010" in best["text"]
     assert result.usual["structural"] == {"colorsdb_sv_vcf": "not_found", "ont1000g_sv_vcf": "not_found", "gnomad_sv_vcf": "not_found"}
     assert result.usual["copy_number"] == {"colorsdb_sv_vcf": "not_judged", "ont1000g_sv_vcf": "not_judged", "gnomad_sv_vcf": "not_found"}
-    assert (result.summary["records"], result.summary["annotated"], result.summary["nothing"]) == (17, 14, 3)
+    assert (result.summary["records"], result.summary["annotated"], result.summary["nothing"]) == (18, 15, 3)
 
 
 def test_a_missing_database_is_named_and_a_wrong_one_stops_the_task(compare):

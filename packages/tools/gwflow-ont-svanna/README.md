@@ -34,6 +34,7 @@ SvAnna leaves out some records with only a warning in its messages, and ends wit
 | Record | What happens |
 | --- | --- |
 | Any structural variant | It is written as a symbolic allele with a length, because SvAnna leaves out a deletion without a length or with a positive one. SvAnna gives the same score to an insertion with its sequence and without. |
+| An insertion with `DUPLICATED` | It is written as a duplication of these bases. |
 | The tier `check` | It is given as `PASS`, because SvAnna marks every other filter. |
 | A small variant, below 50 bases | Not given |
 | An insertion whose length nobody knows | Not given, because SvAnna leaves it out |

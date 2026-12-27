@@ -166,7 +166,7 @@ def test_without_a_panel_the_page_says_that_nobody_checked_it(sample):
 
 def test_the_record_lacks_only_what_the_reviewers_add(with_parents):
     record = json.loads((with_parents.bundle / "unsigned.json").read_text())
-    assert record["schema_version"] == 2 and record["sample"] == "S1" and record["release"]["science_profile"] == 20
+    assert record["schema_version"] == 3 and record["sample"] == "S1" and record["release"]["science_profile"] == 20
     assert record["results"] == {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in with_parents.results.items()}
     assert record["page"] == {"candidates": 315, "shown": len(ids_on(with_parents.page)), "parents": ["mother", "father"], "secondary_findings": False, "facts": hashlib.sha256((with_parents.bundle / "facts.json").read_bytes()).hexdigest()}
     assert [(gate["gate"], [check["metric"] for check in gate["not_passed"]]) for gate in record["quality"]] == [("alignment", ["contamination"]), ("variant calling", []), ("second look", [])]

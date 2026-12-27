@@ -7,7 +7,7 @@ from gwflow_ont_samples import review_problems
 
 
 def variant(name="v1", **fields):
-    return {"id": name, "chromosome": "chr20", "position": 100123, "end": 100123, "mate": None, "type": None, "length": 1, "reference": "A", "alternative": "G",
+    return {"id": name, "chromosome": "chr20", "position": 100123, "end": 100123, "mate": None, "type": None, "duplicated": None, "length": 1, "reference": "A", "alternative": "G",
             "decision": "report", "comment": "It explains the seizures.", "about_question": True, "name_parents": None} | fields
 
 
@@ -16,6 +16,7 @@ TRANSLOCATION = variant("sv_bnd", position=5000, end=5000, mate={"chromosome": "
 DUPLICATION = variant("sv_dup", position=5000, end=25000, type="DUP", length=20000, reference="N", alternative="<DUP>")
 DEPTH = variant("depth_DEL_chr1_990000_1405000", chromosome="chr1", position=990000, end=1405000, type="DEL", length=415000, reference="N", alternative="<DEL>")
 LONG_INSERTION = variant("sv_ins", type="INS", length=6000, alternative=None)
+SECOND_COPY = variant("sv_copy", type="INS", duplicated=[98001, 104000], length=6000, alternative=None)
 REPEAT = {"id": "repeats/HTT/1", "summary": "The longer copy has 45 repeats.", "decision": "report", "comment": "It explains the movements.", "about_question": True, "name_parents": None}
 
 
@@ -24,7 +25,7 @@ PAGE = {"candidates": 23456, "shown": 187, "parents": [], "secondary_findings": 
 
 def record(**fields):
     return {
-        "schema_version": 2, "sample": "S1", "runs": {}, "release": {}, "results": {}, "quality": [],
+        "schema_version": 3, "sample": "S1", "runs": {}, "release": {}, "results": {}, "quality": [],
         "page": PAGE,
         "sample_id": "LAB-1", "conclusion": ["Nothing explains the symptoms."], "variants": [], "findings": [],
         "signatures": [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""},
@@ -33,7 +34,7 @@ def record(**fields):
 
 class ReviewRecordTests(unittest.TestCase):
     def test_a_variant_without_a_genotype_and_a_finding_can_be_signed(self):
-        for entry in (variant(), INVERSION, TRANSLOCATION, DUPLICATION, DEPTH, LONG_INSERTION):
+        for entry in (variant(), INVERSION, TRANSLOCATION, DUPLICATION, DEPTH, LONG_INSERTION, SECOND_COPY):
             self.assertEqual(review_problems(record(variants=[entry])), [], entry["id"])
         self.assertEqual(review_problems(record(findings=[REPEAT])), [])
 
@@ -41,11 +42,11 @@ class ReviewRecordTests(unittest.TestCase):
         """It has no place for an end or a mate, and none for a finding of a module."""
         old = {"schema_version": 1, "sample": "S1", "sample_id": "LAB-1", "runs": {}, "release": {}, "results": {}, "quality": [], "candidates": [], "signatures": []}
         problem, = review_problems(old)
-        self.assertIn("written for version 1 of the review record, and this release needs version 2", problem)
+        self.assertIn("written for version 1 of the review record, and this release needs version 3", problem)
         self.assertIn("review/unsigned.json", problem)
-        for other in (None, "2", 3, True):
+        for other in (None, "3", 2, 4, True):
             problem, = review_problems(record(schema_version=other))
-            self.assertIn("needs version 2", problem)
+            self.assertIn("needs version 3", problem)
 
     def test_what_the_clinician_has_to_read_cannot_be_missing(self):
         cases = {
@@ -90,6 +91,7 @@ class ReviewRecordTests(unittest.TestCase):
             "variants[0].decision must be one of report, leave_out": record(variants=[variant(decision="")]),
             "variants[0] lacks end": record(variants=[{name: value for name, value in variant().items() if name != "end"}]),
             "variants[0].mate lacks position": record(variants=[TRANSLOCATION | {"mate": {"chromosome": "chr9"}}]),
+            "variants[0].duplicated has 3 entries, more than the 2 allowed": record(variants=[SECOND_COPY | {"duplicated": [98001, 100000, 104000]}]),
             "same staff ID": record(signatures=[dict(entry, staff_id="AE1") for entry in record()["signatures"]]),
         }
         for problem, document in cases.items():

@@ -13,7 +13,7 @@ from containers import without_network
 from exomiser_files import HEART, SEIZURE
 from gwflow_ont_annotation_result import ANNOTATION_SCHEMA, LINE_SCHEMA
 from gwflow_ont_samples import schema_problems
-from integrated_files import deletion, depth_deletion, record
+from integrated_files import deletion, depth_deletion, record, second_copy
 
 ARCHIVES = "genome.zip", "phenotype.zip"
 SMALL_CONTIG = "not_given", "The genes and databases of Exomiser are for chr1 to chr22, chrX, chrY, and chrM."
@@ -52,10 +52,11 @@ def test_each_gene_of_a_variant_has_its_best_place(judge):
     records = [record("chr1", 900, name="no_gene"), record("chr1", 11_000, name="first", tier="check"), record("chr1", 12_000, name="second"), record("chr1", 13_000, name="does_not_count"),
                deletion("chr1", 45_000, 82_000, name="two_genes"), depth_deletion("chr1", 41_000, 42_000), record("chr1", 46_000, "N>N[chr2:900[", SVTYPE="BND", name="one_end"),
                record("chrX", 21_000, name="of_a_man", genotype="1", zygosity="hemizygous", copies="1"), record("chrM", 200, name="mito", zygosity="mitochondrial", copies="many"), record("chrUn_1", 100, name="unplaced")]
-    _, found = judge(S1=records)
+    _, found = judge(S1=records, S2=[second_copy("chr1", 38_000, 45_000, at=38_000, name="in_front_of_the_gene")])
     sample = found["S1"]
     # The two of GENE_A have the first place as a pair, and the first of them also has the third one alone. GENE_C has no symptom of the patient, so Exomiser leaves it out.
     assert sample.places == {"first": {"GENE_A": 1}, "second": {"GENE_A": 1}, "of_a_man": {"GENE_X": 3}, "depth_DEL_chr1_41000_42000": {"GENE_B": 4}, "two_genes": {"GENE_B": 4}}
+    assert [*found["S2"].places] == ["in_front_of_the_gene"] and [*found["S2"].places["in_front_of_the_gene"]] == ["GENE_B"]
     assert sample.left_out == {SMALL_CONTIG: ["unplaced"], BREAKEND: ["one_end"]}
     assert (sample.summary["records"], sample.summary["given"], sample.summary["annotated"], sample.summary["nothing"]) == (10, 8, 5, 3)
     assert (sample.summary["version"], sample.summary["reads_genotypes"]) == ("15.1.0", True)

@@ -8,10 +8,10 @@ CONTIGS = {"chr1": 100_000, "chr2": 50_000, "chr21": 50_000, "chrX": 50_000, "ch
 PAR = [("chrX", 0, 10_000), ("chrY", 0, 10_000)]
 NOT_CALLED = "chrM", "chrUn_1"  # DeepVariant and the callers of copy-number variants look only at the nuclear chromosomes.
 CALLED = [name for name in CONTIGS if name not in NOT_CALLED]
-FIELDS = {"CALLERS": ".", "MERGE": "1", "REGION": "1", "ERROR_MODES": ".", "SVTYPE": "1", "SVLEN": "1", "END": "1", "SAME_EVENT": ".", "UNPHASED": "1", "PHASE_VOTES": "2"}
+FIELDS = {"CALLERS": ".", "MERGE": "1", "REGION": "1", "ERROR_MODES": ".", "SVTYPE": "1", "SVLEN": "1", "END": "1", "DUPLICATED": "2", "SAME_EVENT": ".", "UNPHASED": "1", "PHASE_VOTES": "2"}
 TIERED = "".join([
     "##fileformat=VCFv4.2\n", '##FILTER=<ID=check,Description="A person must look at it">\n',
-    *(f'##INFO=<ID={name},Number={number},Type={"Integer" if name in ("SVLEN", "END") else "String"},Description="As the earlier step says">\n' for name, number in FIELDS.items()),
+    *(f'##INFO=<ID={name},Number={number},Type={"Integer" if name in ("SVLEN", "END", "DUPLICATED") else "String"},Description="As the earlier step says">\n' for name, number in FIELDS.items()),
     *(f'##FORMAT=<ID={name},Number=1,Type={kind},Description="As the earlier step says">\n' for name, kind in (("GT", "String"), ("GQ", "Integer"), ("PS", "Integer")))])
 MOSAIC = TIERED.replace("##FORMAT=<ID=GT", '##FILTER=<ID=MOSAIC,Description="In a part of the cells">\n##INFO=<ID=ALT_SHARE,Number=1,Type=Float,Description="Share of the reads">\n##FORMAT=<ID=GT')
 END = bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000")

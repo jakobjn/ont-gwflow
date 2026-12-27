@@ -79,7 +79,7 @@ class Comparison:
         self.parents = {role: Person(role, contig, self.genome) for role in options["compared"]}
         self.variants = [Variant(record) for record in self.child.calls.records]
         self.segments = [segment for segment in options["segments"] if segment["chromosome"] == contig]
-        self.duplications = Places(sorted(widened(record) for record in self.child.calls.changes if record.type == "DUP"))
+        self.duplications = Places(sorted(widened(record) for record in self.child.calls.records if record.type == "DUP" or record.copied))
 
     def run(self):
         for variant in self.variants:
@@ -274,7 +274,7 @@ class Comparison:
             return False
         if segment and (segment["kind"] == "one_parent" or record.zygosity == "heterozygous"):
             return False
-        if record.type != "DUP" and (record.duplicated or self.duplications.covered(max(record.start - 1, 0), record.end + 1)):
+        if record.type != "DUP" and not record.copied and (record.duplicated or self.duplications.covered(max(record.start - 1, 0), record.end + 1)):
             return False
         if record.copies == "1":
             return True
@@ -370,6 +370,8 @@ class Comparison:
 
 def widened(duplication):
     """The place that a duplication can cover. The read depth finds its ends only roughly."""
+    if duplication.copied:
+        return duplication.copied
     margin = min(duplication.length, LONGEST_MARGIN) if duplication.kind == "copy_number" else 0
     return duplication.start - margin, duplication.end + margin
 

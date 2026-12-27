@@ -125,6 +125,47 @@ def test_a_duplication_is_the_same_event_as_an_insertion_of_its_bases(combine):
     assert supporters(duplicated) == {"sniffles2": ["s2"]} and supporters(inserted) == {"svpg": ["p2"]}
     assert info(duplicated)["CANNOT_CALL"] == "svpg,longcalld" and "CANNOT_CALL" not in info(inserted)
     assert {row["type"] for row in rows} == {"DUP", "INS"}
+    # The record of an insertion says which bases are there twice, and one of a duplication says it by its ends.
+    assert [info(record).get("DUPLICATED") for record in records] == ["11001,11400", None, "14001,15500"]
+
+
+def with_errors(bases):
+    """The bases as a read has them: one error in 50, which changes, leaves out, or adds a base."""
+    errors = {25: lambda base: "ACGT"["CGTA".index(base)], 75: lambda base: "", 125: lambda base: base + base}
+    return "".join(errors.get(place % 150, str)(base) for place, base in enumerate(bases))
+
+
+def test_an_insertion_that_copies_the_bases_beside_it_is_a_duplication(combine):
+    """Most callers write a short duplication so, and place the copy before, behind, or inside of the original."""
+    one, two = (synthetic.GENOME[name] for name in ("chr1", "chr2"))
+    records, _ = combine(
+        sniffles2=[insertion("chr1", 11000, one[11000:11400], "before"), insertion("chr1", 14900, one[14000:14900].lower(), "behind"),
+                   insertion("chr1", 18200, with_errors(one[18200:18900] + one[18000:18200]), "inside")],
+        longcalld=[insertion("chr1", 23000, one[8000:8400], "."), insertion("chr1", 26000, one[26000:26200] + two[9000:9200], ".")],
+        cutesv=[symbolic("chr1", 28000, "INS", 400, "no_sequence"), insertion("chr2", 3000, INSERTED, "new")],
+    )
+    found = {next(iter(supporters(record).values()))[0]: info(record).get("DUPLICATED") for record in records}
+    first, last = map(int, found.pop("inside").split(","))
+    # The errors hide a few bases of the ends.
+    assert abs(first - 18001) <= 5 and abs(last - 18900) <= 5
+    # Neither a copy of another place, nor one of which only a half is from here, nor new bases
+    assert found == {"before": "11001,11400", "behind": "14001,14900", "chr1_23000_INS_400": None, "chr1_26000_INS_400": None, "no_sequence": None, "new": None}
+
+
+def test_a_letter_that_vcf_does_not_allow_becomes_an_n(combine):
+    """GRCh38 has a few letters such as M and R, and a caller copies them from the reference."""
+    sequence = bytearray(synthetic.GENOME["chr1"].encode())
+    for position, letter in ((4100, "M"), (14000, "R"), (26000, "Y"), (28000, "k")):
+        sequence[position - 1] = ord(letter)
+    letters = sequence.decode()
+    records, _ = combine(
+        files={"genome.fa": (EXAMPLE / "genome.fa").read_text().replace(synthetic.GENOME["chr1"], letters)},
+        sniffles2=[call("chr1", 4000, "s1", ref=letters[3999:4300], alt=letters[3999], SVTYPE="DEL", SVLEN=-300, END=4300),
+                   call("chr1", 14000, "s2", ref="R", alt="<DUP>", SVTYPE="DUP", SVLEN=1500, END=15500), call("chr1", 28000, "s3", ref="k", alt="k" + INSERTED, SVTYPE="INS", SVLEN=400, END=28000)],
+        cutesv=[call("chr1", 26000, "c1", ref="Y", alt="Y[chr2:7001[", SVTYPE="BND")],
+    )
+    assert [(record[1], record[3], record[4]) for record in records] == [
+        ("4000", letters[3999:4300].replace("M", "N"), letters[3999]), ("14000", "N", "<DUP>"), ("26000", "N", "N[chr2:7001["), ("28000", "N", "N" + INSERTED)]
 
 
 def test_an_inversion_is_one_event_with_its_breakends(combine):

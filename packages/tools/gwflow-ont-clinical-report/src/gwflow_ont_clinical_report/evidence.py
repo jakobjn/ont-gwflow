@@ -44,8 +44,9 @@ class Places:
 
 
 def parts_of(entry):
-    """The places of a variant: from its start to its end, and the other side of a junction."""
-    yield entry["chromosome"], max(entry["position"] - 1, 0), entry["end"]
+    """The places of a variant: from its start to its end, and the other side of a junction. Of an insertion that is a second copy, the bases that are there twice."""
+    first, last = entry["duplicated"] or (entry["position"], entry["end"])
+    yield entry["chromosome"], max(first - 1, 0), last
     if entry["mate"]:
         yield entry["mate"]["chromosome"], max(entry["mate"]["position"] - 1, 0), entry["mate"]["position"]
 

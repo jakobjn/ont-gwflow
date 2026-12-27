@@ -34,6 +34,7 @@ Every record of the callset is in the result: annotated, looked at without an ef
 | With the tier `check` or without a genotype | The same as any other one. VEP reads no genotype. |
 | `<DEL>`, `<DUP>`, `<INV>` | The type and the last base, also above the usual limit of 10 million bases |
 | An insertion | Its sequence up to 10,000 bases, so that VEP can tell the reading frame. Of a longer one it gets only the place. |
+| An insertion with `DUPLICATED` | The same, and as a record of its own the duplication of these bases. So the insertion of a second copy of an exon has an effect on the exon, also if its place is in an intron. |
 | A breakend | Both of its ends as records of their own |
 | `*` as the allele | The same, but VEP has no answer. The result has `no_answer`. |
 

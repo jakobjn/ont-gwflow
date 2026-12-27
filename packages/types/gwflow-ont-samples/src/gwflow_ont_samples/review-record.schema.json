@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:review-record:2",
+  "$id": "urn:ont-gwflow:review-record:3",
   "title": "Signed review record",
   "description": "What two people reviewed for one sample, what they decided, and their signatures. The report shows only what is in here, with what the results say about it. It is a text file, so it does not prove who wrote it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "sample", "runs", "release", "results", "quality", "page", "sample_id", "conclusion", "variants", "findings", "signatures"],
   "properties": {
-    "schema_version": {"const": 2},
+    "schema_version": {"const": 3},
     "sample": {"description": "The Instance key of the sample. The pipeline writes it.", "type": "string", "minLength": 1},
     "runs": {"description": "The identity of each sequencing run by its key. The pipeline writes it.", "type": "object"},
     "release": {"description": "The release that made the results. The pipeline writes it.", "type": "object"},
@@ -74,7 +74,7 @@
     "variant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "chromosome", "position", "end", "mate", "type", "length", "reference", "alternative", "decision", "comment", "about_question", "name_parents"],
+      "required": ["id", "chromosome", "position", "end", "mate", "type", "duplicated", "length", "reference", "alternative", "decision", "comment", "about_question", "name_parents"],
       "properties": {
         "id": {"description": "As in the column ID of the integrated callset.", "type": "string", "minLength": 1},
         "chromosome": {"description": "As in the column CHROM.", "type": "string", "minLength": 1},
@@ -88,6 +88,10 @@
           "properties": {"chromosome": {"type": "string", "minLength": 1}, "position": {"type": "integer", "minimum": 0}}
         },
         "type": {"description": "Such as INV. Null for a small variant.", "type": ["string", "null"], "minLength": 1},
+        "duplicated": {
+          "description": "For an insertion that is a second copy of the bases beside it: the first and the last of these bases. The page and the report call it a duplication. Null for every other variant.",
+          "type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2
+        },
         "length": {"description": "The bases that change. Null for a breakend, and if nobody knows it.", "type": ["integer", "null"], "minimum": 0},
         "reference": {"description": "As in the column REF. Null if it has more than 100 bases.", "type": ["string", "null"], "minLength": 1},
         "alternative": {"description": "As in the column ALT. Null if it has more than 100 bases.", "type": ["string", "null"], "minLength": 1},

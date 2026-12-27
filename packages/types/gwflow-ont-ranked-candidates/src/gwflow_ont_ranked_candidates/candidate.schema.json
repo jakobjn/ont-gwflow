@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:candidate:2",
+  "$id": "urn:ont-gwflow:candidate:3",
   "title": "One line of the ranked candidates",
   "description": "A variant or a finding, its place, and every reason for it.",
   "type": "object",
@@ -17,7 +17,7 @@
       "description": "The record of the integrated callset. Null for a finding.",
       "type": ["object", "null"],
       "additionalProperties": false,
-      "required": ["contig", "position", "end", "reference", "alternative", "class", "type", "length", "tier", "why_check", "zygosity", "expected_copies", "share", "genotype", "phase_set",
+      "required": ["contig", "position", "end", "reference", "alternative", "class", "type", "duplicated", "length", "tier", "why_check", "zygosity", "expected_copies", "share", "genotype", "phase_set",
                    "in_deletion", "in_duplication", "same_event", "modules", "findings", "confirm"],
       "properties": {
         "contig": {"type": "string", "minLength": 1},
@@ -27,6 +27,10 @@
         "alternative": {"description": "As reference.", "type": ["string", "null"]},
         "class": {"enum": ["small", "structural", "copy_number"]},
         "type": {"description": "Such as DEL. Null for a small variant.", "type": ["string", "null"]},
+        "duplicated": {
+          "description": "For an insertion that is a second copy of the bases beside it, so that it is a duplication of them: the first and the last of these bases. Null for every other variant.",
+          "type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2
+        },
         "length": {"description": "The bases that change. Null for a breakend, and if nobody knows it.", "type": ["integer", "null"], "minimum": 0},
         "tier": {"description": "FILTER of the callset: PASS, check, or MOSAIC;check.", "type": "string", "minLength": 1},
         "why_check": {"description": "The reasons for the tier check. The callset can have reasons that this version does not know.", "$ref": "#/$defs/names"},

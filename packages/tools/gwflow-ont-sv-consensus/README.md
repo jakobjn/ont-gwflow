@@ -23,6 +23,7 @@ Any of the callsets can have no records, and all of them. The same files always 
 | `CANNOT_CALL` | The callers that cannot report this type of variant, so their silence says nothing |
 | `REJECTED` | Similar calls that their own caller filtered, or that have the genotype of the reference there. They are no support. |
 | `CALLED_AS` | The types that the supporting calls have in their own callsets, such as `DUP,INS` |
+| `DUPLICATED` | For an insertion that is a second copy of the bases beside it: the first and the last of these bases, such as `1001,7000`. [It is a duplication of them.](#an-insertion-that-is-a-duplication) |
 | `KANPIG` | `alternate`, `reference`, `no_answer`, or `not_tried` |
 
 **kanpig decides nothing.** A call that it finds no reads for, or that it gives the genotype of the reference, stays in the consensus, and `KANPIG` says so. The genotype, its quality, and the reads are in the sample column.
@@ -69,9 +70,25 @@ further on in the same chromosome. Nothing was deleted.
 | Calls | Compared by |
 | --- | --- |
 | Deletions, and insertions | Distance, length, and sequence. The sequence of an insertion can be shifted, as in a tandem repeat, and in lower case. Without a sequence, as with `<INS>`, only distance and length count. The same holds for a deletion of more than 25 kb that is written as `<DEL>`. |
-| A duplication and an insertion | The bases of the duplication are compared with the insertion. If they agree, the record is the insertion, because kanpig can genotype it. |
+| A duplication and an insertion | The bases of the duplication are compared with the insertion. If they agree, the record is the insertion, because kanpig can genotype it. [`DUPLICATED`](#an-insertion-that-is-a-duplication) says that it is a duplication. |
 | Inversions, and their breakends | An inversion and the up to four breakends that Sniffles2 writes for it are one event. |
 | Breakends | The places of both sides, and their directions. Each is first described from the side that comes first in the reference. So the two sides of one junction are one event, and the two junctions of a balanced translocation are two. |
+
+### An insertion that is a duplication
+
+Callers write one event in two ways: `<DUP>` with both ends, or an insertion of the second copy. The two do not mean the same for a gene. So an insertion of the consensus has `DUPLICATED` if one of these is true, in this order:
+
+1. Its bases are a second copy of the bases around its place, and `min_sequence_similarity` of them agree. The insertion can be at any place of the original, because all these places give the same sequence.
+2. One of the calls that support it is a duplication. `DUPLICATED` has the place of that call.
+
+The record stays `SVTYPE=INS` with its bases and its place. The benchmark and kanpig need it like that, and the truth of the benchmark has such an event as an insertion. The annotation, the ranking, the page, and the report
+treat it as a duplication of these bases, and so do the tiers, the integration, and the comparison with the parents.
+
+It stays an insertion of unknown origin, without a word about it, if
+
+- the copy is somewhere else in the genome and not beside its original, or is turned around,
+- fewer bases agree, or
+- the insertion comes from DeepVariant or from the small variants of longcallD alone. They are not in this callset.
 
 These stay apart:
 

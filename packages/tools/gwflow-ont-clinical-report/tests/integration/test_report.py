@@ -301,9 +301,28 @@ def test_a_record_that_differs_from_the_results_is_refused(alone):
 
 
 def test_a_variant_that_is_no_candidate_can_be_reported(alone):
-    entry = {"id": "quiet_1", "chromosome": "chr9", "position": 5000, "end": 5000, "mate": None, "type": None, "length": 1, "reference": "A", "alternative": "G", "decision": "report", "comment": "It fits.", "about_question": True, "name_parents": None}
+    entry = {"id": "quiet_1", "chromosome": "chr9", "position": 5000, "end": 5000, "mate": None, "type": None, "duplicated": None, "length": 1, "reference": "A", "alternative": "G", "decision": "report", "comment": "It fits.", "about_question": True, "name_parents": None}
     completed, page = alone.report([entry])
     assert completed.returncode == 0 and "It fits." in card(page, "A > G, chr9:5,000")
+
+
+def test_an_insertion_that_is_a_second_copy_reads_as_a_duplication_on_the_page_and_in_the_report(sample):
+    """The callset keeps the insertion, so the entry for the record has its place and its bases, and also what is there twice."""
+    invented = review_files.nothing()
+    invented.variant("sv_copy", "chr20", 100_500, "INS:6000", review_files.of_gene("KCNQ2", ["coding_sequence_variant"]), points=5, DUPLICATED="98001,104000")
+    invented.variant("sv_new", "chr20", 110_000, "INS:300", review_files.of_gene("KCNQ2"), points=4)
+    copied = sample(invented)
+    row = copied.table["sv_copy"]
+    assert (row["change"], row["place_for_igv"]) == ("Duplication of 6,000 bases", "chr20:98001-104000") and copied.table["sv_new"]["change"] == "Insertion of 300 bases"
+    entry = copied.entry("sv_copy", comment="It fits.", name_parents=None)
+    assert (entry["type"], entry["position"], entry["duplicated"]) == ("INS", 100_500, [98_001, 104_000])
+    title = "KCNQ2: Duplication of 6,000 bases"
+    assert "chr20:98,000-104,000. Duplication of 6,000 bases. In the callset and in the reads it is an insertion behind chr20:100,500." in card(copied.page, f"1. {title}")
+    completed, page = copied.report([entry])
+    assert completed.returncode == 0, completed.stderr
+    assert "chr20:98,000-104,000. Duplication of 6,000 bases." in card(page, title)
+    completed, _ = copied.report([entry | {"duplicated": None}])
+    assert "Variant 1 of the review record differs from the callset in duplicated" in completed.stderr
 
 
 def test_a_record_without_an_answer_or_without_two_people_makes_no_report(alone):

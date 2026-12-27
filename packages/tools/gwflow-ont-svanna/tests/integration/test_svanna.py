@@ -10,7 +10,7 @@ import svanna_files
 from containers import without_network
 from gwflow_ont_annotation_result import ANNOTATION_SCHEMA, LINE_SCHEMA
 from gwflow_ont_samples import schema_problems
-from integrated_files import CONTIGS, deletion, depth_deletion, record
+from integrated_files import CONTIGS, deletion, depth_deletion, record, second_copy
 from svanna_files import HEART, OLD_SEIZURE, SEIZURE
 
 ONTOLOGY = {"terms": "hp.json", "diseases": "phenotype.hpoa", "disease_genes": "mim2gene_medgen", "gene_names": "hgnc.txt"}
@@ -58,17 +58,17 @@ def test_every_structural_variant_has_a_place_or_a_reason(judge):
         record("chr1", 11_950, f"A{seq}>A", SVTYPE="DEL", END=12_020, SVLEN=-70, name="end_of_exon"), deletion("chr1", 60_000, 61_000, name="between_genes"),
         record("chr1", 11_000, f"A>A{seq}", SVTYPE="INS", END=11_000, SVLEN=70, name="insertion"), record("chr1", 11_100, SVTYPE="INS", END=11_100, name="no_length"),
         record("chr1", 15_000, "N>N[chr2:900[", SVTYPE="BND", name="other_contig"), record("chr1", 15_100, "N>N[chr1:90000[", SVTYPE="BND", name="same_contig"),
-        record("chr1", 15_200, "N>N.", SVTYPE="BND", name="single_end"), record("chr1", 10_600, SVTYPE="DUP", END=19_600, SVLEN=9000, name="more"),
+        record("chr1", 15_200, "N>N.", SVTYPE="BND", name="single_end"), record("chr1", 10_600, SVTYPE="DUP", END=19_600, SVLEN=9000, name="more"), second_copy("chr1", 10_600, 19_600, at=9000, name="as_insertion"),
         record("chr1", 9_900, SVTYPE="INV", END=15_000, SVLEN=5100, name="inversion"), deletion("chrEBV", 100, 1000, name="virus"), record("chr1", 900, name="snv"), record("chr1", 950, name="snv_2")]
     _, found = judge(S1=records)
     sample = found["S1"]
-    assert {*sample.places} == {"seizures", "same_place", "depth_DEL_chr1_9000_21000", "end_of_exon", "insertion", "other_contig", "single_end", "more", "inversion"}
+    assert {*sample.places} == {"seizures", "same_place", "depth_DEL_chr1_9000_21000", "end_of_exon", "insertion", "other_contig", "single_end", "more", "as_insertion", "inversion"}
     # The same change has the same place, whatever its tier.
-    assert sample.places["seizures"] == sample.places["same_place"] == 1
+    assert sample.places["seizures"] == sample.places["same_place"] == 1 and sample.places["as_insertion"] == sample.places["more"]
     assert sample.left_out == {
         SMALL: 2, ("not_given", "SvAnna gives no score to a breakend whose other end is on the same contig."): ["same_contig"],
         ("not_given", "SvAnna needs the length of an insertion, and nobody knows it."): ["no_length"], ("no_answer", "SvAnna left it out of its result, and gives the reason only in its messages."): ["virus"]}
-    assert (sample.summary["records"], sample.summary["given"], sample.summary["annotated"], sample.summary["nothing"]) == (15, 11, 9, 1)
+    assert (sample.summary["records"], sample.summary["given"], sample.summary["annotated"], sample.summary["nothing"]) == (16, 12, 10, 1)
     assert (sample.summary["version"], sample.summary["reads_genotypes"]) == ("1.2.1", False)
     assert {*judge.networks.read_text().split()} == {"lo"}
 

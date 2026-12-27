@@ -78,18 +78,38 @@ class Record:
         return self.info["CLASS"]
 
     @property
-    def type(self):
-        """The type of a structural or copy-number variant, such as DEL. None for a small one."""
+    def written_type(self):
+        """The type of a structural or copy-number variant as the callset writes it. None for a small one."""
         return self.info.get("SVTYPE") if self.kind != "small" else None
+
+    @property
+    def duplicated(self):
+        """For an insertion that is a second copy of the bases beside it: the first and the last of these bases. None for every other record."""
+        return [int(place) for place in self.info["DUPLICATED"].split(",")] if "DUPLICATED" in self.info else None
+
+    @property
+    def type(self):
+        """What a structural or copy-number variant is, such as DEL. None for a small one. An insertion that is a second copy of the bases beside it is a duplication, DUP."""
+        return "DUP" if self.written_type and self.duplicated else self.written_type
 
     @property
     def symbolic(self):
         return not re.fullmatch("[A-Za-z]+", self.alt)
 
     @property
+    def start(self):
+        """The base in front of the first one that it changes. That is its position, except for a duplication that is written as an insertion."""
+        return self.duplicated[0] - 1 if self.duplicated else self.position
+
+    @property
     def end(self):
         """The last base that it changes. That of an insertion and of a breakend is their place."""
-        if self.type in ("INS", "BND"):
+        return self.duplicated[1] if self.duplicated else self.written_end
+
+    @property
+    def written_end(self):
+        """The same as the callset writes it. That of a duplication that is written as an insertion is its place."""
+        if self.written_type in ("INS", "BND"):
             return self.position
         return int(self.info.get("END", self.position + len(self.ref) - 1))
 

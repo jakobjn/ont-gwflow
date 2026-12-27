@@ -6,7 +6,7 @@ The variants and findings of one sample in the order in which a person should lo
 | Field of `RankedCandidates` | File | Content |
 | --- | --- | --- |
 | `candidates` | `candidates.jsonl` | [One JSON document per line for each candidate](#a-candidate), in the order of the rank. The JSON Schema of a line is `CANDIDATE_SCHEMA`. |
-| `ranking` | `ranking.json` | [What the ranking used, and what it could not use](#what-the-ranking-could-not-use). Its JSON Schema is `RANKING_SCHEMA`, version 2. |
+| `ranking` | `ranking.json` | [What the ranking used, and what it could not use](#what-the-ranking-could-not-use). Its JSON Schema is `RANKING_SCHEMA`, version 3. |
 | `variants`, `variants_tbi` | `annotated.vcf.gz` | [Every record of the integrated callset](#every-other-call), also those that are no candidates |
 
 The names below are also in Python, each with its meaning: `KINDS`, `RULES`, `TOOL_STATES`, `FREQUENCY_STATES`, `READS`, `UNITS`, `MATCHES`, `PARTNER_PHASES`, `NOT_RANKED`, `NOT_USED`, `TRANSCRIPT_CHOICES`, and `INFO`.
@@ -28,6 +28,9 @@ The names below are also in Python, each with its meaning: `KINDS`, `RULES`, `TO
 
 `kind` is `variant` for a record of the integrated callset, and `finding` for a finding of a module without a record, such as the length of a repeat, the haplotypes of an HLA gene, methylation, or long equal stretches.
 `id` is the ID of the record, or that of the finding in `findings.json`. A finding with records is not repeated: it is in `findings` of their `variant`.
+
+`variant` has the place and the type that the callset gives. `duplicated` has the first and the last base of what an insertion doubles, if it is a second copy of the bases beside it, and otherwise it is null. Such a variant is a duplication
+of these bases: the genes in it count, and it is not said to hit the gene at the place of the insertion.
 
 A record is a candidate if one of the rules below says something about it. So a record that VEP could not judge is a candidate too.
 

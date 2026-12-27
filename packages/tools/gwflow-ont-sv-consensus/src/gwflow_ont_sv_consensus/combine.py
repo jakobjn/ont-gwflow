@@ -32,6 +32,7 @@ GENOTYPE_FIELDS = "GT", "GQ", "SQ", "PS", "DP", "AD"
 HEADER = """##INFO=<ID=SVTYPE,Number=1,Type=String,Description="Type of structural variant">
 ##INFO=<ID=SVLEN,Number=1,Type=Integer,Description="Difference in length between REF and ALT alleles">
 ##INFO=<ID=END,Number=1,Type=Integer,Description="End position of the variant described in this record">
+##INFO=<ID=DUPLICATED,Number=2,Type=Integer,Description="For an insertion that is a second copy of the bases beside it: the first and the last of these bases, so it is a duplication of them">
 ##INFO=<ID=SNIFFLES2,Number=.,Type=String,Description="Calls of Sniffles2 that support this one, by their ID in its own callset">
 ##INFO=<ID=CUTESV,Number=.,Type=String,Description="Calls of cuteSV that support this one, by their ID in its own callset">
 ##INFO=<ID=SVPG,Number=.,Type=String,Description="Calls of SVPG that support this one, by their ID in its own callset">
@@ -131,8 +132,13 @@ def read_calls(caller, sample, order, genome):
                     copy += 1
                     unique = f"{identifier}.{copy}"
                 seen.add(unique)
-                call = Call(caller, unique, contig, int(position), ref.upper(), alt, kind, length, end, status, genotype, supports, contig, int(position))
+                call = Call(caller, unique, contig, int(position), allowed(ref), alt, kind, length, end, status, genotype, supports, contig, int(position))
                 yield orient(call, order, genome)
+
+
+def allowed(bases):
+    """The bases in capital letters. GRCh38 has a few letters such as M that VCF does not allow, and they become N."""
+    return re.sub("[^ACGTN]", "N", bases.upper())
 
 
 def measure(position, ref, alt, info):
@@ -156,10 +162,10 @@ def measure(position, ref, alt, info):
 def orient(call, order, genome):
     """Describe a breakend from the side that comes first in the reference. Every caller chooses another side."""
     call.place = order[call.contig], call.position
-    if not call.alt.startswith("<"):
-        call.alt = re.sub("[acgtn]+$|^[acgtn]+", lambda bases: bases[0].upper(), call.alt)
     mate = BREAKEND.fullmatch(call.alt)
     if mate is None:
+        if not call.alt.startswith("<"):
+            call.alt = re.sub("[A-Za-z]+", lambda bases: allowed(bases[0]), call.alt)
         return call
     here, there = (call.contig, call.position), (mate["contig"], int(mate["position"]))
     bracket, base_first = mate["bracket"], bool(mate["before"])
@@ -169,7 +175,7 @@ def orient(call, order, genome):
             bracket, base_first = "]" if bracket == "[" else "[", not base_first
     call.contig, call.position = here
     call.place, call.end = (order[call.contig], call.position), call.position
-    call.ref = genome.fetch(call.contig, call.position - 1, call.position).upper()
+    call.ref = allowed(genome.fetch(call.contig, call.position - 1, call.position))
     other_side = f"{bracket}{there[0]}:{there[1]}{bracket}"
     call.alt = call.ref + other_side if base_first else other_side + call.ref
     return call
@@ -273,12 +279,65 @@ def ploidy(contigs):
     return ["--ploidy-bed", "ploidy.bed"]
 
 
-def consensus_line(group):
+def duplicated_bases(group, genome, options):
+    """The first and the last base of the reference of which an insertion is a second copy, or None.
+
+    The inserted bases decide. If they are not similar enough, a call that says that it is a duplication does.
+    """
+    call = group.best
+    if call.type != "INS":
+        return None
+    if call.has_sequence:
+        inserted, before = call.alt[len(call.ref):], call.position + len(call.ref) - 1  # The bases of the reference in front of the insertion
+        length = len(inserted)
+        behind = bases_that_follow(inserted, before, length, genome, call.contig, options["min_sequence_similarity"])
+        if behind is not None:
+            return max(before + behind - length + 1, 1), min(before + behind, genome.get_reference_length(call.contig))
+    called = [other for other in group.calls if other.supports and other.type == "DUP"]
+    if called:
+        call = min(called, key=lambda call: DESCRIBES.index(call.caller))
+        return call.position + 1, call.end
+    return None
+
+
+def bases_that_follow(inserted, before, length, genome, contig, min_similarity):
+    """How many bases of the original are behind an insertion that is a second copy of the bases around it. None if it is no such copy.
+
+    The insertion can be at any place of the original. Then it starts with what follows there, and ends with what is in front of it.
+    """
+    most_errors = int((1 - min_similarity) * length)
+    forward = reach(inserted, allowed(genome.fetch(contig, before, before + length + most_errors)), most_errors)
+    backward = reach(inserted[::-1], allowed(genome.fetch(contig, max(before - length - most_errors, 0), before))[::-1], most_errors)
+    for errors in range(most_errors + 1):
+        for ahead in range(errors + 1):
+            if forward[ahead] + backward[errors - ahead] >= length:
+                return forward[ahead]
+    return None
+
+
+def reach(bases, reference, most_errors):
+    """How many of the first bases fit to the start of the reference, with no error, with at most one, and so on. An error is another base, a missing one, or one too many."""
+    reached, found = {}, []
+    for errors in range(most_errors + 1):
+        now = {}
+        for shift in range(-errors, errors + 1):  # By how many bases the reference is ahead
+            place = max(reached.get(shift, -1) + 1, reached.get(shift - 1, -1), reached.get(shift + 1, -1) + 1, 0)
+            while place < len(bases) and 0 <= place + shift < len(reference) and bases[place] == reference[place + shift]:
+                place += 1
+            now[shift] = min(place, len(bases))
+        reached = now
+        found.append(max(reached.values()))
+    return found
+
+
+def consensus_line(group, duplicated):
     call = group.best
     supporting = [other for other in group.calls if other.supports]
     info = {"SVTYPE": call.type}
     if call.length:
         info |= {"SVLEN": -call.length if call.type == "DEL" else call.length, "END": call.end}
+    if duplicated:
+        info["DUPLICATED"] = f"{duplicated[0]},{duplicated[1]}"
     names = {caller: [other.id for other in supporting if other.caller == caller] for caller in CALLERS}
     info |= {caller.upper(): ",".join(ids) for caller, ids in names.items() if ids}
     info["ERROR_MODES"] = ",".join(dict.fromkeys(ERROR_MODES[caller] for caller in CALLERS if names[caller]))
@@ -329,7 +388,7 @@ def main():
     with open("consensus.vcf", "w") as output:
         output.write("##fileformat=VCFv4.2\n" + contig_lines(contigs) + HEADER)
         output.write("\t".join(["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", options["sample"]]) + "\n")
-        output.writelines(map(consensus_line, consensus))
+        output.writelines(consensus_line(group, duplicated_bases(group, genome, options)) for group in consensus)
     group_of = {call.key: group for group in groups for call in group.calls}
     with open("raw_calls.tsv", "w") as output:
         output.write("caller\tid\tcontig\tposition\ttype\tlength\tfilter\tgenotype\tconsensus\tstatus\n")

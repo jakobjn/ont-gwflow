@@ -109,12 +109,17 @@ class Depth:
 
     def look_at(self, fields):
         info = info_of(fields)
-        if info.get("SVTYPE") not in ("DEL", "DUP"):
+        kind = info.get("SVTYPE")
+        if "DUPLICATED" in info:  # An insertion that is a second copy of these bases
+            first, end = map(int, info["DUPLICATED"].split(","))
+            kind, start = "DUP", first - 1
+        elif kind in ("DEL", "DUP"):
+            start = int(fields[1])  # The first base after the position, counted from 0
+            end = start + abs(int(info["SVLEN"]))
+        else:
             return
-        start = int(fields[1])  # The first base after the position, counted from 0
-        end = start + abs(int(info["SVLEN"]))
         near = [cnv for cnv in self.cnvs.get(fields[0], []) if shared(cnv, start, end)]
-        same = self.same_event(near, info["SVTYPE"], start, end)
+        same = self.same_event(near, kind, start, end)
         if same:
             says = "changed"
         elif near:

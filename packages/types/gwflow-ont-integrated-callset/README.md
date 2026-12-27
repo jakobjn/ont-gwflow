@@ -67,6 +67,7 @@ The other fields are those of the earlier steps, and the header describes them: 
 - **One event can have several records.** A deletion that the reads show and the read depth too has a `structural` and a `copy_number` record. `SAME_EVENT` links them in both directions. They stay apart, because their
   ends differ. Count or report such an event once.
 - A structural variant has `SVTYPE`, and all except an insertion and a breakend have `END`. Most deletions and insertions have their sequence as alleles, and the others are `<DEL>`, `<DUP>`, or `<INV>`. A breakend has its other side in `ALT`.
+- An insertion with `DUPLICATED` is a second copy of the bases beside it, from the first to the last of these two positions. **Treat it as a duplication of them.** `IN_DUPLICATION` of the variants there names it.
 - A `copy_number` record has no genotype, and neither has one that only a module found. `COPIES` has what each caller of copy-number variants measured. A record that only a module found has no `ERROR_MODES` and no `MERGE`.
 - `MODULES` can be there without the reason `module`: for a variant that contains the whole locus of the module, with both ends far away from it.
 

@@ -123,6 +123,24 @@ def test_every_record_is_answered_or_named_with_the_reason(annotate):
     assert (found["S2"].summary["records"], found["S2"].lines) == (0, {})
 
 
+def copied(first, last, at, name):
+    """The bases from `first` to `last` a second time, as most callers write a short duplication: an insertion at any place of the original."""
+    bases = GENOME.split(">")[1].partition("\n")[2].replace("\n", "")
+    return record("chr21", at, f"{bases[at - 1]}>{bases[at - 1]}{bases[at:last]}{bases[first - 1:at]}", name=name, SVTYPE="INS", END=at, SVLEN=last - first + 1, DUPLICATED=f"{first},{last}")
+
+
+def test_an_insertion_that_is_a_second_copy_of_an_exon_changes_the_exon(annotate):
+    """The insertion alone is in an intron. A copy inside of an exon still says what its bases do to the protein."""
+    exon = (31_667_258 - SOD1, 31_667_375 - SOD1)
+    calls = [copied(exon[0] - 250, exon[1] + 230, exon[0] - 251, "before"), copied(exon[0] - 250, exon[1] + 230, exon[1] + 100, "inside"), copied(exon[0] + 20, exon[0] + 80, exon[0] + 19, "short")]
+    _, found = annotate(S1=calls)
+    result = found["S1"]
+    effects = {name: result.best(name, "SOD1") for name in ("before", "inside", "short")}
+    assert {name: {*effect["consequences"]} for name, effect in effects.items()} == {
+        **dict.fromkeys(("before", "inside"), {"intron_variant", "feature_elongation", "coding_sequence_variant"}), "short": {"frameshift_variant", "feature_elongation", "coding_sequence_variant"}}
+    assert effects["before"]["exon"] == "4/5" and result.summary["annotated"] == 3
+
+
 def test_a_failure_names_no_variant_and_leaves_no_result(annotate):
     records = [record("chr21", 31_667_290 - SOD1, "A>C", name="D91A")]
     broken = gzip.compress(gzip.decompress((DATA / "genes.gff3.gz").read_bytes()).replace(b"\ttranscript\t", b"\tother\t"))

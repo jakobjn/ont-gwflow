@@ -40,7 +40,7 @@ run gets its table as `graph_answers`, and can let more calls pass. So the rule 
 
 ## What the read depth says
 
-It is looked up for each deletion and duplication of the consensus. The answer is in `DEPTH`.
+It is looked up for each deletion and duplication of the consensus. An insertion with `DUPLICATED` is a duplication of these bases. The answer is in `DEPTH`.
 
 | `DEPTH` | Meaning | Evidence |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ It is looked up for each deletion and duplication of the consensus. The answer i
 - The callers judge whole chromosomes. A chromosome that was judged can have parts without reads, such as the centromere, and `no_change` means little there.
 - **A copy-number variant is always a record of its own**, also if a structural variant is the same event. Both name the other in `SAME_EVENT`, and have the same evidence. The ends of the
   structural variant are exact, and those of the copy-number variant are the ends of bins.
-- An inversion, an insertion, and a breakend have no `DEPTH`.
+- An inversion, an insertion of other bases, and a breakend have no `DEPTH`.
 
 ## What the graph says
 

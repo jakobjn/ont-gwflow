@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:ranking:2",
+  "$id": "urn:ont-gwflow:ranking:3",
   "title": "How the candidates of one sample were ranked",
   "description": "What the ranking used, what it could not use, and what became of every record.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "sample", "records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "parents", "genes_not_found", "not_used", "rules", "limits", "limitations"],
   "properties": {
-    "schema_version": {"const": 2},
+    "schema_version": {"const": 3},
     "sample": {"description": "The sample, without the arm.", "type": "string", "minLength": 1},
     "records": {"description": "The records of the integrated callset. It is the sum of the candidates that are variants, and of not_ranked.", "type": "integer", "minimum": 0},
     "candidates": {
