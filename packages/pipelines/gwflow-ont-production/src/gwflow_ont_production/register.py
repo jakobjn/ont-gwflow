@@ -7,9 +7,12 @@ from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, Pan
 from gwflow_ont_backbone import Reference as MergeReference
 from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters
+from gwflow_ont_family_result import FamilyResult
 from gwflow_ont_gated_alignment import GateParameters, GateReferences, gated_alignment
 from gwflow_ont_gated_calls import CallerParameters, CallReferences, gated_calls
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
+from gwflow_ont_inheritance import Person
+from gwflow_ont_inheritance import Reference as FamilyReference
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_integration import Evidence, IntegrationParameters, integration
 from gwflow_ont_integration import Reference as IntegrationReference
@@ -28,22 +31,23 @@ from gwflow_ont_science_profile import provisional_parameters, science_parameter
 from gwflow_ont_sv_evidence import SvParameters, SvReferences
 from gwflow_ont_targeted_modules import ModuleParameters, ModuleReferences, not_assessed, targeted_modules
 
+from .families import Families, FinishedSample
 from .manifest import accepted_models, caller_model, referral_file
 from .review import Reviews
 from .validate import describe
 
 CALLERS = "deepvariant", "longcalld", "sv", "cnv"  # These stages, and the gate `calls`, are one Composite Task
-STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "modules", "integration", "annotation", "review", "report"
+STAGES = "intake", "align", *CALLERS, "calls", "backbone", "phase", "haplotag", "modules", "integration", "family", "annotation", "review", "report"
 CALLSET_FILES = [field.name for field in fields(IntegratedCallset) if field.name != "key"]
 ARM = "A3"  # The alignment that the callers use: minimap2, until the benchmark decides
 
 
 def register_production(workflow, manifest, *, bundle, resources, images=None, reviews, referrals, release_manifest=None):
-    """Register the Tasks of every open sample.
+    """Register the Tasks of every open sample, and of every family whose proband is open.
 
     `bundle` is the reference bundle. `resources` holds the cores, memory, and walltime of every stage, and `images` names
     local images by stage. For a stage that is a Composite Task, both are keyed by child too. `reviews` is the directory of the
-    signed review records. This writes the referral of each sample into the directory `referrals`, for the annotation. `release_manifest` is the manifest of this release, which names the bundle that it expects, and can hold an acceptance record.
+    signed review records. This writes the referral of each sample, and what the run manifest says about its parents, into files in the directory `referrals`. `release_manifest` is the manifest of this release, which names the bundle that it expects, and can hold an acceptance record.
     """
     if resources.keys() != set(STAGES):
         raise ValueError(f"Provide resources for exactly {', '.join(STAGES)}, not {', '.join(resources)}")
@@ -93,14 +97,19 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
 
     phase_reference, phased_genes = PhaseReference(fasta, fai), GeneAnnotation(bundle.path("genes_gff3"), par_regions)
     phase_parameters = PhaseParameters(**science_parameters("phase"))
-    # A place has an answer from the same quality on that the gate counts as callable.
-    integration_parameters = IntegrationParameters(science_parameters("calls_gate")["min_callable_genotype_quality"], **science_parameters("integration"))
+    # A place has an answer, and a genotype of a parent counts, from the same quality on that the gate counts as callable.
+    min_genotype_quality = science_parameters("calls_gate")["min_callable_genotype_quality"]
+    integration_parameters = IntegrationParameters(min_genotype_quality, **science_parameters("integration"))
     integration_resources = IntegrationResources(**resources["integration"])
+    families = Families.prepare(
+        referrals, reference=FamilyReference(fasta, fai, bundle.path("tandem_repeats_bed"), par_regions), min_genotype_quality=min_genotype_quality,
+        parameters=science_parameters("family"), resources=resources["family"], images=images.get("family", {}))
     # A tool whose files the bundle lacks does not run. The ranked result says so, and has the version and the terms of each file.
     annotation_references = replace(_references(AnnotationReferences, bundle), sources={name: file.source for name, file in bundle.files.items() if file.source})
     annotation_parameters = AnnotationParameters.from_profile(science_parameters("annotation"))
     phase_resources, haplotag_resources = PhaseResources(**resources["phase"]), HaplotagResources(**resources["haplotag"])
 
+    results, finished = {}, {}
     for sample in manifest.open_samples:
         reads, read_metrics = {}, {}
         for run in sample.runs:
@@ -178,19 +187,30 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
             ),
             alias="integration", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/integration",
         ).outputs
+        found = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
+        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged), ("modules", modules), ("integration", integrated):
+            found |= {f"{stage}/{name}": output for name, output in outputs.items()}
+        results[sample.key] = found
+        finished[sample.key] = FinishedSample(
+            Person(IntegratedCallset(f"{sample.key}.{ARM}", **{name: integrated[name] for name in CALLSET_FILES}), AlignedSample(f"{sample.key}.{ARM}", haplotagged["bam"], haplotagged["bai"])),
+            candidates=called["sv_sniffles2_snf"])
+
+    samples = {sample.key: sample for sample in manifest.samples}
+    compared = {family.proband: families.register(workflow, family, ARM, samples, finished) for family in manifest.families if family.proband in finished}
+    for sample in manifest.open_samples:
+        of_family = compared.get(sample.key, {})
+        parents = FamilyResult(f"{sample.key}.{ARM}", **{name: output for name, output in of_family.items() if name != "versions"}) if of_family else None
         ranked = workflow.task(
             annotation(
-                callset=IntegratedCallset(f"{sample.key}.{ARM}", **{name: integrated[name] for name in CALLSET_FILES}),
-                referral=referral_file(referrals, sample), references=annotation_references, parameters=annotation_parameters,
-                resources=resources["annotation"], images=images.get("annotation"),
+                callset=finished[sample.key].person.calls, referral=referral_file(referrals, sample), family=parents,
+                references=annotation_references, parameters=annotation_parameters, resources=resources["annotation"], images=images.get("annotation"),
             ),
             alias="annotation", key=f"{sample.key}.{ARM}", result_dir=f"{sample.key}/{ARM}/annotation",
         ).outputs
         # The reviewers see all results in here, so those of a new Task belong here too.
-        results = {f"align/{name}": output for name, output in aligned.items()} | {_result(name): output for name, output in called.items()}
-        for stage, outputs in ("backbone", merged), ("phase", phased), ("haplotag", haplotagged), ("modules", modules), ("integration", integrated), ("annotation", ranked):
-            results |= {f"{stage}/{name}": output for name, output in outputs.items()}
-        reviews.register(workflow, sample, ARM, results)
+        for stage, outputs in ("family", of_family), ("annotation", ranked):
+            results[sample.key] |= {f"{stage}/{name}": output for name, output in outputs.items()}
+        reviews.register(workflow, sample, ARM, results[sample.key])
 
 
 def _for_calls(settings):

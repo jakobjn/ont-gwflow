@@ -7,7 +7,7 @@ Calls structural variants of nanopore reads with Sniffles2 2.8.1.
 | Outputs | File | Content |
 | --- | --- | --- |
 | `vcf`, `tbi` | `sv.vcf.gz` | The calls of Sniffles2 as it wrote them, without the date in the header |
-| `snf` | `sv.snf` | Sniffles2's own file with all candidates, for calling a family together |
+| `snf` | `sv.snf` | Sniffles2's own file with all candidates, for `sniffles2_joint` |
 | `versions` | `versions.json` | The version of Sniffles2 |
 
 - `tandem_repeats` is a BED file, not compressed, with the tandem repeats of the reference. Sniffles2 then groups the reads inside a repeat in another way. The bundle for GRCh38 has the one
@@ -16,6 +16,23 @@ Calls structural variants of nanopore reads with Sniffles2 2.8.1.
 - The sample name in the VCF is the first part of the alignment's key: `S1` for `S1.A3`.
 - The job fails if the alignment is damaged. Sniffles2 itself reports success if it cannot read one chromosome, and leaves out its variants.
 - The same alignment always gives the same VCF file.
+
+## Call a family together
+
+`sniffles2_joint(candidates={"S1": ..., "S2": ..., "S3": ...}, reference=, resources=JointResources(...), image=)` takes the `snf` of each person by the name of the sample, and retains `joint.vcf.gz` with its
+index and `versions.json`. The VCF has one column for each person, in the order of `candidates`. It has a variant if the filters of Sniffles2 accept it in at least one of them. **So it also has the
+variants that only one parent has.** Do not give it to a reader of the child's results.
+
+Read the numbers of a person with care:
+
+- **"0 reads" does not mean that no read has the variant.** Sniffles2 writes that if the person has no candidate there. With one read that has the variant, there is no candidate. We saw candidates from two
+  reads on. For some of our invented parents with two or three such reads, the joint call still said "0 reads".
+- The Task sets `--combine-support-threshold 1`. With the default of 3, a parent whose candidate has two reads looks like a parent without the variant.
+- `./.` with 0 reads means that Sniffles2 has no depth for this person at this place. It has none in a stretch of 100 kb without any candidate, even if there are many reads.
+- **It leaves out every breakend (`BND`).** Version 2.8.1 calls them in one person, but wrote none for three people who share a translocation and an inversion. So a joint call never answers whether a
+  translocation is inherited.
+
+The job fails if Sniffles2 cannot read a file of candidates. Sniffles2 itself reports success then, and leaves out the variants of a chromosome.
 
 ## What Sniffles2 does not do
 
@@ -58,6 +75,7 @@ They have no defaults, because they belong to the science profile of a pipeline.
 ## What was tested
 
 - The tests run Sniffles2 on invented reads with 1% errors. They compare every record with the planted variants: deletions, insertions, a tandem duplication, an inversion, and both kinds of translocation.
+- They call an invented child and two invented parents together, and compare the genotypes with the planted variants. They also show the limits of the section above.
 - **It has not run on a whole genome**, and the accuracy was not measured. The default resources are estimates.
 
 ## Privacy

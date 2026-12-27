@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 18
+version = 19
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -329,6 +329,50 @@ name = "check"
 reason = "There is only one kind of evidence for this variant, or something contradicts it."
 tiers = ["check"]
 
+# Whether the samples of a family fit together. The quality from which a genotype counts is `min_callable_genotype_quality` of the gate below. The README of gwflow-ont-inheritance explains
+# the method, and has the measurements. **These limits need the reads of a real family at several depths before the first patient.**
+#
+# "HG02024" is a daughter with her mother and her father (HG02025 and HG02026) of the 1000 Genomes ONT project, in the same public callsets that the gate below used. We counted single-base
+# variants with a quality of at least 20. "GIAB" is the benchmark v4.2.1 of the two families of Genome in a Bottle.
+[family.provisional.check]
+# A part of this length has a median of 200 variants that count in HG02024.
+part_length = 500000
+# An assumption. With 20 variants and the error rate below, chance alone takes a true parent above `max_shared_errors` in 1 of 4000 parts. In HG02024, 5400 of 5500 parts have as many.
+min_informative = 20
+# An assumption: about a fifth of a genome. With fewer parts, nobody can tell.
+min_parts = 1000
+# In HG02024, a parent and the daughter differ at 1.6% of these variants over the whole genome, and the two parents from each other at 28%. The limit is about the middle. In GIAB, the parents of HG002 differ from
+# each other at 26% to 39%, by the other parent's variants.
+max_shared_errors = 0.15
+# The share of parts without a copy in common. In HG02024, it was 0.02 for each parent, and 0.58 for strangers. In our invented families, it was 0 for a parent and at least 0.19 for a brother.
+# By descent, brothers and sisters have no copy in common in a quarter of the genome, and an uncle and a nephew in half of it. Between the two limits, nobody can tell.
+fits_up_to = 0.05
+does_not_fit_from = 0.1
+# In GIAB, a parent and a child have the same genotype at 0.50 to 0.52 of the variants that at least one of them has on one of two copies, and strangers at 0.28. The same person has it at all of
+# them, apart from errors. The limit is a little above the middle.
+max_equal_share = 0.8
+# An assumption: 10 million bases. With these two values, no part of HG02024 looked as if one parent gave nothing, and 99% of the genome did so for strangers.
+segment_parts = 20
+min_segment_share = 0.1
+
+# What the calls and the reads of the parents say about each variant.
+[family.provisional.compare]
+# The same distance as in the integration.
+max_distance = 500
+# The default of `truvari bench` 5.5.0: --pctsize.
+min_similarity = 0.7
+# An assumption: two calls are the same if they share half of the longer one.
+min_overlap = 0.5
+# An assumption. A read with a lower mapping quality fits another place nearly as well. minimap2 gives a quality from 0 to 60.
+min_mapping_quality = 5
+# From this length of a run of one base, the errors of nanopore reads grow. It only decides the order of the variants that can be new.
+long_run = 7
+# Assumptions. Up to 10 variants beside a variant vote for the parent who gave the copy. A wrong phase or a wrong genotype outvotes nobody alone.
+votes_each_side = 5
+min_agreement = 0.8
+# Only these modules have findings that are no variants and that a parent can also have. The homozygosity says something about one person alone, and the module of the methylation is for research.
+modules = ["repeats", "parakit", "mitoscope"]
+
 # The annotation and the ranking of the candidates. The ranked result names each tool that did not run, with the reason. Without the last three, the ranking is complete, but it knows less.
 [annotation]
 with_vep = true
@@ -408,6 +452,9 @@ common = -6
 every_copy = 2
 other_copy = 3
 maybe_other_copy = 1
+# Both parents were looked at, and neither has it. A child has about one new variant that changes a protein, so this says as much as a second hit. But most of the calls that seem to be new are
+# errors, so it never makes a candidate alone.
+new = 3
 # Two calls in one codon can have another effect together.
 same_codon = 1
 # Less sure, but never hidden.

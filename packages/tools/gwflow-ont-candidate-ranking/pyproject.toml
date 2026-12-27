@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
-dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-annotation-result==0.1.0", "gwflow-ont-integrated-callset==0.1.0", "gwflow-ont-ranked-candidates==0.1.0", "gwflow-ont-samples==0.1.0"]
+dependencies = ["gwflow>=1.2.0,<2", "gwflow-ont-annotation-result==0.1.0", "gwflow-ont-family-result==0.1.0", "gwflow-ont-integrated-callset==0.1.0", "gwflow-ont-ranked-candidates==0.1.0", "gwflow-ont-samples==0.1.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

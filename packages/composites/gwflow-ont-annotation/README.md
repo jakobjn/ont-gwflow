@@ -18,10 +18,11 @@ Without VEP, only large variants in a gene and what another tool speaks for can 
 
 ## Inputs
 
-`annotation(callset=, referral=, references=, parameters=, resources=, images=)`
+`annotation(callset=, referral=, references=, parameters=, resources=, family=None, images=)`
 
 - `callset` is an [IntegratedCallset](../../types/gwflow-ont-integrated-callset).
 - `referral` is a JSON file with `hpo_terms`, a list, and `gene_panel`, a name or null. It is a file because other users can read a command.
+- `family` is the [FamilyResult](../../types/gwflow-ont-family-result) of the proband of a family. Only the ranking reads it, so the other tools do not wait for the parents.
 - `AnnotationReferences(...)` has the names of a reference bundle. Only the genome and its index are required. `sources` has the version, the note, and any doubt about clinical use of each file by its name, and the ranked result lists them.
 - `AnnotationParameters.from_profile(table)` reads a switch such as `with_annotsv`, and a table for each child, as in the [example](example/profile.toml). Nothing has a default.
 - `resources` and `images` are mappings by child, with plain options as in a site profile. The resources of a tool that does not run may stay.

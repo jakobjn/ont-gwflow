@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "sex_chromosomes": "XY",
+  "copies": [
+    {
+      "name": "chr1",
+      "copies": 2
+    },
+    {
+      "name": "chr2",
+      "copies": 2
+    },
+    {
+      "name": "chr3",
+      "copies": 2
+    },
+    {
+      "name": "chr4",
+      "copies": 2
+    },
+    {
+      "name": "chr5",
+      "copies": 2
+    },
+    {
+      "name": "chr6",
+      "copies": 2
+    },
+    {
+      "name": "chr7",
+      "copies": 2
+    },
+    {
+      "name": "chr8",
+      "copies": 2
+    },
+    {
+      "name": "chr9",
+      "copies": 2
+    },
+    {
+      "name": "chr10",
+      "copies": 2
+    },
+    {
+      "name": "chr11",
+      "copies": 2
+    },
+    {
+      "name": "chr12",
+      "copies": 2
+    },
+    {
+      "name": "chr13",
+      "copies": 2
+    },
+    {
+      "name": "chr14",
+      "copies": 2
+    },
+    {
+      "name": "chr15",
+      "copies": 2
+    },
+    {
+      "name": "chr16",
+      "copies": 2
+    },
+    {
+      "name": "chr17",
+      "copies": 2
+    },
+    {
+      "name": "chr18",
+      "copies": 2
+    },
+    {
+      "name": "chr19",
+      "copies": 2
+    },
+    {
+      "name": "chr20",
+      "copies": 2
+    },
+    {
+      "name": "chr21",
+      "copies": 2
+    },
+    {
+      "name": "chr22",
+      "copies": 2
+    },
+    {
+      "name": "chrX",
+      "copies": 1
+    },
+    {
+      "name": "chrY",
+      "copies": 1
+    },
+    {
+      "name": "pseudoautosomal",
+      "copies": 2
+    }
+  ],
+  "modules": []
+}

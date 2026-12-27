@@ -3,6 +3,7 @@
 import csv
 from collections import defaultdict
 from dataclasses import dataclass, field
+from itertools import repeat
 
 LONG = 100  # Longer alleles are only in the callset.
 CLASSES = "small", "structural", "copy_number"
@@ -10,12 +11,13 @@ ONE_COPY = {"0", "1"}  # Where a gene has no other copy, unless a duplication ad
 LIMITATIONS = [
     "The points and the limits are provisional. The laboratory has not validated them, so the rank is an order for reading and no classification.",
     "No tool here judges a change of the splicing deep in an intron, or a change of an enhancer or of another regulatory element. Such variants are only in annotated.vcf.gz.",
-    "The ranking does not know the parents or other relatives, so a new variant looks like an inherited one.",
     "Two candidates in one gene are only on different copies for sure if the phase between them is right. The weakest link of the phase in the gene is beside them.",
     "The points do not depend on the share of the molecules of chrM or of the cells with the variant.",
     "The files of the databases do not say where their makers could look. So a variant that is in none of them is not known to be rare, above all in a sequence that the genome has several times.",
     "VEP judges each variant alone. Two variants in one codon are marked. Two insertions or deletions in one gene that keep the reading frame together are not noticed.",
 ]
+
+WITHOUT_PARENTS = "The ranking does not know the parents or other relatives, so a new variant looks like an inherited one."
 
 
 def main(options):
@@ -165,6 +167,41 @@ class Knowledge:
         return terms, linked, inheritance
 
 
+class Parents:
+    """What the parents say about each record. They say nothing if none was compared, and a comparison that the laboratory withholds looks the same."""
+
+    def __init__(self, given):
+        document = json.loads(Path("family.json").read_text()) if given else {"text": None, "parents": [], "limitations": []}
+        self.compared = [parent["parent"] for parent in document["parents"] if parent["compared"]]
+        self.limitations = document["limitations"]
+        reasons = [parent["reason"]["text"] for parent in document["parents"] if parent["reason"]]
+        self.missing = " ".join(reasons) or (None if self.compared else document["text"])
+
+    def answers(self):
+        """The ID of one record after the other with its answers. origins.vcf.gz has the records of the callset in the same order."""
+        if not self.compared:
+            yield from repeat((None, None))
+        with decompressed("origins.vcf.gz") as lines:
+            for line in lines:
+                if not line.startswith("#"):
+                    fields = line.rstrip("\n").split("\t")
+                    yield fields[2], dict(item.partition("=")[::2] for item in fields[7].split(";"))
+
+
+def why_new(answers):
+    said = []
+    for parent in ("mother", "father"):
+        answer, reads = answers[parent.upper()], answers.get(f"{parent.upper()}_READS")
+        if answer == "no_copy":
+            said.append(f"the {parent} gives no copy of this place")
+        elif reads:
+            _, reference, _ = map(int, reads.split(","))
+            said.append(f"the {parent} has {reference} {'read' if reference == 1 else 'reads'} like the reference and none that shows it")
+        else:
+            said.append(f"the {parent} does not have it")
+    return f"It can be new: {', and '.join(said)}. This is no proof"
+
+
 def without_version(gene):
     """ENSG00000182378.15_PAR_Y is ENSG00000182378_PAR_Y. VEP and the annotation of the callset can have different versions of a gene."""
     return re.sub(r"\.[0-9]+", "", gene, count=1)
@@ -222,6 +259,7 @@ class Candidate:
     id: str
     place: tuple
     record: Record | None = None
+    parents: dict | None = None  # The fields of its record in origins.vcf.gz
     finding: dict | None = None
     reasons: list = field(default_factory=list)
     genes: dict = field(default_factory=dict)
@@ -284,6 +322,7 @@ class Ranking:
         self.duplications = defaultdict(list)  # The records of each contig, in any tier and also from the read depth
         self.other_calls = defaultdict(lambda: [0, 0])  # The calls in each gene that are no candidates, and how many of them are frequent
         self.tools = [Tool(name, why_not) for name, why_not in options["tools"].items()]
+        self.parents = Parents(options["family"])
         self.findings = json.loads(Path("findings.json").read_text())
         self.by_finding = {finding["id"]: (module, locus, finding) for module in self.findings["modules"] for locus in module["loci"] for finding in locus["findings"] or ()}
 
@@ -305,6 +344,7 @@ class Ranking:
 
     def read_callset(self, output):
         streams = [(tool, stream, next(stream, None)) for tool in self.tools for stream in [tool.lines()]]
+        answers = self.parents.answers()
         with decompressed("integrated.vcf.gz") as lines:
             for line in lines:
                 if line.startswith("##contig"):
@@ -320,11 +360,16 @@ class Ranking:
                     if following and following["id"] == record.id:
                         said[tool.name] = following
                         streams[index] = tool, stream, next(stream, None)
-                output.write(self.judge(record, said))
+                name, of_parents = next(answers, ("", None))
+                if name not in (None, record.id):
+                    raise Refused("The result about the parents has other records than the callset")
+                output.write(self.judge(record, said, of_parents))
+        if self.parents.compared and next(answers, None):
+            raise Refused("The result about the parents has other records than the callset")
         if behind := [tool.name for tool, _, following in streams if following]:
             raise Refused(f"The result of {', '.join(behind)} has records that the callset does not have, or has them in another order")
 
-    def judge(self, record, said):
+    def judge(self, record, said, of_parents):
         """Add a candidate if there is a reason to. Return the line of the record for the annotated callset."""
         if record.type == "DUP":
             self.duplications[record.contig].append(record)
@@ -332,7 +377,7 @@ class Ranking:
         states = [(tool, *tool.state(record, tool.name in said)) for tool in self.tools]
         vep = next(((state, why) for tool, state, why in states if tool.name == "vep"), ("not_run", "This pipeline has no VEP."))
         known = said.get("known_variants", {})
-        candidate = Candidate(record.id, (self.order[record.contig], record.position), record, frequencies=self.frequencies(record, known), clinvar=known.get("clinvar", []))
+        candidate = Candidate(record.id, (self.order[record.contig], record.position), record, of_parents, frequencies=self.frequencies(record, known), clinvar=known.get("clinvar", []))
         for effect in effects:
             self.touch(candidate, effect["gene_id"], effect["gene_name"]).transcripts.append(effect)
         reasons = [*self.effects(record, candidate, vep), *self.clinvar(candidate), *self.module_findings(candidate), *self.statements(candidate, said)]
@@ -462,6 +507,8 @@ class Ranking:
             known = self.options["why_check"]
             why = "; ".join(known.get(name, f"{name}, which this version cannot explain") for name in record.listed("WHY_CHECK")) or "it gives no reason"
             candidate.reasons.append(self.reason("check", f"The callset is not sure about it: {why}", "integration"))
+        if candidate.parents and candidate.parents["ORIGIN"] == "new":
+            candidate.reasons.append(self.reason("new", why_new(candidate.parents), "inheritance"))
         self.gene_reasons(candidate)
         self.candidates[candidate.id] = candidate
 
@@ -540,9 +587,9 @@ class Ranking:
                 for other, _ in places:
                     if other is candidate or other.id in [entry["id"] for entry in gene.same_codon]:
                         continue
-                    phase, text = phase_between(candidate.record, other.record, self.duplications_at(candidate.record, other.record))
-                    if phase != "other_copy":
-                        gene.same_codon.append({"id": other.id, "phase": phase, "text": text})
+                    beside = self.copies_of(candidate, other, *phase_between(candidate.record, other.record, self.duplications_at(candidate.record, other.record)))
+                    if beside["phase"] != "other_copy":
+                        gene.same_codon.append(beside)
         for name, (candidate, states, why) in self.pending.items():
             if any(gene.same_codon for gene in candidate.genes.values()):
                 self.complete(candidate, [], states)
@@ -568,6 +615,27 @@ class Ranking:
                     found.add(duplication.id)
         return sorted(found)
 
+    def copies_of(self, candidate, other, reads_say, text):
+        """The entry about the other one of two candidates: whether both are on the same copy, and who says so. If the reads and the parents contradict each other, nobody knows it."""
+        parents_say = None
+        if self.parents.compared:
+            copies = [one.parents and one.parents.get("COPY") for one in (candidate, other)]
+            if None in copies:
+                parents_say = "unknown"
+            elif "both" in copies or copies[0] == copies[1]:
+                parents_say = "same_copy"
+            else:
+                parents_say = "other_copy"
+        phase = reads_say
+        if parents_say in ("same_copy", "other_copy"):
+            places = {"mother": "on the copy from the mother", "father": "on the copy from the father", "both": "on both copies"}
+            text += f" By the parents, {candidate.id} is {places[copies[0]]}, and {other.id} is {places[copies[1]]}."
+            if reads_say == "unknown":
+                phase = parents_say
+            elif reads_say != parents_say:
+                phase, text = "unknown", f"The reads and the parents contradict each other. {text}"
+        return {"id": other.id, "phase": phase, "reads_say": reads_say, "parents_say": parents_say, "text": text}
+
     def partner_of(self, candidate, other, gene):
         """What is known about two candidates in one gene. None if they are the same event, or if there is no other copy to hit."""
         records = [one.record for one in (candidate, other) if one.record]
@@ -581,14 +649,13 @@ class Ranking:
                 return None
             for inside, deletion in ((ours, theirs), (theirs, ours)):
                 if deletion.id in inside.listed("IN_DELETION") and inside.info["ZYGOSITY"] in ("hemizygous", "homozygous_or_hemizygous"):
-                    return {"id": other.id, "phase": "other_copy", "text": f"{inside.id} is seen inside of the deletion {deletion.id}, so it is on the copy without the deletion."}
+                    return self.copies_of(candidate, other, "other_copy", f"{inside.id} is seen inside of the deletion {deletion.id}, so it is on the copy without the deletion.")
         if any(record.info["ZYGOSITY"] in ON_EVERY_COPY for record in records):
             return None  # One of them needs no second hit.
         if len(records) < 2:
             finding = candidate if candidate.record is None else other
-            return {"id": other.id, "phase": "unknown", "text": f"{finding.id} is a finding, and nothing says on which copy it is."}
-        phase, text = phase_between(ours, theirs, duplications)
-        return {"id": other.id, "phase": phase, "text": text}
+            return self.copies_of(candidate, other, "unknown", f"{finding.id} is a finding, and nothing says on which copy it is.")
+        return self.copies_of(candidate, other, *phase_between(ours, theirs, duplications))
 
     def link_partners(self):
         hits = defaultdict(list)
@@ -609,7 +676,8 @@ class Ranking:
             for gene in candidate.genes.values():
                 by_phase = {phase: [partner["id"] for partner in gene.partners if partner["phase"] == phase] for phase in ("other_copy", "unknown")}
                 if others := by_phase["other_copy"]:
-                    gene.reasons.append(self.reason("other_copy", f"The other copy of {gene.name} has {', '.join(others)}", "integration", gene))
+                    by_reads = any(partner["reads_say"] == "other_copy" for partner in gene.partners if partner["phase"] == "other_copy")
+                    gene.reasons.append(self.reason("other_copy", f"The other copy of {gene.name} has {', '.join(others)}", "integration" if by_reads else "inheritance", gene))
                 elif gene.hit and candidate.record and candidate.record.info["ZYGOSITY"] in ON_EVERY_COPY:
                     gene.reasons.append(self.reason("every_copy", f"Every copy of {gene.name} has it: {candidate.record.info['ZYGOSITY'].replace('_', ' ')}", "integration", gene))
                 elif others := by_phase["unknown"]:
@@ -684,7 +752,7 @@ class Ranking:
 
 
 def phase_between(ours, theirs, duplications):
-    """Whether two records are on the same copy, and who says so. A phase knows two sides, so it cannot tell three copies apart."""
+    """Whether two records are on the same copy by the callset, and why. A phase knows two sides, so it cannot tell three copies apart."""
     everywhere = [record.id for record in (ours, theirs) if record.info["ZYGOSITY"] in ON_EVERY_COPY]
     if everywhere:
         return "same_copy", f"{' and '.join(everywhere)} {'is' if len(everywhere) == 1 else 'are'} on every copy."
@@ -717,9 +785,15 @@ def write_candidates(ranked, ranking):
             document = {
                 "id": candidate.id, "kind": "variant" if candidate.record else "finding", "rank": rank, "points": candidate.points, "gene": best and best.id,
                 "reasons": sorted_reasons(candidate.reasons + (best.reasons if best else [])), "variant": candidate.record and variant(candidate.record), "finding": candidate.finding,
+                "parents": candidate.parents and what_the_parents_say(candidate.parents),
                 "genes": [gene_entry(gene, ranking) for gene in sorted(candidate.genes.values(), key=lambda gene: (gene is not best, -gene.points))],
                 "frequencies": candidate.frequencies, "clinvar": candidate.clinvar, "tools": candidate.tools}
             output.write(json.dumps(document, ensure_ascii=False, allow_nan=False) + "\n")
+
+
+def what_the_parents_say(answers):
+    return {"origin": answers["ORIGIN"], "mother": answers["MOTHER"], "father": answers["FATHER"], "notes": [note for note in answers.get("PARENT_NOTES", "").split(",") if note],
+            "copy": answers.get("COPY"), "copy_by": answers.get("COPY_BY")}
 
 
 def variant(record):
@@ -779,6 +853,9 @@ def write_ranking(options, ranking, knowledge):
     if strangers:
         missing("genes", "The annotation of the callset does not have these genes of the tools or of the modules, so nobody knows whether they were looked at, and their panel and HPO terms are unknown: "
                 f"{', '.join(gene['gene_name'] for gene in strangers)}.")
+    parents = ranking.parents
+    if parents.missing:
+        missing("parents", parents.missing)
     for tool in ranking.tools:
         if tool.why_not is not None:
             missing("tool", tool.why_not, tool.name)
@@ -799,10 +876,12 @@ def write_ranking(options, ranking, knowledge):
     rules += [{"rule": rule, "case": case, "points": points, "text": options["rules"][rule]}
               for rule, cases in (("consequence", options["consequences"]), ("module_finding", options["findings"])) for case, points in cases.items()]
     document = {
-        "schema_version": 1, "sample": options["sample"], "records": ranking.records, "candidates": {"variant": variants, "finding": len(ranking.candidates) - variants}, "not_ranked": ranking.not_ranked,
-        "tools": [tool_summary(tool) for tool in ranking.tools], "databases": databases, "hpo_terms": knowledge.terms, "gene_panel": knowledge.panel, "genes_not_found": strangers,
+        "schema_version": 2, "sample": options["sample"], "records": ranking.records, "candidates": {"variant": variants, "finding": len(ranking.candidates) - variants}, "not_ranked": ranking.not_ranked,
+        "tools": [tool_summary(tool) for tool in ranking.tools], "databases": databases, "hpo_terms": knowledge.terms, "gene_panel": knowledge.panel,
+        "parents": {"compared": parents.compared, "limitations": parents.limitations} if parents.compared else None, "genes_not_found": strangers,
         "not_used": not_used, "rules": rules,
-        "limits": {name: options[name] for name in ("frequent_share", "common_share", "min_number", "top_places")}, "limitations": LIMITATIONS}
+        "limits": {name: options[name] for name in ("frequent_share", "common_share", "min_number", "top_places")},
+        "limitations": LIMITATIONS if parents.compared else [*LIMITATIONS, WITHOUT_PARENTS]}
     if ranking.records != variants + sum(ranking.not_ranked.values()):
         raise RuntimeError("The numbers of the records do not add up")
     Path("ranking.json").write_text(json.dumps(document, indent=2, ensure_ascii=False, allow_nan=False) + "\n")

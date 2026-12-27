@@ -7,6 +7,7 @@ from pathlib import Path
 
 from gwflow import Task, task_template
 from gwflow_ont_annotation_result import ANNOTATION_PROGRAM, AnnotationFiles
+from gwflow_ont_family_result import FamilyResult
 from gwflow_ont_integrated_callset import WHY_CHECK
 from gwflow_ont_ranked_candidates import INFO, RULES
 
@@ -57,21 +58,27 @@ def candidate_ranking(
     knowledge: GeneKnowledge,
     databases: Sequence[Database],
     parameters: RankingParameters,
+    family: FamilyResult | None = None,
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
     """Retain the ranked candidates of one sample, with the reasons for each place, and every other call with the reason why it is none.
 
     `referral` is a JSON file with `hpo_terms` and `gene_panel`. It is an input and no parameter, because other users can read a command.
+    `family` is what the parents say about the sample, for the proband of a family.
     """
     for record, kind in ((annotations, Annotations), (knowledge, GeneKnowledge), (parameters, RankingParameters), (resources, Resources), *((database, Database) for database in databases)):
         if not isinstance(record, kind):
             raise TypeError(f"Expected {kind.__name__}")
+    if family is not None and not isinstance(family, FamilyResult):
+        raise TypeError("Expected FamilyResult")
     if not referral:
         raise ValueError("Provide the file with the referral of the sample")
     callset = annotations.callset
     staged = {"integrated.vcf.gz": callset.vcf, "findings.json": callset.findings, "genes.tsv": callset.genes, "referral.json": referral}
     staged |= {KNOWLEDGE[field.name]: getattr(knowledge, field.name) for field in fields(knowledge) if getattr(knowledge, field.name)}
+    if family:
+        staged |= {"family.json": family.family} | ({"origins.vcf.gz": family.origins} if family.origins else {})
     why_not = {}
     for name in TOOLS:
         given = annotations.tools[name]
@@ -82,7 +89,7 @@ def candidate_ranking(
     target = task.target("rank", inputs=[*staged.values()], stage_as=staged, outputs=[*RETAINED.values()], cores=1, memory=resources.memory, walltime=resources.walltime,
                          image=_image(image))
     target << _command({
-        "sample": callset.key.partition(".")[0], "tools": why_not, "files": [name for name in KNOWLEDGE if getattr(knowledge, name)],
+        "sample": callset.key.partition(".")[0], "tools": why_not, "family": family is not None, "files": [name for name in KNOWLEDGE if getattr(knowledge, name)],
         "databases": [asdict(database) | {"used": database.version is not None} for database in databases], "info": INFO, "rules": RULES, "why_check": WHY_CHECK,
         **{name: dict(value) if isinstance(value, Mapping) else value for name, value in ((field.name, getattr(parameters, field.name)) for field in fields(parameters))}})
     for name, path in RETAINED.items():

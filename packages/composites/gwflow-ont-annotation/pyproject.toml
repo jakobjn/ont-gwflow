@@ -16,6 +16,7 @@ dependencies = [
     "gwflow-ont-annotsv==0.1.0",
     "gwflow-ont-candidate-ranking==0.1.0",
     "gwflow-ont-exomiser==0.1.0",
+    "gwflow-ont-family-result==0.1.0",
     "gwflow-ont-integrated-callset==0.1.0",
     "gwflow-ont-known-variants==0.1.0",
     "gwflow-ont-ranked-candidates==0.1.0",

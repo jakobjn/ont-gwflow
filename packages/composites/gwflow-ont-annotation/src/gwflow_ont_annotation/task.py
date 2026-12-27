@@ -6,6 +6,7 @@ from gwflow_ont_annotsv import Annotations as AnnotsvAnnotations
 from gwflow_ont_annotsv import annotsv
 from gwflow_ont_candidate_ranking import TOOLS, Annotations, GeneKnowledge, candidate_ranking
 from gwflow_ont_exomiser import Data, exomiser
+from gwflow_ont_family_result import FamilyResult
 from gwflow_ont_integrated_callset import IntegratedCallset
 from gwflow_ont_known_variants import Collections, known_variants
 from gwflow_ont_svanna import Database as SvannaDatabase
@@ -32,16 +33,19 @@ def annotation(
     references: AnnotationReferences,
     parameters: AnnotationParameters,
     resources: Mapping[str, Mapping[str, object]],
+    family: FamilyResult | None = None,
     images: Mapping[str, object] | None = None,
 ) -> CompositeTask:
     """Annotate the integrated callset of one sample offline, and retain its ranked candidates with the reasons for each place.
 
     `referral` is a JSON file with `hpo_terms` and `gene_panel`. It is an input and no parameter, because other users can read a command.
-    `resources` and `images` are keyed by child.
+    `family` is what the parents say about the sample, for the proband of a family. Only the ranking reads it. `resources` and `images` are keyed by child.
     """
     for value, kind in ((callset, IntegratedCallset), (references, AnnotationReferences), (parameters, AnnotationParameters)):
         if not isinstance(value, kind):
             raise TypeError(f"Expected {kind.__name__}, not {type(value).__name__}")
+    if family is not None and not isinstance(family, FamilyResult):
+        raise TypeError("Expected FamilyResult")
     if not referral:
         raise ValueError("Provide the file with the referral of the sample")
     reasons = not_run(references, parameters)
@@ -53,7 +57,8 @@ def annotation(
     files = {name: path for child in (*running, "candidate_ranking") for name, path in references.files(child).items()}
     if "vep" in running:
         files["fai"] = references.fai
-    composite = CompositeTask(inputs=[callset.vcf, callset.findings, callset.genes, referral, *files.values()])
+    of_family = [family.family, *([family.origins] if family.origins else [])] if family else []
+    composite = CompositeTask(inputs=[callset.vcf, callset.findings, callset.genes, referral, *of_family, *files.values()])
 
     def add(alias, template, **inputs):
         """The outputs of a new child. The ranked candidates keep the names of their contract, and every other output has the alias in front."""
@@ -76,7 +81,7 @@ def annotation(
         ontology = Ontology(references.hpo_json, references.hpo_annotations, references.mim2gene, references.gene_names)
         found["svanna"] = add("svanna", svanna, callset=callset, referral=referral, database=SvannaDatabase(references.svanna_db, ontology, references.svanna_similarity))
     tools = reasons | {tool: AnnotationFiles(outputs["summary"], outputs["lines"]) for tool, outputs in found.items()}
-    add("candidate_ranking", candidate_ranking, annotations=Annotations(callset, tools), referral=referral, knowledge=GeneKnowledge(**references.files("candidate_ranking")),
+    add("candidate_ranking", candidate_ranking, annotations=Annotations(callset, tools), referral=referral, family=family, knowledge=GeneKnowledge(**references.files("candidate_ranking")),
         databases=references.databases)
     return composite
 

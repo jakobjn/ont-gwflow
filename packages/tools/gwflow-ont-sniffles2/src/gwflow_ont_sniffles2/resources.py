@@ -12,3 +12,12 @@ class Resources:
     def __post_init__(self):
         if type(self.cores) is not int or self.cores < 1:
             raise ValueError("cores must be a positive integer")
+
+
+@dataclass(frozen=True)
+class JointResources(Resources):
+    """For a family of three. It reads no alignment. All are estimates."""
+
+    cores: int = 2
+    memory: str = "8g"
+    walltime: str = "02:00:00"

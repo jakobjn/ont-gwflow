@@ -1,0 +1,4 @@
+{
+  "mother": {"secondary_findings": true},
+  "father": {"secondary_findings": false}
+}

@@ -1,0 +1,386 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ont-gwflow:family:1",
+  "title": "What the parents say about one sample",
+  "description": "The overview for whoever reads the result of the sample. It names no variant of a parent that the sample does not have. Positions start at 0 and exclude the end, as in BED.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "sample",
+    "family",
+    "state",
+    "text",
+    "parents",
+    "origins",
+    "new_variants",
+    "segments",
+    "findings",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "sample": {
+      "description": "The Instance key of the sample, who is the proband of the family.",
+      "type": "string",
+      "minLength": 1
+    },
+    "family": {
+      "description": "The Instance key of the family.",
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "description": "The README explains each state.",
+      "enum": [
+        "compared",
+        "withheld",
+        "not_compared"
+      ]
+    },
+    "text": {
+      "description": "The state as a sentence for the reader.",
+      "type": "string",
+      "minLength": 1
+    },
+    "parents": {
+      "description": "The mother and the father, always both.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parent",
+          "compared",
+          "reason",
+          "consent"
+        ],
+        "properties": {
+          "parent": {
+            "enum": [
+              "mother",
+              "father"
+            ]
+          },
+          "compared": {
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why this parent was not compared. Null if the parent was compared, or if the comparison is withheld.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "cause",
+              "text"
+            ],
+            "properties": {
+              "cause": {
+                "enum": [
+                  "not_listed",
+                  "closed",
+                  "stopped"
+                ]
+              },
+              "text": {
+                "description": "A sentence for the reader.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "consent": {
+            "description": "The consent of this parent from the run manifest. Null if the parent was not compared, or if the comparison is withheld.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "secondary_findings"
+            ],
+            "properties": {
+              "secondary_findings": {
+                "description": "Whether this parent wants to know about findings that do not concern the question of the referral.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "origins": {
+      "description": "The number of records of the sample for each origin. All of them together are the records of the integrated callset.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "class",
+          "tier",
+          "origin",
+          "records"
+        ],
+        "properties": {
+          "class": {
+            "enum": [
+              "small",
+              "structural",
+              "copy_number"
+            ]
+          },
+          "tier": {
+            "enum": [
+              "PASS",
+              "check",
+              "mosaic"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "mother",
+              "father",
+              "both",
+              "inherited",
+              "half_explained",
+              "new",
+              "maybe_parent",
+              "not_known"
+            ]
+          },
+          "records": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "new_variants": {
+      "description": "What is in new_variants.tsv.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groups",
+        "expected",
+        "text"
+      ],
+      "properties": {
+        "groups": {
+          "description": "The groups, in the order of the file.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "origin",
+              "tier",
+              "repeat",
+              "records"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "snv",
+                  "indel",
+                  "structural",
+                  "copy_number"
+                ]
+              },
+              "origin": {
+                "enum": [
+                  "new",
+                  "maybe_parent"
+                ]
+              },
+              "tier": {
+                "enum": [
+                  "PASS",
+                  "check",
+                  "mosaic"
+                ]
+              },
+              "repeat": {
+                "description": "Whether it is in a tandem repeat or a long run of one base.",
+                "type": "boolean"
+              },
+              "records": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "expected": {
+          "description": "What is known from families that others have studied.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kinds",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "snv",
+                    "indel",
+                    "structural",
+                    "copy_number"
+                  ]
+                }
+              },
+              "text": {
+                "description": "What a family without anything unusual has, for the reader.",
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "description": "The publication.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "text": {
+          "description": "Why there can be far more than expected, for the reader.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "segments": {
+      "description": "Large parts of a chromosome at which one parent seems to have given no copy. Each is a finding.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "chromosome",
+          "start",
+          "end",
+          "missing",
+          "kind",
+          "share_of_chromosome",
+          "informative",
+          "not_shared",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chromosome": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "description": "The parent of whom no copy is seen there.",
+            "enum": [
+              "mother",
+              "father"
+            ]
+          },
+          "kind": {
+            "description": "one_parent: both copies seem to be from the other parent. missing_copy: the sample has only one copy of most of it, so it is a deletion or a missing chromosome.",
+            "enum": [
+              "one_parent",
+              "missing_copy"
+            ]
+          },
+          "share_of_chromosome": {
+            "description": "The share of the chromosome that the segment covers.",
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "informative": {
+            "description": "The single-base variants there that can show it.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_shared": {
+            "description": "Those at which the sample has nothing of the missing parent.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "description": "What it can mean, for the reader.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "findings": {
+      "description": "The findings of modules that a parent can pass on and that are no records, such as the length of a repeat.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "finding",
+          "mother",
+          "father"
+        ],
+        "properties": {
+          "finding": {
+            "description": "The ID of a finding without a record in findings.json of the sample.",
+            "type": "string",
+            "minLength": 1
+          },
+          "mother": {
+            "description": "What the same module says about the same locus of the mother.",
+            "enum": [
+              "finding",
+              "no_finding",
+              "not_assessed",
+              "not_compared",
+              "no_copy"
+            ]
+          },
+          "father": {
+            "description": "The same for the father.",
+            "enum": [
+              "finding",
+              "no_finding",
+              "not_assessed",
+              "not_compared",
+              "no_copy"
+            ]
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "description": "What this comparison can never tell. Whoever shows the result must also show these."
+    }
+  }
+}

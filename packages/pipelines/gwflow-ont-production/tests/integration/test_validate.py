@@ -17,11 +17,12 @@ from gwflow_ont_annotation import AnnotationParameters, AnnotationReferences
 from gwflow_ont_annotation.resources import CHILDREN as ANNOTATION_CHILDREN
 from gwflow_ont_gated_alignment import GateParameters
 from gwflow_ont_gated_calls import GateParameters as CallGateParameters
+from gwflow_ont_inheritance import CheckParameters, ComparisonParameters
 from gwflow_ont_integration import IntegrationParameters
 from gwflow_ont_longcalld import CallParameters as LongcalldParameters
 from gwflow_ont_longphase import PhaseParameters
 from gwflow_ont_production.register import STAGES
-from gwflow_ont_production.review import CALLSETS, NOT_SHOWN
+from gwflow_ont_production.review import CALLSETS, NOT_SHOWN, NOT_SHOWN_OF_FAMILY
 from gwflow_ont_read_intake import samtools_command
 from gwflow_ont_samples import PUBLIC_RUNS
 from gwflow_ont_science_profile import provisional_parameters, science_parameters
@@ -45,6 +46,7 @@ SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the sta
 NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes", "genes_gff3"
 # The Tasks of the stage `cnv`. Spectre and its depth are off in the science profile, and the bundle of these tests has no bins for QDNAseq.
 CNV_CHILDREN = "coverage", "spectre", "qdnaseq", "cnvpytor", "merge"
+FAMILY_TASKS = "joint", "check", "compare"  # The Tasks of the stage `family`, which only a family has
 BACKBONE_CHILDREN = "merge", "tiers", "windows", "graph", "resolve", "verdict"  # The Tasks of the stage `backbone`
 BACKBONE_TABLES = BACKBONE_CHILDREN[:4]  # Those with a table in the science profile. `resolve` has the values of `tiers`.
 MODULE_CHILDREN = *MODULES, "unassessed"  # The Tasks of the stage `modules`. The last one writes the result of each module that does not run.
@@ -108,7 +110,7 @@ def write_site(run, bundle):
     image = run.placeholder_image()
     single = "intake", "deepvariant", "longcalld", "phase", "haplotag", "integration", "review", "report"
     tables = {"images": single, "images.align": CHILDREN, "images.sv": SV_CHILDREN, "images.cnv": CNV_CHILDREN, "images.calls": CALLERS[4:],
-              "images.backbone": BACKBONE_CHILDREN, "images.modules": MODULE_CHILDREN, "images.annotation": ANNOTATION_CHILDREN}
+              "images.backbone": BACKBONE_CHILDREN, "images.modules": MODULE_CHILDREN, "images.family": FAMILY_TASKS, "images.annotation": ANNOTATION_CHILDREN}
     run.write("site.toml", f"{named}\n" + "".join(
         f"[{table}]\n" + "".join(f'{name} = "{image}"\n' for name in names) for table, names in tables.items()))
 
@@ -303,6 +305,8 @@ def changed(entry, **fields):
 ENTRY = sample({"reads.bam": GOOD})
 RUN_ENTRY = ENTRY["runs"][0]
 FILE_ENTRY = RUN_ENTRY["files"][0]
+RELATIVES = [changed(ENTRY, key=f"S{number}", sample_id=f"LAB-{number}", closed=True, runs=[changed(RUN_ENTRY, run_id=synthetic.run_id(number), files=[changed(FILE_ENTRY, path=f"{number}.bam")])])
+             for number in (2, 3)]
 
 
 @pytest.mark.parametrize("manifest, reason", [
@@ -331,10 +335,15 @@ FILE_ENTRY = RUN_ENTRY["files"][0]
      "Family F1 names S9, which is not the key of a sample"),
     ({"schema_version": 1, "samples": [ENTRY], "families": [{"key": "F1", "proband": "S1"}]},
      "Family F1 needs a proband and at least one parent"),
+    ({"schema_version": 1, "samples": [ENTRY, *RELATIVES], "families": [{"key": "F1", "proband": "S1", "mother": "S2"}, {"key": "F2", "proband": "S1", "father": "S3"}]},
+     "Sample S1 is the proband of 2 families: F1, F2"),
+    ({"schema_version": 1, "samples": [ENTRY, *RELATIVES], "families": [{"key": "F1", "proband": "S1", "mother": "S2"}, {"key": "F2", "proband": "S3", "father": "S2"}]},
+     "Sample S2 is a mother in one family and a father in another one: F1, F2"),
     ("{", "delivery.json is not valid JSON"),
 ], ids=["no version", "other version", "not an object", "no samples", "long key", "key with a dot", "key with a line break", "long run key",
         "closed", "unknown field", "sex", "affected status", "HPO term", "format", "sample key twice",
-        "sample ID twice", "run twice", "file twice", "mixed models", "unknown family member", "family without parents", "not JSON"])
+        "sample ID twice", "run twice", "file twice", "mixed models", "unknown family member", "family without parents",
+        "proband of two families", "mother and father", "not JSON"])
 def test_a_wrong_manifest_is_refused_with_its_reason(deliver, manifest, reason):
     run = deliver({"reads.bam": GOOD})
     is_samples = isinstance(manifest, list) and manifest
@@ -547,6 +556,123 @@ def test_the_annotation_reads_the_referral_from_a_closed_file_that_always_fits_t
     assert [other.name for other in path.parent.iterdir()] == ["S1.json"]
 
 
+@pytest.fixture
+def relatives(deliver):
+    """Plan samples with an accepted delivery. `closed` names those that the operator has closed since."""
+    def relatives(number, *families, closed=()):
+        content = {f"S{person}": synthetic.ubam(synthetic.make_reads(person, 2, group := synthetic.read_group(synthetic.run_id(person), sample=f"LAB-{person}")), group) for person in range(1, number + 1)}
+        samples = [sample({f"{key}.bam": reads}, key=key, run=synthetic.run_id(int(key[1:])), sample_id=f"LAB-{key[1:]}") for key, reads in content.items()]
+        run = deliver({f"{key}.bam": reads for key, reads in content.items()}, *samples, families=families)
+        accepted(run)
+        change_samples(run, **{key: {"closed": True} for key in closed})
+        return run
+    return relatives
+
+
+def change_samples(run, **changes):
+    manifest = json.loads((run.path / "run.json").read_text())
+    for entry in manifest["samples"]:
+        entry |= changes.get(entry["key"], {})
+    run.write("run.json", manifest)
+
+
+def of_families(dependencies):
+    return {name: needed for name, needed in dependencies.items() if name.startswith("family_")}
+
+
+F1 = {"key": "F1", "proband": "S1", "mother": "S2", "father": "S3"}
+
+
+def test_only_the_families_in_the_manifest_are_compared(relatives):
+    run = relatives(4, F1)
+    with_panels(run)
+    dependencies = run.dependencies()
+    finished = {f"{task}__{key}.A3" for task in ("integration", "haplotag") for key in ("S1", "S2", "S3")}
+    assert of_families(dependencies) == {
+        "family_joint__F1.A3": {f"calls__{key}.A3" for key in ("S1", "S2", "S3")}, "family_check__F1.A3": {f"integration__{key}.A3" for key in ("S1", "S2", "S3")},
+        "family_compare__S1.A3": finished | {"family_joint__F1.A3", "family_check__F1.A3"}}
+    # The reviewers of the child see the comparison, but not that the laboratory has a check. Nobody else sees anything of the family.
+    assert {name for name in dependencies if any(needed.startswith("family_") for needed in dependencies[name])} == {
+        "family_compare__S1.A3", "annotation__S1.A3", "annotation__S1.A3/candidate_ranking", "review__S1.A3"}
+    assert dependencies["annotation__S1.A3/vep"] == {"integration__S1.A3"}, "The other tools need no parent"
+    assert {name for name in dependencies["review__S1.A3"] if name.startswith("family_") or "S1" not in name} == {"family_compare__S1.A3"}
+    run.write("run.json", json.loads((run.path / "run.json").read_text()) | {"families": []})
+    assert of_families(run.dependencies()) == {}
+
+
+def test_a_parent_can_be_the_child_of_another_family_and_have_two_children(relatives):
+    run = relatives(5, F1, {"key": "F2", "proband": "S4", "mother": "S2", "father": "S3"}, {"key": "F3", "proband": "S2", "mother": "S5"})
+    planned = of_families(run.dependencies())
+    assert planned.keys() == {f"family_{task}" for task in ("joint__F1.A3", "check__F1.A3", "compare__S1.A3", "joint__F2.A3", "check__F2.A3", "compare__S4.A3", "joint__F3.A3", "check__F3.A3", "compare__S2.A3")}
+    assert planned["family_check__F3.A3"] == {"integration__S2.A3", "integration__S5.A3"}
+
+
+def says_of_parents(run):
+    path = run.path / "referrals/S1.parents.json"
+    assert not path.stat().st_mode & 0o007, "Other users can read the consent of a parent"
+    return json.loads(path.read_text())
+
+
+def test_a_closed_parent_is_not_compared_and_the_child_is_told_why(relatives):
+    """The operator closes a sample that a gate stopped. The child waits as long as the parent is open, because a missing comparison must not look like one that found nothing."""
+    run = relatives(3, F1, closed=["S3"])
+    planned = of_families(run.dependencies())
+    assert planned["family_check__F1.A3"] == {"integration__S1.A3", "integration__S2.A3"} and not any("S3" in name for needed in planned.values() for name in needed)
+    assert says_of_parents(run) == {"mother": {"secondary_findings": False}, "father": {"cause": "closed"}}
+    run.write("results/S3/A3/verdict/verdict.json", {"outcome": "stop"})
+    run.plan()
+    assert says_of_parents(run)["father"] == {"cause": "stopped"}
+
+    change_samples(run, S2={"closed": True})
+    assert of_families(run.dependencies()) == {"family_compare__S1.A3": {"integration__S1.A3"}}
+    assert says_of_parents(run) == {"mother": {"cause": "closed"}, "father": {"cause": "stopped"}}
+    run.write("run.json", json.loads((run.path / "run.json").read_text()) | {"families": [{"key": "F1", "proband": "S1", "mother": "S2"}]})
+    run.plan()
+    assert says_of_parents(run)["father"] == {"cause": "not_listed"}
+
+
+def test_nothing_is_compared_for_a_closed_child(relatives):
+    run = relatives(3, F1, closed=["S1"])
+    dependencies = run.dependencies()
+    assert of_families(dependencies) == {} and "integration__S2.A3" in dependencies and not (run.path / "referrals/S1.parents.json").exists()
+
+
+def messages(run):
+    """What the pipeline itself tells the operator with every gwflow command."""
+    return run.command("python", "-c", "import workflow").stderr.splitlines()
+
+
+def test_the_operator_learns_which_sample_waits_and_nothing_about_the_family(relatives):
+    run = relatives(3, F1)
+    assert messages(run) == [], "At the start, no sample is finished"
+    run.write("results/S2/A3/calls/verdict/verdict.json", {"outcome": "stop"})
+    run.write("results/S1/A3/integration/integrated.vcf.gz", "unused")
+    run.write("results/families/F1/A3/check/check.json", {"outcome": "does_not_fit"})
+    assert messages(run) == ["S1.A3 waits for S2.A3: stopped by a quality gate", "S1.A3 waits for S3.A3: not finished"]
+    # A closed parent holds up nobody. Neither does an open one, if the child itself was stopped.
+    change_samples(run, S2={"closed": True})
+    assert messages(run) == ["S1.A3 waits for S3.A3: not finished"]
+    run.write("results/S1/A3/verdict/verdict.json", {"outcome": "stop"})
+    assert messages(run) == []
+
+
+def commands(run):
+    """The command of every job. Other users can read it."""
+    script = "import json, workflow; print(json.dumps({name: str(target.spec) for name, target in workflow.gwf.targets.items()}))"
+    return json.loads(run.command("python", "-c", script).stdout.splitlines()[-1])
+
+
+def test_no_command_has_the_consent_of_a_parent_or_why_one_is_not_compared(relatives):
+    run = relatives(3, F1, closed=["S3"])
+    before, inputs = commands(run), says_of_parents(run)
+    assert len(before) > 100 and any("family_compare" in name for name in before)
+    consent = dict.fromkeys(["secondary_findings", "reanalysis", "data_reuse"], True)
+    change_samples(run, S2={"referral": {"specimen_type": "blood", "hpo_terms": [], "gene_panel": None, "consent": consent}})
+    run.write("results/S3/A3/verdict/verdict.json", {"outcome": "stop"})
+    after = commands(run)
+    assert before == after and says_of_parents(run) == {"mother": {"secondary_findings": True}, "father": {"cause": "stopped"}} != inputs
+
+
 def test_the_report_names_the_results_of_every_caller():
     """It shows the callsets of a stage, or says that it cannot. Without this, a reader takes a new kind of variant for one that was not found.
 
@@ -556,7 +682,7 @@ def test_the_report_names_the_results_of_every_caller():
     """
     assert not CALLSETS.keys() & NOT_SHOWN.keys()
     merged = {"deepvariant", "longcalld", "backbone", "phase"}
-    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "annotation", "review", "report"}
+    assert {name.split("/")[0] for name in CALLSETS | NOT_SHOWN | NOT_SHOWN_OF_FAMILY} | merged == set(STAGES) - {"intake", "align", "calls", "haplotag", "modules", "annotation", "review", "report"}
 
 
 def test_the_reviewers_can_only_report_a_variant_that_has_a_tier():
@@ -644,6 +770,15 @@ def test_a_tool_whose_license_is_not_clear_is_off():
     """These three wait for a decision about their licenses. The READMEs of the tools have the sentences."""
     values = science_parameters("annotation")
     assert {tool for tool in TOOLS if not values[f"with_{tool}"]} == {"annotsv", "exomiser", "svanna"}
+
+
+@pytest.mark.parametrize("task, record", [("check", CheckParameters), ("compare", ComparisonParameters)])
+def test_the_values_of_a_family_are_provisional_and_have_a_source(task, record):
+    """The quality from which a genotype counts is the one of the gate, as for the integration."""
+    values = science_parameters("family")
+    assert values.keys() == set(provisional_parameters("family")) == {"check", "compare"}
+    assert values[task].keys() == {field.name for field in dataclasses.fields(record)} - {"min_genotype_quality"}
+    assert_every_value_has_a_comment(f"family.provisional.{task}")
 
 
 def test_everything_needs_confirmation_until_the_laboratory_has_validated_it():

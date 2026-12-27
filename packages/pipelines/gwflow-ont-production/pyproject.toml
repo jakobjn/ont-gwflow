@@ -17,8 +17,10 @@ dependencies = [
     "gwflow-ont-clinical-report==0.1.0",
     "gwflow-ont-cnv-evidence==0.1.0",
     "gwflow-ont-deepvariant==0.1.0",
+    "gwflow-ont-family-result==0.1.0",
     "gwflow-ont-gated-alignment==0.1.0",
     "gwflow-ont-gated-calls==0.1.0",
+    "gwflow-ont-inheritance==0.1.0",
     "gwflow-ont-integrated-callset==0.1.0",
     "gwflow-ont-integration==0.1.0",
     "gwflow-ont-longcalld==0.1.0",
@@ -31,6 +33,7 @@ dependencies = [
     "gwflow-ont-release-manifest==0.1.0",
     "gwflow-ont-samples==0.1.0",
     "gwflow-ont-science-profile==0.1.0",
+    "gwflow-ont-sniffles2==0.1.0",
     "gwflow-ont-sv-evidence==0.1.0",
     "gwflow-ont-targeted-modules==0.1.0",
 ]
