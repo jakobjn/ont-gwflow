@@ -23,7 +23,10 @@ SAMPLES = {
     "sparse": ("XX", {"chrX": [(10_000, 74_000, 1), (80_000, 400_000, 1)]}),
     "unclear": ("not_confident", {"chrX": [(10_000, 74_000, 20), (80_000, 200_000, 20), (200_000, 260_000, 5), (260_000, 400_000, 20)], "chrY": [(50_000, 150_000, 8)]}),
     "empty": ("not_confident", {}),
+    # As many reads as on two copies, and twice as many on one place that also fit somewhere else.
+    "repeated": ("XX", {"chrX": [(10_000, 74_000, 20), (80_000, 400_000, 20)]}),
 }
+FIT_ELSEWHERE = {"repeated": {"chrX": [(300_000, 340_000, 40)]}}
 
 
 FAILED = "CNVpytor failed. Its messages can hold findings, so they are in cnvpytor.log"
@@ -57,7 +60,7 @@ def results(run_directory, runtime_image, tmp_path):
         directory = tmp_path / name
         directory.mkdir()
         files[f"{name}.bam"], files[f"{name}.bam.bai"] = alignment(
-            runtime_image("gwflow-ont-read-qc"), directory, reads(depths), list(CHROMOSOMES.items()))
+            runtime_image("gwflow-ont-read-qc"), directory, [*reads(depths), *reads(FIT_ELSEWHERE.get(name, {}), mapping_quality=0)], list(CHROMOSOMES.items()))
         # An autosome is unclear in every sample. That says nothing about chrX and chrY.
         reason = "A part of chr9 differs from the rest." + " chrX has 1.6 copies." * (sex_chromosomes == "not_confident")
         files[f"{name}.json"] = {"karyotype": "not_confident", "sex_chromosomes": sex_chromosomes, "reason": reason}
@@ -73,10 +76,14 @@ def results(run_directory, runtime_image, tmp_path):
 
 def test_the_karyotype_decides_what_is_expected(results):
     def expected(name):
-        # Parts with nothing but a gap between them are one region, and the gaps at the ends are none.
-        places = [("chrX", 10_000, 100_021), ("chrX", 100_021, 400_000), ("chrY", 50_021, 150_000)]
-        assert [(region["chromosome"], region["start"], region["end"]) for region in results[name]["regions"]] == places
-        return [(region["chromosome"], region["expected_copies"]) for region in results[name]["regions"]]
+        # Parts with nothing but a gap between them are one place, and the gaps at the ends are none. A place has several regions if a change in it says nothing.
+        found = []
+        for chromosome, start, end in (("chrX", 10_000, 100_021), ("chrX", 100_021, 400_000), ("chrY", 50_021, 150_000)):
+            regions = [region for region in results[name]["regions"] if region["chromosome"] == chromosome and start <= region["start"] < end]
+            assert [start, *(region["end"] for region in regions)] == [*(region["start"] for region in regions), end]
+            copies, = {region["expected_copies"] for region in regions}
+            found.append((chromosome, copies))
+        return found
 
     assert expected("female") == [("chrX", 2), ("chrX", 2), ("chrY", 0)]
     assert expected("male") == [("chrX", 2), ("chrX", 1), ("chrY", 1)]
@@ -85,7 +92,7 @@ def test_the_karyotype_decides_what_is_expected(results):
     call, = results["female"]["calls"]
     assert (call["chromosome"], call["type"]) == ("chrX", "DEL") and 0.7 < call["copies"] < 1.3, call
     assert abs(call["start"] - 200_000) <= 2000 and abs(call["end"] - 260_000) <= 2000, call
-    assert "no copy" in results["female"]["regions"][2]["reason"]
+    assert "no copy" in results["female"]["regions"][-1]["reason"]
 
     # Next to the rest of chrX, which has one copy, one pseudoautosomal copy would look normal.
     call, = results["male"]["calls"]
@@ -96,11 +103,23 @@ def test_the_karyotype_decides_what_is_expected(results):
     call, = results["unclear"]["calls"]
     assert (call["chromosome"], call["type"], call["copies"]) == ("chrX", "DEL", None), call
     assert all("not confident." in region["reason"] and "chrX has 1.6 copies." in region["reason"] for region in results["unclear"]["regions"])
-    assert [region["reason"] for region in results["male"]["regions"]] == [None] * 3
+    # The gap in the pseudoautosomal regions looks like a deletion if there are many reads, and says nothing.
+    assert [(region["start"], region["reason"]) for region in results["male"]["regions"] if region["reason"]] == [
+        (74_000, "The depth differs here, but too many bases of the reference are unknown to judge it.")]
 
     assert results["empty"]["calls"] == results["sparse"]["calls"] == []
     assert {region["reason"] for region in results["empty"]["regions"]} == {"The median bin has no reads, so there is no normal depth to compare with."}
-    assert "the median bin has 1" in results["sparse"]["regions"][1]["reason"]
+    assert "the median bin has 1" in next(region["reason"] for region in results["sparse"]["regions"] if region["start"] == 100_021)
+
+
+def test_a_change_that_cannot_be_judged_does_not_look_normal(results):
+    """CNVpytor calls a duplication there, and the limit for reads that also fit elsewhere leaves it out."""
+    regions = [region for region in results["repeated"]["regions"] if region["chromosome"] == "chrX"]
+    assert results["repeated"]["calls"] == [] and [region["reason"] is None for region in regions] == [True, True, False, True]
+    before, left_out, behind = regions[1:]
+    assert abs(left_out["start"] - 300_000) <= 2000 and abs(left_out["end"] - 340_000) <= 2000
+    assert (before["end"], behind["start"], behind["end"]) == (left_out["start"], left_out["end"], 400_000)
+    assert "too many reads here also fit somewhere else" in left_out["reason"]
 
 
 def test_a_par_file_without_chry_is_a_mistake(run_directory, runtime_image):

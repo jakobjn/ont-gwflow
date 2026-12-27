@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from gwflow_ont_samples import DEPTH_CALLS_SCHEMA, schema_problems
-from in_image import alignment
+from in_image import alignment, in_image
 from synthetic_depth import DAMAGE, reads
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"
@@ -14,15 +14,28 @@ EMPTY_BINS = "At least half of the bins have no reads, so there is no normal dep
 CHROMOSOMES = {"chr20": 1_000_000, "chr21": 1_000_000, "chr22": 1_000_000, "chrX": 500_000}
 
 
+# The bins of the example with places that QDNAseq leaves out: no sequence, on the blacklist, and unusual in the reference samples.
+BINS_WITH_FILTERS = """
+suppressPackageStartupMessages(library(QDNAseq))
+bins <- get(load("example.rda"))
+data <- Biobase::pData(bins)
+data$gc[data$chromosome == "20" & data$start < 50000] <- NA
+data$blacklist[data$chromosome == "20" & data$start > 300000 & data$end <= 350000] <- 12.5
+data$residual[data$chromosome == "21" & data$start > 950000] <- NA
+Biobase::pData(bins) <- data
+save(bins, file = "bins.rda")
+"""
+
+
 @pytest.fixture
 def qdnaseq(run_directory, runtime_image, tmp_path):
     """The run directory of the example with other reads, after the job was submitted."""
-    def qdnaseq(depth, damage=None):
+    def qdnaseq(depth, damage=None, files={}):
         records = reads({name: [(0, length, depth)] for name, length in CHROMOSOMES.items()})
         bam, bai = alignment(runtime_image("gwflow-ont-read-qc"), tmp_path, records, list(CHROMOSOMES.items()))
         if damage:
             bam.write_bytes(damage(bam.read_bytes()))
-        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-qdnaseq")}, files={"alignment.bam": bam, "alignment.bam.bai": bai})
+        run = run_directory(EXAMPLE, env={"WORKFLOW_SIF": runtime_image("gwflow-ont-qdnaseq")}, files={"alignment.bam": bam, "alignment.bam.bai": bai} | files)
         run.run()
         return run
     return qdnaseq
@@ -39,6 +52,20 @@ def test_nothing_to_call_gives_an_empty_document(qdnaseq, depth, reason, bins):
     assert document["calls"] == [] and [region["reason"] for region in document["regions"]] == [reason] * 3
     header, *lines = gzip.decompress((run.results / "S1/A3/qdnaseq/bins.tsv.gz").read_bytes()).decode().splitlines()
     assert header.split("\t") == ["chromosome", "start", "end", "reads", "copies", "segment"] and len(lines) == bins
+
+
+def test_a_place_that_qdnaseq_leaves_out_does_not_look_normal(qdnaseq, runtime_image, tmp_path):
+    (tmp_path / "example.rda").write_bytes((EXAMPLE / "bins.rda").read_bytes())
+    in_image(runtime_image("gwflow-ont-qdnaseq"), tmp_path, "Rscript --vanilla -", input=BINS_WITH_FILTERS)
+    run = qdnaseq(4, files={"bins.rda": tmp_path / "bins.rda"})
+    run.wait()
+    document = json.loads((run.results / "S1/A3/qdnaseq/calls.json").read_text())
+    assert schema_problems(document, DEPTH_CALLS_SCHEMA) == [] and document["calls"] == []
+    assert [(region["chromosome"], region["start"], region["end"], region["reason"] is None) for region in document["regions"]] == [
+        ("chr20", 0, 50_000, False), ("chr20", 50_000, 300_000, True), ("chr20", 300_000, 350_000, False), ("chr20", 350_000, 1_000_000, True),
+        ("chr21", 0, 950_000, True), ("chr21", 950_000, 1_000_000, False), ("chr22", 0, 1_000_000, True)]
+    reason, = {region["reason"] for region in document["regions"]} - {None}
+    assert reason.startswith("QDNAseq leaves out the bins here")
 
 
 @pytest.mark.parametrize("damage", DAMAGE.values(), ids=DAMAGE)

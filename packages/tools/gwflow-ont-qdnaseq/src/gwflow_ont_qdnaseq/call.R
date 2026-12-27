@@ -11,6 +11,11 @@ suppressPackageStartupMessages({
 options(scipen = 999)
 parameters <- fromJSON(commandArgs(trailingOnly = TRUE)[1])
 
+LEFT_OUT <- paste(
+    "QDNAseq leaves out the bins here. The reference has no bases there, or the file with the bins says that their depth misleads:",
+    "it is unusual in many people, or the bins are on the blacklist."
+)
+
 annotation <- new.env()
 load("bins.rda", envir = annotation)
 bins <- get(ls(annotation)[1], envir = annotation)
@@ -61,9 +66,15 @@ if (median(assayDataElement(counts, "counts")[used, 1]) == 0) {
     ))
 }
 
-ends <- tapply(pData(bins)$end, factor(pData(bins)$chromosome, levels = unique(pData(bins)$chromosome)), max)
-regions <- lapply(names(ends), function(name) list(
-    chromosome = paste0("chr", name), start = 0L, end = as.integer(ends[[name]]), expected_copies = 2L, reason = reason
+# A region is a run of bins on the same chromosome that are all used, or all left out. Without a reason, a bin that is left out would look normal.
+place <- pData(bins)
+judged <- if (is.null(reason)) used else rep(TRUE, nrow(place))
+runs <- rle(paste(place$chromosome, judged))$lengths
+last <- cumsum(runs)
+first <- last - runs + 1
+regions <- lapply(seq_along(last), function(i) list(
+    chromosome = paste0("chr", place$chromosome[first[i]]), start = place$start[first[i]] - 1, end = place$end[last[i]], expected_copies = 2L,
+    reason = if (judged[first[i]]) reason else LEFT_OUT
 ))
 write.table(table, gzfile("bins.tsv.gz"), sep = "\t", quote = FALSE, row.names = FALSE)
 write_json_file(list(schema_version = 1L, caller = "qdnaseq", regions = regions, calls = calls), "calls.json")

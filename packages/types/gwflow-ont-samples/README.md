@@ -157,7 +157,8 @@ Each caller of copy-number variants retains this document: [Spectre](../../tools
 ```
 
 - Positions count from 0, and the end is not included, as in a BED file.
-- `regions` is what the caller looked at. A region without calls and without a `reason` is normal. With a `reason`, it was not judged, or not completely.
+- `regions` is what the caller looked at. A chromosome can have many of them, because a place that the caller leaves out is a region of its own. A region without calls and without a `reason` is normal.
+  With a `reason`, it was not judged, or not completely.
 - `type` is `DEL` or `DUP`, relative to the expected copies. `copies` is an estimate, and null if the expected copies are not known.
 
 ## CNV callset
@@ -168,7 +169,7 @@ Each caller of copy-number variants retains this document: [Spectre](../../tools
 {
   "schema_version": 1, "error_mode": "read_depth",
   "not_assessed": [{"caller": "spectre", "reason": "Spectre is switched off. …"}],
-  "regions": [{"caller": "qdnaseq", "chromosome": "chr1", "start": 0, "end": 248956422, "expected_copies": 2, "reason": null}, …],
+  "regions": [{"caller": "qdnaseq", "chromosome": "chr1", "start": 0, "end": 750000, "expected_copies": 2, "reason": "QDNAseq leaves out the bins here. …"}, …],
   "cnvs": [{
     "id": "depth_DEL_chr1_990000_1405000", "chromosome": "chr1", "start": 990000, "end": 1405000, "type": "DEL",
     "callers": ["qdnaseq", "spectre"],

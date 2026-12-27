@@ -1,4 +1,4 @@
-"""What the Spectre Task retains where Spectre itself stops with an error: without reads, and without heterozygous variants."""
+"""What the Spectre Task retains where Spectre judges nothing: without reads, without heterozygous variants, and in the places of its own lists."""
 
 import gzip
 import json
@@ -38,6 +38,14 @@ def test_a_sample_that_spectre_cannot_judge_has_a_reason(spectre, files, reason)
     document = spectre(files)
     assert document["calls"] == []
     assert [region["reason"] for region in document["regions"]] == [reason]
+
+
+def test_a_place_that_spectre_leaves_out_does_not_look_normal(spectre):
+    """Spectre's list has chr3:0-10,000 as a gap, and 12,000-51,000 as a place where many people differ. It leaves out each bin that starts in one of them."""
+    regions = spectre({})["regions"]
+    assert [(region["start"], region["end"], region["reason"] is None) for region in regions] == [
+        (0, 11_000, False), (11_000, 12_000, True), (12_000, 52_000, False), (52_000, 1_200_000, True)]
+    assert "Spectre leaves out this place" in regions[0]["reason"]
 
 
 def test_other_users_cannot_read_what_spectre_prints(run_directory, runtime_image):

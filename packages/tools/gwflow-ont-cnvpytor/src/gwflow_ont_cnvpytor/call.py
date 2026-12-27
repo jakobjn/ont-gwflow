@@ -46,15 +46,19 @@ def main():
         if not content.bases:
             continue  # The reference has only gaps here.
         found, doubt = ([], None) if copies == 0 else judged(content, copies, parameters["bin_size"])
-        regions.append({"chromosome": chromosome, "start": start, "end": end, "expected_copies": copies, "reason": doubt or reason})
+        left_out = []
         for row in found:
-            row["passed"] = (not doubt and row["p_value"] < parameters["max_p_value"] and row["gap_fraction"] < parameters["max_gap_fraction"]
-                             and row["low_mapq_fraction"] < parameters["max_low_mapq_fraction"])
+            row["passed"] = not doubt and row["p_value"] < parameters["max_p_value"]
+            if row["passed"] and (why := misleading(row, parameters)):
+                row["passed"] = False
+                left_out.append((row["start"], row["end"], why))
             rows.append(row)
             if row["passed"]:
                 calls.append({"chromosome": chromosome, "start": row["start"], "end": row["end"],
                               "type": {"deletion": "DEL", "duplication": "DUP"}[row["type"]],
                               "copies": None if copies is None else round(row["depth_ratio"] * copies, 3)})
+        parts = [(start, end, doubt or reason)] if doubt or reason else split(start, end, left_out)
+        regions += [{"chromosome": chromosome, "start": first, "end": last, "expected_copies": copies, "reason": why} for first, last, why in parts]
 
     with open("cnvpytor.tsv", "w", newline="") as table:
         writer = csv.DictWriter(table, [*COLUMNS, "passed"], delimiter="\t", lineterminator="\n")
@@ -62,6 +66,26 @@ def main():
         writer.writerows(rows)
     write("calls.json", {"schema_version": 1, "caller": "cnvpytor", "regions": regions, "calls": calls})
     write("versions.json", {"cnvpytor": __version__})
+
+
+def misleading(row, parameters):
+    """Why a change of the depth says nothing, or None."""
+    if row["gap_fraction"] >= parameters["max_gap_fraction"]:
+        return "The depth differs here, but too many bases of the reference are unknown to judge it."
+    if row["low_mapq_fraction"] >= parameters["max_low_mapq_fraction"]:
+        return "The depth differs here, but too many reads here also fit somewhere else to judge it."
+    return None
+
+
+def split(start, end, left_out):
+    """A region in parts: those that were judged, and the calls that are left out with their reasons."""
+    for first, last, why in sorted(left_out):
+        if start < first:
+            yield start, first, None
+        yield first, last, why
+        start = last
+    if start < end:
+        yield start, end, None
 
 
 def judged(content, copies, bin_size):

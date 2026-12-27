@@ -20,6 +20,7 @@ Calls large copy-number variants on chr1 to chr22 from the read depth, with Spec
 - Small variants without `AF` and `VAF` are a mistake in the workflow, so the job fails.
 - The end of a call is the start of its last bin, because Spectre writes it so.
 - The genome must be GRCh38. The gaps and the regions that Spectre leaves out are those in its own package. They are not made for GRCh38-GIABv3. Spectre also leaves out chromosomes shorter than 1 Mb.
+- **What Spectre leaves out has a reason in `regions`**, so that it does not look normal. That is each bin that starts in one of these places, 584 Mb of the genome in all with bins of 1,000 bases.
 
 `SpectreParameters` has `bin_size`, which must be the one of `mosdepth_bins`, and `min_length`, the shortest call (`--min-cnv-len`). They have no defaults, because they belong to the science profile of a
 pipeline. The README of Spectre suggests bins of 1,000 bases.

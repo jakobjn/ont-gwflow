@@ -50,7 +50,8 @@ It is looked up for each deletion and duplication of the consensus. An insertion
 | `too_short` | The variant is shorter than `min_depth_visible_length`. | None |
 | `not_judged` | A part of it or all of it was not judged. The CNV callset gives the reason. | None |
 
-- The callers judge whole chromosomes. A chromosome that was judged can have parts without reads, such as the centromere, and `no_change` means little there.
+- The callers name the places that they leave out, such as the centromere, so a variant there is `not_judged`. One caller has to judge the whole variant for `no_change`, so a long variant with a single
+  such place in it is `not_judged` too.
 - **A copy-number variant is always a record of its own**, also if a structural variant is the same event. Both name the other in `SAME_EVENT`, and have the same evidence. The ends of the
   structural variant are exact, and those of the copy-number variant are the ends of bins.
 - An inversion, an insertion of other bases, and a breakend have no `DEPTH`.

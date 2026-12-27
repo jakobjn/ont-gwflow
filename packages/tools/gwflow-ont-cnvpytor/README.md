@@ -26,6 +26,8 @@ The job reads the number of copies from the karyotype, so the command and the pl
 - A chromosome that the karyotype has no copy of, such as chrY of a woman, has a reason and no calls.
 - **With few reads in a bin, CNVpytor can take a wrong depth for normal, and then calls almost the whole chromosome.** The Task compares that depth with the median bin. If the median bin
   would be a variant itself, which is 25% from the normal depth in CNVpytor, the region has a reason, and its calls are only in `table`.
+- **A change of the depth that is above `max_low_mapq_fraction` or `max_gap_fraction` is no call, and its place has a reason in `regions`**, so that it does not look normal. A place without such a change
+  counts as judged, also if its reads fit somewhere else too.
 - The job fails if the alignment is damaged or cut off. CNVpytor itself reports success in that case.
 - What CNVpytor prints goes to `cnvpytor.log` in the work directory of the job, which other users cannot read.
 

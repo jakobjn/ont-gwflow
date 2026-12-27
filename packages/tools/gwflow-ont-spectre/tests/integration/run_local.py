@@ -36,7 +36,9 @@ def exercise(work):
         gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
         results = work / "results/S1/A3/spectre"
         found = json.loads((results / "calls.json").read_text())
-        assert found["regions"] == [{"chromosome": "chr3", "start": 0, "end": 1_200_000, "expected_copies": 2, "reason": None}], found
+        # Spectre's own lists have a gap and a place where many people differ at the start of chr3.
+        assert [(region["chromosome"], region["start"], region["end"], region["reason"] is None) for region in found["regions"]] == [
+            ("chr3", 0, 11_000, False), ("chr3", 11_000, 12_000, True), ("chr3", 12_000, 52_000, False), ("chr3", 52_000, 1_200_000, True)], found
         assert json.loads((results / "versions.json").read_text()) == {"spectre": "0.3.3"}
         row = status()
         assert row["next_action"] == "reuse" and row["attempt_id"], row

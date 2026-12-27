@@ -15,6 +15,7 @@ Calls copy-number variants on chr1 to chr22 from the read depth, with QDNAseq 1.
   above `gain_above`.
 - **2 copies are the median of the whole genome**, so an additional chromosome 21 is one long duplication. Bins on chrX and chrY never count.
 - QDNAseq divides by the median bin. If at least half of the bins have no reads, nothing is assessed: there are no calls, and each chromosome has the reason. An alignment without reads is such a sample.
+- **The bins that QDNAseq does not use have a reason in `regions`**, so that they do not look normal. The reference has no bases there, or the file with the bins has them on its blacklist or as unusual in many people.
 - The job fails if the alignment is damaged or cut off. QDNAseq itself reports success in that case, and counts the reads before the damage.
 - What QDNAseq prints goes to `qdnaseq.log` in the work directory of the job, which other users cannot read.
 - **Segments use the square root of the depth** (`transformFun = "sqrt"`), as in the QDNAseq vignette, and not the default logarithm. It suits bins with few reads. In a simulation without variants

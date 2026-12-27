@@ -16,6 +16,8 @@ from pathlib import Path
 
 AUTOSOMES = [f"chr{number}" for number in range(1, 23)]
 HETEROZYGOUS = 0.42, 0.58  # Spectre's own limits for the share of reads with the variant.
+GAPS, BLACKLIST = (files("spectre") / "data" / name for name in ("hg38_metadata.mdr", "hg38_blacklist_v1.0.bed"))
+LEFT_OUT = "Spectre leaves out this place. The genome has a gap there, or many people have another number of copies."
 
 
 def main():
@@ -32,9 +34,37 @@ def main():
             if line:
                 chromosome, start, end, kind, _, copies = line.split("\t")
                 calls.append({"chromosome": chromosome, "start": int(start), "end": int(end), "type": kind, "copies": float(copies)})
-    regions = [{"chromosome": name, "start": 0, "end": length, "expected_copies": 2, "reason": reason} for name, length in lengths.items()]
+    regions = []
+    for name, length in lengths.items():
+        parts = [(0, length, reason)] if reason else judged(length, left_out(name, parameters["bin_size"]))
+        regions += [{"chromosome": name, "start": start, "end": end, "expected_copies": 2, "reason": why} for start, end, why in parts]
     write("calls.json", {"schema_version": 1, "caller": "spectre", "regions": regions, "calls": calls})
     write("versions.json", {"spectre": version("ont-spectre")})
+
+
+def left_out(chromosome, bin_size):
+    """The bins that Spectre does not look at, as sorted places. It leaves out each bin that starts in a place of its two lists, whose ends it includes."""
+    gaps = [line.split("\t")[1:4] for line in GAPS.read_text().splitlines() if line.startswith("NSPOS\t")]
+    listed = [line.split("\t")[:3] for line in BLACKLIST.read_text().splitlines()]
+    places = [(int(start), int(end)) for name, start, end in [*gaps, *listed] if name == chromosome]
+    return sorted((-(-start // bin_size) * bin_size, (end // bin_size + 1) * bin_size) for start, end in places)
+
+
+def judged(length, left_out):
+    """The parts of a chromosome that Spectre judges, and those that it leaves out, with the reason."""
+    parts, place = [], 0
+    for start, end in left_out:
+        start, end = max(start, place), min(end, length)
+        if start < end:
+            if place < start:
+                parts.append((place, start, None))
+            if parts and parts[-1][2]:
+                start, *_ = parts.pop()
+            parts.append((start, end, LEFT_OUT))
+            place = end
+    if place < length:
+        parts.append((place, length, None))
+    return parts
 
 
 def why_not(lengths):
@@ -64,10 +94,9 @@ def has_heterozygous_variant(chromosomes):
 
 
 def run(chromosomes, parameters):
-    data = files("spectre") / "data"
     command = ["spectre", "CNVCaller", "--bin-size", parameters["bin_size"], "--coverage", "depth", "--sample-id", "spectre", "--output-dir", "out",
-               "--reference", "genome.fa", "--snv", "small_variants.vcf.gz", "--metadata", data / "hg38_metadata.mdr",
-               "--blacklist", data / "hg38_blacklist_v1.0.bed", "--only-chr", ",".join(chromosomes), "--min-cnv-len", parameters["min_length"]]
+               "--reference", "genome.fa", "--snv", "small_variants.vcf.gz", "--metadata", GAPS,
+               "--blacklist", BLACKLIST, "--only-chr", ",".join(chromosomes), "--min-cnv-len", parameters["min_length"]]
     # Matplotlib, which Spectre loads, wants a directory to write to.
     subprocess.run([*map(str, command)], check=True, env=os.environ | {"MPLCONFIGDIR": str(Path.cwd())})
     Path("out/spectre.vcf").rename("spectre.vcf")
