@@ -85,9 +85,12 @@ If a case has fewer reviews than aligned samples, it still runs, or a gate or a 
 3. Check the delivery. This reads every delivered file once, and needs an estimated 15 to 45 minutes for 100 gigabases, so give it to Slurm **(Slurm)**:
 
    ```bash
+   umask 007
    sbatch --job-name=validate --cpus-per-task=8 --mem=8G --time=06:00:00 --output=validate.log \
      --wrap "gwflow-ont-production validate delivery.json --bundle /path/to/bundle.json --image /path/to/read-intake.sif --jobs 8"
    ```
+
+   **Never leave out `umask 007`.** A message about a delivery can name the sample ID and values of the referral. With this line, only your account and its group can read `validate.log`.
 
    | The end of `validate.log` | What to do |
    | --- | --- |
@@ -164,7 +167,7 @@ Two [gates](../README.md#when-a-sample-stops) judge each sample: one after the a
 A quality gate stopped S1.A3, and it is still open. Read /path/to/cases/CASE/results/S1/A3/verdict/verdict.json. Close the sample in run.json, or add a run to it. Otherwise, the next `gwflow run` can end early for every sample.
 ```
 
-The message does not say why, because the reason can be about the family. The log of the gate has a line that starts with `QUALITY STOP`. It shows only a part, or nothing after the second gate, because other users can often read it.
+The message does not say why, because the reason can be about the person, such as the number of their chromosomes. The log of the gate has a line that starts with `QUALITY STOP`, and names no reason either. It is also the same for a sample that passed and for one with a flag. Other users can often read it.
 
 1. **Read the verdict** that the message names. It lists every metric with its value, limits, outcome, and what to do.
 2. If the first gate stopped the sample (`S1/A3/verdict/verdict.json`), more reads can save it. Add the new run to `delivery.json`, and run `validate` and `gwflow run` again. The message stays until the gate has judged the new reads.
@@ -384,6 +387,7 @@ When the report of a case is out:
 | Everything in `results/` | **Only the account that ran the pipeline**, whatever the umask. Whoever can look into the directory also sees the names of the files. |
 | Work files in `work/` | You, and your group if the umask allows it. They have the reads and the results of the sample. Do not rely on the mode of each file, but keep the directory closed. |
 | `run.json`, `referrals/` | You, and your group if the umask allows it. They have the referral and the consents. |
+| `validate.log` | You and your group, if `umask 007` came before `sbatch`, as in [Start a case](#start-a-case). It can have the sample ID and values of the referral. |
 | `delivery.json`, `reviews/` | As you make them. They have the referral or the findings, so use `chmod 640`. |
 | Job logs in `.gwf/logs/` | As your umask says. With `022`, **every user who can look into the directory**. The pipeline writes no sample ID, no referral, and no finding there. |
 | Names of the jobs, and their commands | Every user of the cluster. They have the key of the sample. |
