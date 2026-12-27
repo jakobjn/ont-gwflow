@@ -173,7 +173,7 @@ The message does not say why, because the reason can be about the family. The lo
    - A chromosome without any SNV: data were lost. The verdict says for each of DeepVariant and longcallD how many chromosomes are missing, and where to look. Compare the size of the delivered files with the sequencer, and look at the reads on that chromosome. Report it to whoever maintains the pipeline if the reads are there.
    - No variant at all: this is an error of the pipeline or of the reference bundle, and not of the sample. Report it to whoever maintains the pipeline, and leave the sample open.
 4. **Otherwise, close the sample** before the next `gwflow run`. Set `"closed": true` for it in `run.json`, and in `delivery.json` too. A new attempt with the same data ends the same way. A closed sample keeps its results, but gets no report.
-5. Slurm can leave jobs of the sample in the queue that can never start. `squeue` then shows the reason `DependencyNeverSatisfied`. Remove them, also after you closed the sample **(Slurm)**:
+5. Some jobs of the sample can now never start. The laboratory's Slurm is set up to cancel them itself, but nobody has tried this with the pipeline. If `squeue` still shows them, with the reason `DependencyNeverSatisfied`, remove them. This works also after you closed the sample **(Slurm)**:
 
    ```bash
    gwflow cancel '*__S1.*' --dry-run
