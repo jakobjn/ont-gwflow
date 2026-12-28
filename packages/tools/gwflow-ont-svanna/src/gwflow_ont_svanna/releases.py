@@ -1,7 +1,9 @@
 """Which release of phenotype.hpoa a file belongs to."""
 
 import gzip
+import json
 import re
+from pathlib import Path
 
 
 def release_of_table(path):
@@ -19,3 +21,9 @@ def release_of_diseases(path):
                 return line.partition(":")[2].strip()
             if not line.startswith("#"):
                 return None
+
+
+def record_version():
+    version = re.search(r"v([0-9.]+[0-9])", Path("version.txt").read_text())[1]
+    Path("versions.json").write_text(json.dumps({"svanna": version}, indent=2) + "\n")
+    return version

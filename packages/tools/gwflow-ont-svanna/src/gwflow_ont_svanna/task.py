@@ -53,16 +53,15 @@ def term_similarity(*, ontology: Ontology, resources: SimilarityResources = Simi
     if not isinstance(ontology, Ontology) or not isinstance(resources, SimilarityResources):
         raise TypeError("Expected an Ontology and SimilarityResources")
     staged = _ontology(ontology)
-    versions = json.dumps({"svanna": "1.2.1"}, indent=2)
     task = Task(inputs=[*staged.values()])
     target = task.target("table", inputs=[*staged.values()], stage_as=staged, outputs=[TABLE, "versions.json"], **asdict(resources), image=_image(image))
     # SvAnna downloads each of the four files that is not there. All of them are, so it uses no network.
     script = f"""mkdir -p data/phenotype
 for name in {shlex.join(staged)}; do ln -s "../../$name" "data/phenotype/$name"; done
 {_svanna(resources.heap, 'setup-phenotype', '--data-directory', 'data')} >&2
+{_svanna('256m', '--version')} > version.txt
 {_python(_source('releases', 'table'))}
 mv data/phenotype/{TABLE} {TABLE}
-printf '%s\\n' {shlex.quote(versions)} > versions.json
 """
     target << shlex.join(["bash", "-euo", "pipefail", "-c", script])
     task.retain("table", source=target.output(TABLE), path=TABLE)

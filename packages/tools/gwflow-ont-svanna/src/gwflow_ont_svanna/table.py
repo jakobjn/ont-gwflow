@@ -12,3 +12,4 @@ release = release_of_diseases(DISEASES)
 if release is None or release_of_table(TABLE) != release:
     sys.exit("The table and phenotype.hpoa do not name the same release")
 print(f"The table has {pairs:,} pairs of terms", file=sys.stderr)
+record_version()

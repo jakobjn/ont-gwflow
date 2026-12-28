@@ -28,6 +28,7 @@ class SvannaTests(unittest.TestCase):
         self.assertIn("-Xmx750m", build(resources=Resources(memory="1000m")).targets["judge"].spec)
         table = term_similarity(ontology=Ontology(**ONTOLOGY), resources=SimilarityResources(memory="4g"), image="/local/example.sif")
         self.assertIn("-Xmx3072m", table.targets["table"].spec)
+        self.assertIn("--version", table.targets["table"].spec)
         self.assertEqual({*table.retained}, {"table", "versions"})
 
     def test_the_command_is_closed_to_others_and_names_no_symptom(self):

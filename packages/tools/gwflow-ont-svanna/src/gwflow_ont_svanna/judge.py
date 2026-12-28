@@ -121,7 +121,7 @@ def phenopacket(terms):
 
 
 def collect(frequent_share):
-    version = re.search(r"v([0-9.]+[0-9])", Path("version.txt").read_text())[1]
+    version = record_version()
     terms = symptoms()
     unknown = [f"SvAnna's version of HPO does not have {terms['unknown']} of the {terms['given']} HPO terms of the referral, so it did not use them."] if terms["unknown"] else []
     statements = statements_of("judged/result.tsv", frequent_share) if Path("given.vcf").exists() else {}
@@ -138,7 +138,6 @@ def collect(frequent_share):
     if statements:
         raise RuntimeError("SvAnna has a record that it was not given")
     result.write()
-    Path("versions.json").write_text(json.dumps({"svanna": version}, indent=2) + "\n")
 
 
 def statements_of(path, frequent_share):
