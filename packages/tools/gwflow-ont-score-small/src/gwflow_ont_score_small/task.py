@@ -189,7 +189,7 @@ def _score(scored, reference, parameters, resources, image, *, compare, read, ou
         staged |= {f"{side}.vcf.gz": callset.vcf, f"{side}.vcf.gz.tbi": callset.tbi, f"{side}.counts.json": callset.counts}
     staged |= {f"strata/{name}": path for name, path in scored.strata.items()}
     document = {
-        "schema_version": 1, "genome": truth.genome, "purpose": GENOMES[truth.genome], "callset": scored.callset, "truth": truth.version,
+        "schema_version": 2, "genome": truth.genome, "purpose": GENOMES[truth.genome], "origin": scored.origin.document, "callset": scored.callset, "truth": truth.version,
         "scorer": scorer, **fields, "min_sv_length": limit,
         "limitations": [
             *genome_limitations(truth.genome),

@@ -6,6 +6,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from gwflow_ont_samples import schema_problems
+from gwflow_ont_scores import FINAL_CALLSET
 
 
 def read_document(path, schema):
@@ -38,6 +39,8 @@ class Criteria:
         if names := repeated(self.keys):
             raise ValueError(f"The criteria have more than one class {', '.join(names)}")
         for entry in self.document["classes"]:
+            if entry["scores"] and entry["scores"]["callset"] != FINAL_CALLSET:
+                raise ValueError(f"The class {entry['key']} names the callset {entry['scores']['callset']}, but a report is made of {FINAL_CALLSET}")
             for name in ("sensitivity", "precision"):
                 criterion = entry[name]
                 if criterion is None:

@@ -20,11 +20,22 @@ class AlignedRun:
 
 
 @dataclass(frozen=True)
+class UnalignedRun:
+    """The reads of one flow cell that never were in an alignment, as a uBAM file that another Task checked. gwflow follows that file."""
+
+    reads: object
+
+    def __post_init__(self):
+        if not self.reads:
+            raise ValueError("UnalignedRun needs its reads")
+
+
+@dataclass(frozen=True)
 class GenomeRuns:
     """All runs of one genome by run key. The depth is measured over them together."""
 
     key: str
-    runs: Mapping[str, AlignedRun]
+    runs: Mapping[str, AlignedRun | UnalignedRun]
 
     def __post_init__(self):
         if not self.key or not self.runs:

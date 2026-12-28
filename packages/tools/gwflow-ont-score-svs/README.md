@@ -7,7 +7,7 @@ Scores the structural and copy-number variants of a callset against a truth set,
 | `truvari_scores(calls=, benchmark=, reference=, parameters=TruvariParameters(min_sv_length=), ...)` | The place, the length, and the bases, with Truvari | Every VCF of structural variants |
 | `overlap_scores(calls=, benchmark=, reference=, parameters=OverlapParameters(min_length=), ...)` | Only which bases have more or fewer copies. This is our own program. | The callers of the read depth, and any VCF beside them |
 
-`calls` is `VariantCalls(callset, vcf, filters=("PASS", "."))`. For `overlap_scores`, it can also be `DepthCalls(callset, cnvs, caller=None)`, the document of
+`calls` is `VariantCalls(callset, vcf, origin, filters=("PASS", "."))`. For `overlap_scores`, it can also be `DepthCalls(callset, cnvs, origin, caller=None)`, the document of
 [gwflow-ont-cnv-merge](../gwflow-ont-cnv-merge), either merged or for one of its callers. Both Tasks retain the same files:
 
 | Output | File | Content |

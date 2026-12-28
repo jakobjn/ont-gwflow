@@ -172,6 +172,30 @@ def test_alleles_that_nobody_called(merge):
                                                     (6100, "spanning_deletion")]
 
 
+def test_two_alleles_of_one_genotype_are_on_different_copies(merge):
+    """Later steps see two records of `./1` without a phase, and cannot know it anymore."""
+    def two_changes(position, contig="chr1"):
+        return contig, position, at(contig, position), ",".join(base for base in "ACGT" if base != at(contig, position))[:3]
+
+    two_deletions = "chr1", 11001, at("chr1", 11001, 61), f"{at('chr1', 11001)},{at('chr1', 11001, 59)}"  # Of 60 bases, and of 2
+    merged = merge(
+        deepvariant=[small("deepvariant", two_changes(1000), "1/2"), small("deepvariant", two_changes(2000), "1/2"), small("deepvariant", two_deletions, "1/2"),
+                     small("deepvariant", snv(3000)), small("deepvariant", snv(3010)), small("deepvariant", two_changes(1500, "chrX"), "1/2")],
+        longcalld=[small("longcalld", two_changes(1000), "1|2")], consensus=[sv("sv1", deletion(11001, 60), sniffles2="s1")])
+    names = {(record[0], int(record[1]), change(record[3], record[4])): record[2] for record in merged.records}
+    beside = {}
+    for record in merged.records:
+        beside.setdefault(int(record[1]), []).append([other for other, name in names.items() if name in info(record).get("OTHER_COPY", "").split(",")])
+    first, second = ([place for place in names if place[1] == position] for position in (1000, 2000))
+    assert beside[1000] == [[first[1]], [first[0]]] and beside[2000] == [[second[1]], [second[0]]] and beside[3000] == beside[3010] == [[]]
+    assert [(change(record[3], record[4]), info(record).get("OTHER_COPY") == names["chr1", place, longer]) for record, (place, longer) in zip(
+        [record for record in merged.records if 11_000 < int(record[1]) < 11_100], ((11059, "-2"), (11001, "-60")), strict=True)] == [("-60", True), ("-2", True)]
+    # A chromosome with one copy has no other one.
+    assert all(beside[1500])
+    alone = merge(deepvariant=[small("deepvariant", two_changes(1500, "chrX"), "1/2")], karyotype="XY")
+    assert len(alone.records) == 2 and not [record for record in alone.records if "OTHER_COPY" in record[7]]
+
+
 def test_calls_that_exclude_each_other_are_a_conflict_even_if_both_callers_have_them(merge):
     """A change inside a deletion that both copies have cannot be. Aardvark finds no sequence for it, not even the same one twice."""
     calls = [(deletion(7000, 10), "1/1"), (snv(7005), "0/1")]

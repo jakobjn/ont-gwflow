@@ -46,11 +46,12 @@ def acceptance_evaluation(
                          "Whoever knows a result can choose a target that it meets.")
     if unknown := {entry["class"] for entry in evidence.document["confirmed"]} - set(criteria.keys):
         raise ValueError(f"The criteria have no class {', '.join(sorted(unknown))}")
-    staged = {f"scores/{number}.json": path for number, path in enumerate(evidence.files)}
-    task = Task(inputs=[*staged.values()])
+    staged = {f"{name}/{number}.json": path for name, paths in (("scores", evidence.files), ("campaigns", evidence.campaigns)) for number, path in enumerate(paths)}
+    task = Task(inputs=[*dict.fromkeys(staged.values())])
     target = task.target("evaluation", inputs=task.inputs, stage_as=staged, outputs=[*OUTPUTS.values()],
                          cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
     request = {"release": dict(release.names), "manifest_sha256": release.manifest_sha256, "basecall_models": list(release.basecall_models),
+               "science_profile_sha256": release.science_profile_sha256,
                "genomes": GENOMES, "criteria": dict(criteria.document), "evidence": dict(evidence.document)}
     # Sorted, because attaching an acceptance record can change the order of the names in the manifest, and that is no other release.
     program = files(__package__).joinpath("evaluate.py").read_text()

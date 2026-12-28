@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from functools import cached_property
+from importlib.metadata import version
 
 from gwflow_ont_backbone import BackboneCalls, BackboneParameters, Callsets, PangenomeIndex, backbone
 from gwflow_ont_backbone import Reference as MergeReference
@@ -10,7 +11,7 @@ from gwflow_ont_cnv_evidence import CnvParameters, CnvReferences, cnv_evidence
 from gwflow_ont_cutesv import Reference as CutesvReference
 from gwflow_ont_cutesv import cutesv_call
 from gwflow_ont_deepvariant import CallingReference, DeepVariantParameters, deepvariant
-from gwflow_ont_giab_reset import AlignedRun, GenomeRuns, giab_reads
+from gwflow_ont_giab_reset import AlignedRun, GenomeRuns, UnalignedRun, giab_reads
 from gwflow_ont_giab_reset import DepthParameters as DownsampleParameters
 from gwflow_ont_giab_reset import Reference as SizeReference
 from gwflow_ont_karyotype import KaryotypeParameters, NotMeasured, WindowDepths, karyotype
@@ -22,7 +23,8 @@ from gwflow_ont_longphase import Reference as PhaseReference
 from gwflow_ont_mosdepth import DepthParameters, mosdepth_windows
 from gwflow_ont_read_intake import FilterParameters, PreparedRun, read_intake
 from gwflow_ont_samples import AlignedSample, Callset, SampleReads
-from gwflow_ont_science_profile import science_parameters
+from gwflow_ont_science_profile import profile_sha256, science_parameters
+from gwflow_ont_scores import Origin, SequencedRun
 from gwflow_ont_sv_evidence import SvParameters, SvReferences, sv_evidence
 from gwflow_ont_svpg import Reference as SvpgReference
 from gwflow_ont_svpg import svpg_call
@@ -44,8 +46,9 @@ def register_benchmark(workflow, campaign, *, bundle, resources, images=None):
     tasks = Tasks(workflow, resources, images or {})
     for genome in campaign.genomes:
         reads, truths = campaign_reads(tasks, bundle, genome, campaign), Truths(tasks, bundle, genome.key)
+        origin = Origin(campaign.depth, campaign.seed, [SequencedRun(run.run_id, *run.models) for run in genome.runs], version("gwflow-ont-benchmark"), profile_sha256())
         for arm in campaign.arms:
-            scores = Scores(tasks, truths, arm)
+            scores = Scores(tasks, truths, arm, origin)
             calls = Calls(tasks, bundle, genome, reads, arm)
             calls.count()
             for stage in calls.stages:
@@ -60,9 +63,16 @@ def campaign_reads(tasks, bundle, genome, campaign):
     """The reads of a genome at the depth of the campaign, filtered as in production. All arms get the same files."""
     key = genome.key
     read_filter = FilterParameters(**science_parameters("intake"))
+    runs = {}
+    for run in genome.runs:
+        if run.delivery:  # As in production, the Task fails if the files are not those that `validate` saw.
+            delivered = tasks.add("intake", read_intake, f"{key}.{run.key}", f"{key}/delivery/{run.key}", alias="delivery", parameters=read_filter, run=run.delivery)
+            runs[run.key] = UnalignedRun(delivered["reads"])
+        else:
+            runs[run.key] = AlignedRun(run.run_id, run.path, run.checksum)
     unaligned = tasks.add(
         "reset", giab_reads, key, f"{key}/reset",
-        genome=GenomeRuns(key, {run.key: AlignedRun(run.run_id, run.path, run.checksum) for run in genome.runs}),
+        genome=GenomeRuns(key, runs),
         reference=SizeReference(bundle.path("fasta")), parameters=DownsampleParameters(campaign.depth, campaign.seed, read_filter.min_read_quality))
     filtered = {run.key: tasks.add("intake", read_intake, f"{key}.{run.key}", f"{key}/intake/{run.key}", parameters=read_filter,
                                    run=PreparedRun(run.run_id, *run.models, unaligned[f"reads_{run.key}"]))
@@ -171,7 +181,8 @@ class Calls:
 
     @cached_property
     def cnv(self):
-        return self.add("cnv", cnv_evidence, alignment=self.aligned, karyotype=self.karyotype, parameters=CnvParameters.from_profile(science_parameters("cnv")),
+        # Only Spectre reads the small variants, if the science profile switches it on.
+        return self.add("cnv", cnv_evidence, alignment=self.aligned, karyotype=self.karyotype, small_variants=self.callset(self.deepvariant), parameters=CnvParameters.from_profile(science_parameters("cnv")),
                         references=CnvReferences(self.fasta, self.fai, self.optional("qdnaseq_bins"), self.par_regions))
 
     @cached_property

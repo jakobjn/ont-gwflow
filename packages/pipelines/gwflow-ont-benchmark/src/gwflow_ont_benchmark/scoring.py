@@ -81,10 +81,11 @@ class Truths:
 
 
 class Scores:
-    """The scores of one genome in one arm."""
+    """The scores of one genome in one arm. `origin` goes into each of them, so that nobody mixes the scores of different campaigns or settings."""
 
-    def __init__(self, tasks, truths, arm):
+    def __init__(self, tasks, truths, arm, origin):
         self.tasks, self.truths, self.key, self.directory = tasks, truths, f"{truths.genome}.{arm}", f"{truths.genome}/{arm}"
+        self.origin = origin
         self.outputs = {}
 
     def score(self, stage):
@@ -92,18 +93,18 @@ class Scores:
         key = f"{self.key}.{stage.name}"
         if isinstance(stage, DepthStage):
             if self.truths.has_large:
-                self.score_overlap(stage.name, DepthCalls(key, stage.cnvs, stage.caller))
+                self.score_overlap(stage.name, DepthCalls(key, stage.cnvs, self.origin, stage.caller))
             return
         if stage.small:
             self.score_small(stage, Callset(key, stage.callset.vcf, stage.callset.tbi))
         if stage.large and self.truths.has_large:
-            calls = VariantCalls(key, stage.callset.vcf, stage.filters)
+            calls = VariantCalls(key, stage.callset.vcf, self.origin, stage.filters)
             self.add("truvari", truvari_scores, stage.name, calls=calls, parameters=TruvariParameters(self.truths.min_sv_length), **self.truths.large_options)
             self.score_overlap(stage.name, calls)
 
     def score_small(self, stage, callset):
         calls = self.truths.prepared(callset, "calls", f"{self.directory}/scores/{stage.name}/calls", filters=stage.filters)
-        scored = Scored(callset.key, calls, self.truths.small, self.truths.prepared_small, self.truths.strata)
+        scored = Scored(callset.key, calls, self.truths.small, self.truths.prepared_small, self.origin, self.truths.strata)
         for scorer in stage.small_scorers:
             self.add(scorer, SMALL_SCORERS[scorer], stage.name, scored=scored, **self.truths.small_options)
 

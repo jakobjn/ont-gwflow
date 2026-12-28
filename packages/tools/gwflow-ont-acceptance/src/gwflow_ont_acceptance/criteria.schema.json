@@ -34,7 +34,7 @@
             "additionalProperties": false,
             "required": ["callset", "scorer", "stratum", "type", "size"],
             "properties": {
-              "callset": {"description": "The key of the callset without the genome, such as A3.resolve_pass", "type": "string", "minLength": 1},
+              "callset": {"description": "The key of the callset without the genome. It must be the final one of the production arm, A3.resolve_pass", "type": "string", "minLength": 1},
               "scorer": {"description": "As in the scores, such as hap.py with vcfeval", "type": "string", "minLength": 1},
               "stratum": {"description": "As in the scores, such as all", "type": "string", "minLength": 1},
               "type": {"description": "As in the scores, such as SNP", "type": "string", "minLength": 1},

@@ -14,8 +14,8 @@ CAUSES = {
 }
 
 ORIGINS = {
-    "mother": "It is from the mother. The father does not have it or gives no copy of this place, or she has it on every copy",
-    "father": "It is from the father. The mother does not have it or gives no copy of this place, or he has it on every copy",
+    "mother": "It is from the mother. The father does not have it or gives no copy of this place, or she has it on every copy and the sample on one of two",
+    "father": "It is from the father. The mother does not have it or gives no copy of this place, or he has it on every copy and the sample on one of two",
     "both": "The sample has it on both copies, and each parent has it",
     "inherited": "At least one parent has it, and nobody can say from which of them it is, or whether both gave it",
     "half_explained": "The sample seems to have it on both copies, and only one parent has it. The other one was looked at. The second copy can be deleted, come from the same parent, be new, or be an error",

@@ -15,17 +15,22 @@ MADE = runpy.run_path(COMPARISON / "make_scores.py")
 TINY = ROOT / "fixtures/reference/bundles/tiny_1/bundle.json"
 STRATA = sorted(set(re.findall(r'"benchmark_stratum_(\w+)"', (ROOT / "packages/pipelines/gwflow-ont-reference/definitions/GRCh38_GIABv3.json").read_text())))
 SIZES = {"50-99": (50, 99), "100-999": (100, 999), "1000-9999": (1000, 9999), "10000-99999": (10_000, 99_999), "100000+": (100_000, 10 ** 9)}
-CAMPAIGN = {"schema_version": 1, "purpose": "fit", "depth": 30, "seed": 1, "arms": ["A1", "A3"]}
+CAMPAIGN = {"schema_version": 2, "purpose": "fit", "depth": 30, "seed": 1, "arms": ["A1", "A3"]}
 RUN = {"key": "R1", "run_id": "R1", "path": "/HG.bam", "checksum": f"md5:{'0' * 32}",
        "basecall_model": "dna_r10.4.1_e8.2_400bps_sup@v5.0.0", "modified_base_model": "dna_r10.4.1_e8.2_400bps_sup@v5.0.0_5mC_5hmC@v2.0.1"}
 
 
-def write_campaign(directory, genome, large=False, **changed):
-    """The run directory of a finished campaign with one genome. Its results are in `out`, and its bundle has a truth of the large variants of HG002."""
+def write_campaign(directory, genome, large=False, index=None, **changed):
+    """The run directory of a finished campaign with one genome. Its results are in `out`, and its bundle has a truth of the large variants of HG002.
+
+    `index` is the checksum of another FASTA index in the bundle.
+    """
     bundle = json.loads(TINY.read_text())
     for file in bundle["files"].values():
         file["path"] = os.path.relpath(TINY.parent / file["path"], directory)
     bundle["files"]["benchmark_HG002_sv_vcf"] = bundle["files"]["fasta"]
+    if index:
+        bundle["files"]["fai"]["sha256"] = index
     # Chr20 of the tiny reference has two windows. These scores have variants in none of their strata.
     small = [event for result in ("found", "true") for event in MADE["places"](result, range(2), 5, chromosome="chr20")]
     campaign = CAMPAIGN | {"genomes": [{"key": genome, "runs": [RUN]}]} | changed
@@ -83,15 +88,28 @@ def test_the_campaigns_of_several_genomes_are_compared_together(start, tmp_path)
     (lambda path: shutil.rmtree(path / "out/HG002/A1/scores/resolve_pass/truvari"), "HG002/A1/scores/resolve_pass/truvari/scores.json is missing. Has the campaign finished?"),
     # The invented bundle has no such truth for HG004.
     (lambda path: write_campaign(path.with_name("other"), "HG004", depth=20), "The campaigns have different depths: 20, 30"),
+    # The bundle has the same name, but somebody built it again with another file.
+    (lambda path: write_campaign(path.with_name("other"), "HG001", index="0" * 64), "The campaigns all name the reference bundle tiny_1, but these files differ: fai"),
     (lambda path: write_campaign(path.with_name("other"), "HG002"), "HG002 is in more than one campaign"),
     (lambda path: write_campaign(path, "HG003", purpose="test", arms=["A3"]), "HG003 is kept back as the test genome"),
     (lambda path: write_campaign(path, "HG002", arms=["A3"]), "another arm, not only A3"),
     (lambda path: (write_campaign(path.with_name("other"), "HG001"), (path / "cpu-hours.json").write_text("{}")), "other has no cpu-hours.json, but another campaign has it"),
-], ids=["not finished", "another depth", "genome twice", "test genome", "one arm", "hours of a part"])
+], ids=["not finished", "another depth", "another bundle", "genome twice", "test genome", "one arm", "hours of a part"])
 def test_campaigns_that_do_not_fit_are_refused(start, tmp_path, change, reason):
     write_campaign(tmp_path / "one", "HG002", large=True)
     change(tmp_path / "one")
     assert reason in start().gwflow("status", check=False).stderr
+
+
+def test_arms_that_ran_with_different_science_profiles_are_not_compared(start, tmp_path):
+    """One campaign can have scores of two profiles, if somebody changed a threshold between the runs of its arms."""
+    write_campaign(tmp_path / "one", "HG002", large=True)
+    path = tmp_path / "one/out/HG002/A1/scores/resolve_pass/happy/scores.json"
+    path.write_text(path.read_text().replace(MADE["ORIGIN"]["science_profile_sha256"], "1" * 64))
+    run = start()
+    run.run()
+    with pytest.raises(AssertionError, match="HG002.A3.resolve_pass by hap.py with vcfeval and those of HG002.A1.resolve_pass by hap.py with vcfeval cannot be compared, because these differ: science_profile_sha256"):
+        run.wait()
 
 
 def test_the_laboratory_must_choose_the_margins(start, tmp_path):

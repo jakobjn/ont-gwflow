@@ -34,18 +34,18 @@ def lines_at(places):
 
 def gather(request, referral):
     findings, ranking = read(FINDINGS), read(RANKING)
-    return {
+    facts = {
         "schema_version": 1, "sample": request["sample"], "referral": referral,
         "quality": [summary(read(name)) for name in request["verdicts"]],
         "depth": depth(request), "karyotype": findings["karyotype"], "copies": findings["copies"], "callers_not_run": findings["callers_not_run"], "confirmation_rules": findings["confirmation_rules"],
         "modules": [about_module(module, request["titles"]) for module in findings["modules"]],
-        "unanswered": unanswered(),
         "ranking": {name: ranking.get(name) for name in ("records", "candidates", "not_ranked", "tools", "databases", "hpo_terms", "gene_panel", "parents", "genes_not_found", "not_used")},
         "exons": exons(ranking["gene_panel"]),
         "limitations": {"callset": findings["limitations"], "ranking": ranking["limitations"]},
         "family": family(request["results"]),
         "versions": {name: read(name) for name in request["results"] if name.endswith("versions")},
     }
+    return facts | {"unanswered": unanswered(unusual_chromosomes(facts))}
 
 
 def summary(verdict):
@@ -86,8 +86,8 @@ def family(results):
     return {name: found[name] for name in ("state", "text", "parents", "origins", "new_variants", "segments", "findings", "limitations")}
 
 
-def unanswered():
-    """For each question, the share of each contig without an answer, and the reasons.
+def unanswered(unusual):
+    """For each question, the share of each contig without an answer, and the reasons. `texts_elsewhere` leaves out what is only said about an unusual chromosome.
 
     The places have an order within a contig, but they overlap, because a place can have several reasons. So the end of the last one is kept for each sum.
     """
@@ -115,7 +115,8 @@ def unanswered():
             start, end = int(start), int(end)
             count((question, None), contig, start, end)
             count((question, reason), contig, start, end)
-            texts.setdefault((question, reason), {}).setdefault(text, None)
+            said = texts.setdefault((question, reason), {})
+            said[text] = said.get(text, False) or contig not in unusual
     everywhere = sum(lengths.values())
     answers = {}
     for question, reason in dict.fromkeys(key for key, _ in sums):
@@ -125,14 +126,69 @@ def unanswered():
             entry["share"] = sum(bases.values()) / everywhere
             entry["contigs"] = {contig: bases[contig] / length for contig, length in lengths.items() if contig in bases}
         else:
-            # A reason can name each place. Then the sentences are too many to tell anything.
-            said = [*texts[question, reason]]
-            entry["reasons"].append({"reason": reason, "share": sum(bases.values()) / everywhere, "texts": said if len(said) <= 3 else [],
+            said = texts[question, reason]
+            entry["reasons"].append({"reason": reason, "share": sum(bases.values()) / everywhere, "texts": if_few(said), "texts_elsewhere": if_few([text for text in said if said[text]]),
                                      "contigs": [contig for contig, number in bases.items() if number >= 0.999 * lengths.get(contig, number)]})
     return answers
 
 
+def if_few(texts):
+    """A reason can name each place. Then the sentences are too many to tell anything."""
+    return [*texts] if len(texts) <= 3 else []
+
+
+# The number of chromosomes. The patient can have refused a finding about it, so the reviewers decide on it as on every other one.
+
+KARYOTYPE = "karyotype"  # The ID of the finding
+USUAL = "46,XX", "46,XY"
+# What a gate says about the number of a chromosome, and what follows from it
+OF_CHROMOSOMES = re.compile("karyotype|chr([0-9]+|[xy])_.+")
+ABOUT_KARYOTYPE = {"module": KARYOTYPE, "limitations": [
+    "The depth of the reads shows how many copies of a chromosome there are, and not where they are. So a translocation can look like one more copy.",
+    "If only a part of the cells has a change, the number is between two whole ones, or looks usual.",
+]}
+CONFIRM_KARYOTYPE = "Yes. The number comes from the depth of the reads alone, and a change can be in only a part of the cells."
+
+
+def numbers_of_chromosomes(facts):
+    return {entry["name"]: entry["copies"] for entry in facts["copies"] if re.fullmatch("chr([0-9]+|X|Y)", entry["name"])}
+
+
+def unusual_chromosomes(facts):
+    """The chromosomes with another number than usual, or with an unclear one. Empty if nobody could count any, because that is no finding."""
+    numbers = numbers_of_chromosomes(facts)
+    if facts["karyotype"] in USUAL or not any(numbers.values()):
+        return set()
+    sexes = {name: numbers.pop(name, None) for name in ("chrX", "chrY")}
+    return {name for name, number in numbers.items() if number != 2} | ({*sexes} if (*sexes.values(),) not in ((2, 0), (1, 1)) else set())
+
+
+def karyotype_finding(facts):
+    """An unusual number of chromosomes, in the form of a finding of a module. None if it is usual."""
+    if not (unusual := unusual_chromosomes(facts)):
+        return None
+    if facts["karyotype"] != "not_confident":
+        summary = f"The depth of the reads fits the karyotype {facts['karyotype']}."
+    else:
+        numbers = numbers_of_chromosomes(facts)
+        clear = [f"The sample has {plural(numbers[name], 'copy', 'copies')} of {name}." for name in numbers if name in unusual and numbers[name] is not None]
+        why = [check["reason"] for gate in facts["quality"] for check in gate["not_passed"] if check["metric"] == KARYOTYPE and check["reason"]]
+        summary = " ".join(["The depth of the reads does not fit a whole number of copies of each chromosome.", *why, *clear])
+    return {"id": KARYOTYPE, "summary": summary, "regions": [], "confirm": [KARYOTYPE]}
+
+
 # Sentences that both documents need
+
+
+def clinvar_as_text(candidate, facts):
+    """What ClinVar says about a candidate. A record that is not there says something only if ClinVar was used."""
+    if candidate["clinvar"]:
+        return [clinvar(found) for found in candidate["clinvar"]]
+    if not any(database["name"] == "clinvar_vcf" and database["used"] for database in facts["ranking"]["databases"]):
+        return "ClinVar was not used."
+    if candidate["variant"]["class"] != "small":
+        return "ClinVar has no record with the same sequence. It can have a large variant in another form, which nobody compared."
+    return "ClinVar has no record of it."
 
 
 def identity_as_text(facts):

@@ -162,13 +162,23 @@ class Sample:
         return {row["id"].removeprefix("'"): row for row in rows}
 
     def entry(self, name, decision="report", comment="It fits the symptoms.", name_parents=None, about_question=True):
-        """The entry of a candidate for the review record, as a reviewer copies it from the table."""
-        return json.loads(self.table[name]["entry_for_the_record"]) | {"decision": decision, "comment": comment, "about_question": about_question, "name_parents": name_parents}
+        """The entry of a candidate for the review record, as a reviewer copies it from the table. The karyotype is only on the page."""
+        copied = self.table[name]["entry_for_the_record"] if name in self.table else next(text for text in self.page.text_of("pre") if json.loads(text)["id"] == name)
+        return json.loads(copied) | {"decision": decision, "comment": comment, "about_question": about_question, "name_parents": name_parents}
 
-    def report(self, variants=(), findings=(), change=lambda directory: None, results=None, record=None, **parameters):
-        """Sign the review, and write the report. Return the completed process and the page. `change` can change the files after the record was checked."""
+    def report(self, variants=(), findings=(), change=lambda directory: None, record=None, decide=True, **parameters):
+        """Sign the review, and write the report. Return the completed process and the page. `change` can change the files after the record was checked.
+
+        What needs a decision and has none is left out with a reason, unless `decide` is false.
+        """
         document = json.loads((self.bundle / "unsigned.json").read_text()) | {"sample_id": "LAB-1", "conclusion": ["The variant in KCNQ2 explains the seizures."], "variants": [*variants], "findings": [*findings],
-                                                                               "signatures": SIGNATURES} | (record or {})
+                                                                               "signatures": SIGNATURES}
+        decided = {entry["id"] for entry in (*variants, *findings)}
+        for name in document["page"]["must_decide"] if decide else ():
+            if name not in decided:
+                entry = self.entry(name, "leave_out", "It does not explain the symptoms.")
+                document["findings" if "summary" in entry else "variants"].append(entry)
+        document |= record or {}
         content = f"{json.dumps(document, indent=2, ensure_ascii=False)}\n".encode()
         directory = Path(tempfile.mkdtemp(dir=self.directory))
         (directory / "signed.json").write_bytes(content)

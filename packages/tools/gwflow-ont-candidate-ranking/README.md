@@ -18,9 +18,10 @@ Puts the variants and findings of one sample into the order in which a person sh
 
 1. It goes through the callset and the results of all tools once, in the order of the callset. **A tool that answers about a record that is not there, or in another order, stops the Task.**
 2. A record is a candidate if there is a reason to look at it: a consequence with points, an effect that nobody knows, a structural variant in a gene, a classification in ClinVar, a finding of a module, an opinion of AnnotSV, Exomiser, or SvAnna, or another call in the same codon.
+   Two kinds of consequences count only if the variant is not frequent and its gene is in the panel or has a link to an HPO term of the referral: those in an exon of a gene without a protein, such as RNU4-2, and those in an untranslated region. A genome has too many of them.
    A gene of the panel, a rare variant, a second hit, or a variant that can be new is no reason alone. **Every other record stays in `annotated.vcf.gz` and says why it is no candidate.**
 3. The findings of modules without a record become candidates too. No tool has seen them, so they only have the points of their kind and of their gene.
-4. Two candidates in one gene can be a hit on both copies. The phase, or a deletion around the other variant, says whether they are on different copies. If nobody knows, the candidate says so and gets fewer points. That is always so with three copies or in a duplication, because a phase knows only two sides. Where the sample has only one copy of the gene,
+4. Two candidates in one gene can be a hit on both copies. The phase, a genotype with both as two alleles, or a deletion around the other variant says whether they are on different copies. If nobody knows, the candidate says so and gets fewer points. That is always so with three copies or in a duplication, because a phase knows only two sides. Where the sample has only one copy of the gene,
    there is no other one to hit, unless a duplication adds one.
    **If the parents were compared, they also say on which copy each of the two is.** This settles most pairs that the reads leave open. If the reads and the parents contradict each other, nobody knows it, and the candidate shows both statements.
 5. The points of all reasons are added up. **If a variant touches several genes, only the gene with the most points counts**, or a long deletion would always be the first one.
@@ -49,7 +50,7 @@ There are no defaults, because these values belong to the [science profile](../.
 | Parameter | Meaning |
 | --- | --- |
 | `points` | The points of each rule. `clinvar_benign`, `frequent`, `common`, `check`, and `annotsv_benign` cannot raise a candidate, and the others cannot lower one. |
-| `consequences` | The points of each consequence, by its term in the Sequence Ontology. **One without points is no reason to look at a variant.** One with 0 points is. |
+| `consequences` | The points of each consequence, by its term in the Sequence Ontology. **One without points is no reason to look at a variant.** One with 0 points is. `non_coding_transcript_exon_variant`, `mature_miRNA_variant`, `5_prime_UTR_variant`, and `3_prime_UTR_variant` count only [for the question of the referral](#how-the-order-is-made). |
 | `findings` | The points of each kind of finding of a module, and `other` for a kind without an entry |
 | `frequent_share`, `common_share` | A variant that a database has more often than this share gets the points of `frequent` or `common`. |
 | `min_number` | A database with fewer alleles or people at a place does not make a variant frequent. |

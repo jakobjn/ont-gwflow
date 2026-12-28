@@ -83,4 +83,7 @@ def read_acceptance(manifest, release, *, local_images):
         return problem
     if local_images:
         return "The site profile names local images, so these may not be the accepted ones."
-    return Acceptance(record["record"], record["accepted_on"], record["classes"])
+    try:
+        return Acceptance(record["record"], record["accepted_on"], record["classes"], record["campaigns"])
+    except ValueError as error:
+        return f"The acceptance record cannot be used: {error}."

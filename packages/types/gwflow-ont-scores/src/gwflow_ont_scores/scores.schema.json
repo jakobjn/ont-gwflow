@@ -1,21 +1,48 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:scores:1",
+  "$id": "urn:ont-gwflow:scores:2",
   "title": "Scores",
   "description": "How well one callset of a benchmark genome matches the truth, in every stratum.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "genome", "purpose", "callset", "truth", "scorer", "unit", "min_sv_length", "input", "rows", "limitations"],
+  "required": ["schema_version", "genome", "purpose", "origin", "callset", "truth", "truth_chromosomes", "scorer", "unit", "min_sv_length", "input", "rows", "limitations"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "genome": {"type": "string", "minLength": 1},
     "purpose": {
       "description": "Use scores with the purpose test only to measure rules that are already fixed, never to choose them.",
       "type": "string",
       "enum": ["fit", "test"]
     },
+    "origin": {
+      "description": "The reads and the pipeline that the calls come from.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["depth", "seed", "runs", "pipeline", "science_profile_sha256"],
+      "properties": {
+        "depth": {"description": "The depth to which the reads of all runs together were downsampled.", "type": "number"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run_id", "basecall_model", "modified_base_model"],
+            "properties": {
+              "run_id": {"type": "string", "minLength": 1},
+              "basecall_model": {"type": "string", "minLength": 1},
+              "modified_base_model": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "pipeline": {"description": "The version of the benchmark, which has the same Tasks as production.", "type": "string", "minLength": 1},
+        "science_profile_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
     "callset": {"description": "The Instance key: genome, arm, and caller or merge stage, such as HG002.A3.deepvariant.", "type": "string", "minLength": 1},
     "truth": {"description": "The version of the truth set.", "type": "string", "minLength": 1},
+    "truth_chromosomes": {"description": "The chromosomes where the truth has confident regions. On every other one, nothing was judged.", "type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
     "scorer": {"type": "string", "minLength": 1},
     "unit": {
       "description": "What the counts count. A homozygous variant is one variant, but two alleles.",

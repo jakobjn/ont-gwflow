@@ -302,6 +302,7 @@ The child then goes on without a closed parent. The review and the report say th
 3. **Two people decide.** They open `review.html`, and read its first section before any variant. It has what can change a decision: contradictions, the flags of the [gates](../README.md#when-a-sample-stops), the identity, the depth, the consents, and what did not run. The page explains how to look at the reads in IGV, and how to fill in the record.
    - **IGV without a network** stops at a message for each address that it cannot reach, and waits until somebody presses **OK**. The session has its own genome.
    - In `signed.json`, they enter the `sample_id` from the referral, the conclusion, the entry of each variant and each finding that they decided on, and one signature each. The [review record](../../../types/gwflow-ont-samples/README.md#review-record) explains every field, and what a signature does not prove.
+   - **Some entries need a decision, and there is no report without it:** an unusual number of chromosomes, and each candidate that ClinVar has as pathogenic or likely pathogenic. The page lists them at the start. To leave one out, the reviewers write `leave_out` and the reason as its comment, which the report does not show.
    - Each reported entry needs `about_question`, and in a family also `name_parents`. The [laboratory needs a rule for both](#what-the-laboratory-has-to-decide). An entry that is not about the question is refused if the patient has not agreed to such findings.
    - The README has [what they need to know about the results](../README.md#what-the-reviewers-need-to-know).
 4. **Copy the signed record back, and run the pipeline again.** It makes only the report.
@@ -332,6 +333,8 @@ No report for S1: reviews/S1.json: these results changed after the review: annot
 | It is for another sample, or its sample ID is not the one in the run manifest | Find out which sample was reviewed. |
 | Its part `quality` or `page` was changed | Restore it from `unsigned.json`. A flag stays in the record, and a signature can have a comment on it. |
 | It reports something that is not about the question of the referral, and the patient has not agreed to such findings | Leave it out. |
+| Some entries that need a decision have none, or were left out without a reason. The message says how many. | Send it back to the reviewers. The page lists these entries at the start. |
+| It was written for an earlier version of the review record | Copy the new `unsigned.json`, and review the sample again. |
 | The consent of the patient changed after the review | Run the pipeline, and review the sample again. |
 | Sequencing runs, results, or the release of the pipeline, the science profile, or the reference bundle changed after the review. A family that was listed or removed later changes the results too. | Review the sample again, from step 1. |
 | The pipeline has not finished the results | Wait, or look for a [failed job](#a-job-failed). |

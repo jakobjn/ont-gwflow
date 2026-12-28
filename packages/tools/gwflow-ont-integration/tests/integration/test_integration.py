@@ -148,7 +148,7 @@ def test_a_genotype_has_as_many_copies_as_the_karyotype(integrate):
     here = {"homozygous": "1/1", "heterozygous": "0/1", "one_open": "./1", "phased": "0|1:500", "not_called": "./."}
 
     def calls(contig, start=20_000):
-        return [small(contig, start + number, genotype=genotype, name=name) for number, (name, genotype) in enumerate(here.items())]
+        return [small(contig, start + number, genotype=genotype, name=name, GENOTYPES=f"deepvariant:{genotype},longcalld:{genotype}".replace(":500", "")) for number, (name, genotype) in enumerate(here.items())]
 
     _, found = integrate(
         # A man, with one call in the part that chrX shares with chrY
@@ -157,8 +157,14 @@ def test_a_genotype_has_as_many_copies_as_the_karyotype(integrate):
         one_x={"records": calls("chrX"), "karyotype": karyotype("X")},
         # A few reads of chrX can look like calls on chrY.
         woman={"records": calls("chrY"), "karyotype": karyotype("XX")},
-        unclear={"records": [*calls("chr21"), small("chr1", 100, name="other"), small("chrX", 20_000, name="sex", genotype="1/1")], "karyotype": karyotype("not_confident", chr21=None)},
+        unclear={"records": [*calls("chr21"), small("chr1", 100, name="other"), small("chrX", 20_000, name="sex", genotype="1/1", GENOTYPES="deepvariant:1/1,longcalld:1/1")], "karyotype": karyotype("not_confident", chr21=None)},
         no_number={"records": calls("chrUn_1", 100)},
+        disagree={"karyotype": karyotype("not_confident", chr21=None), "records": [
+            small("chr21", 20_000, genotype="1/1", name="both", GENOTYPES="deepvariant:1/1,longcalld:1|1"), small("chr21", 20_100, genotype="1/1", name="one_copy", GENOTYPES="deepvariant:1/1,longcalld:0/1"),
+            small("chr21", 20_200, genotype="1/1", name="not_called", tier="check", GENOTYPES="deepvariant:1/1,longcalld:0/0:LowQual"),
+            # longcallD has another allele at this position on both copies. So it does not have this one.
+            small("chr21", 20_300, genotype="1/1", name="other_allele", tier="check", GENOTYPES="deepvariant:1/1,longcalld:2/2"),
+            large("chr21", 21_000, 21_100, genotype="1/1", name="structural", GENOTYPES="kanpig:1/1,longcalld:1/1")]},
         mitochondrial={"records": calls("chrM", 3000)},
     )
     one_copy = {"homozygous": ("1", "1", "hemizygous", "PASS", None), "heterozygous": ("1", "0/1", "contradiction", "check", "copies"),
@@ -172,9 +178,13 @@ def test_a_genotype_has_as_many_copies_as_the_karyotype(integrate):
         "not_called": ("0", "./.", "unknown", "PASS", None)}
     # Nothing is guessed, and nothing is lowered because of it.
     nothing_known = {name: ("unclear", genotype, "unknown", "PASS", None) for name, genotype in (here | {"phased": "0/1"}).items()}
-    assert found["unclear"].of(*GENOTYPE) == {"other": ("2", "0/1", "heterozygous", "PASS", None), "sex": ("unclear", "1/1", "unknown", "PASS", None)} | nothing_known
+    nothing_known["homozygous"] = "unclear", "1/1", "no_other_allele", "PASS", None
+    assert found["unclear"].of(*GENOTYPE) == {"other": ("2", "0/1", "heterozygous", "PASS", None), "sex": ("unclear", "1/1", "no_other_allele", "PASS", None)} | nothing_known
     assert found["no_number"].of(*GENOTYPE) == nothing_known
     assert {name: record[2:] for name, record in found["mitochondrial"].of(*GENOTYPE).items()} == dict.fromkeys(here, ("mitochondrial", "PASS", None))
+    # That there is no other allele is more than one caller can say if another one saw something else.
+    assert found["disagree"].of("GT", "ZYGOSITY") == {
+        "both": ("1/1", "no_other_allele"), "one_copy": ("1/1", "unknown"), "not_called": ("1/1", "unknown"), "other_allele": ("1/1", "unknown"), "structural": ("1/1", "no_other_allele")}
     # A phase needs two copies. The reader sees that it was there, and why it is gone.
     for sample in ("man", "trisomy", "one_x", "woman", "unclear", "no_number", "mitochondrial"):
         assert [found[sample].records["phased"].get(name) for name in ("PS", "UNPHASED")] == [".", "copies"], sample

@@ -1,19 +1,21 @@
 """What a laboratory director reads for each class of variants. test_published_values.py checks the numbers behind it."""
 
+import hashlib
 import json
 
 import pytest
-from acceptance_evidence import EXAMPLE, MODEL, confirmed, criterion, documents, evaluate, judged, start
+from acceptance_evidence import EXAMPLE, confirmed, criterion, documents, evaluate, judged, start
 
-HG003, HG002 = ({"file": f"scores/{name}.json", "basecall_model": MODEL} for name in ("HG003.happy", "HG002.truvari"))
+HG003, HG002 = ({"file": f"scores/{name}.json", "campaign": f"campaigns/{name[:5]}.json"} for name in ("HG003.happy", "HG002.truvari"))
 SNPS = {"callset": "A3.resolve_pass", "scorer": "hap.py with vcfeval", "stratum": "all", "type": "SNP", "size": None}
 DELETIONS = {"callset": "A3.resolve_pass", "scorer": "truvari", "stratum": "all", "type": "DEL", "size": "50-99"}
+ORIGIN = json.loads((EXAMPLE / HG003["file"]).read_text())["origin"]
 OTHER_MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.0.0"
 
 
 @pytest.fixture
 def judge(run_directory, runtime_image):
-    return lambda *args, **options: evaluate(run_directory, runtime_image, documents(*args, **options))
+    return lambda *args, files={}, **options: evaluate(run_directory, runtime_image, documents(*args, **options) | files)
 
 
 def test_every_class_of_the_example_is_judged_for_itself(run_directory, runtime_image):
@@ -34,6 +36,39 @@ def test_every_class_of_the_example_is_judged_for_itself(run_directory, runtime_
     assert classes["repeat_expansion"]["sensitivity"]["still_needed"] == 19
     assert "19 more are needed" in classes["repeat_expansion"]["sensitivity"]["reason"]
     assert classes["repeat_expansion"]["precision"] is None
+
+    # A claim keeps what its scores were about, and the reads behind them. Without that, one for easy regions or a high depth would look like one for everything.
+    autosomes, limitations = [f"chr{number}" for number in range(1, 23)], json.loads((EXAMPLE / "scores/HG003.happy.json").read_text())["limitations"]
+    checksum = hashlib.sha256((EXAMPLE / "campaigns/HG003.json").read_bytes()).hexdigest()
+    scope = {"genome": "HG003", "callset": "HG003.A3.resolve_pass", "scorer": "hap.py with vcfeval", "truth": "v4.2.1", "chromosomes": autosomes, "stratum": "all", "campaign_sha256": checksum,
+             "limitations": limitations}
+    assert limitations and classes["snv"]["scope"] == scope | {"type": "SNP", "shortest": None, "longest": None}
+    assert classes["indel"]["scope"] == scope | {"type": "INDEL", "shortest": 1, "longest": 49}
+    # Nothing counts for the deletions, and nobody states the regions of confirmed variants.
+    assert classes["deletion"]["scope"] is classes["repeat_expansion"]["scope"] is None
+    campaign = next(campaign for campaign in evaluation["campaigns"] if campaign["genome"] == "HG003")
+    model = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
+    assert campaign == {"sha256": checksum, "genome": "HG003", "depth": 30, "seed": 1, "pipeline": "1.0.0", "runs": [
+        {"run_id": "00000000-0000-4000-8000-000000000003", "basecall_model": model, "modified_base_model": f"{model}_5mCG_5hmCG@v2"}]}
+
+
+def test_the_page_says_what_each_claim_covers(run_directory, runtime_image):
+    run = start(run_directory, runtime_image, {})
+    run.run()
+    run.wait()
+    text = (run.results / "acceptance/evaluation.html").read_text()
+    assert "SNP, in the stratum all of the truth v4.2.1 of HG003, on chr1, chr2, " in text and "INDEL, from 1 to 49 bases, in the stratum all" in text
+    assert "<td>HG003</td><td>30</td><td>1</td><td>00000000-0000-4000-8000-000000000003</td>" in text
+    assert hashlib.sha256((EXAMPLE / "campaigns/HG003.json").read_bytes()).hexdigest() in text
+
+
+def test_the_lengths_of_a_row_are_a_part_of_the_claim(run_directory, runtime_image):
+    """Only HG002 has a truth for large variants, so nothing counts for them today. These scores are of a genome that somebody kept back."""
+    kept_back = {name: json.loads((EXAMPLE / name).read_text().replace("HG002", "HG003").replace('"fit"', '"test"')) for name in ("scores/HG002.truvari.json", "campaigns/HG002.json")}
+    sizes = {"short": "50-99", "all": "all"}
+    classes = [criterion(key, 0.5, shown_by="scores", scores=DELETIONS | {"size": size}) for key, size in sizes.items()]
+    found = judged(evaluate(run_directory, runtime_image, documents(classes, scores=[HG002]) | kept_back))
+    assert {key: (found[key]["scope"]["shortest"], found[key]["scope"]["longest"]) for key in sizes} == {"short": (50, 99), "all": (50, None)}
 
 
 def test_the_page_for_a_person_says_the_same(run_directory, runtime_image):
@@ -105,9 +140,11 @@ def test_a_variant_without_a_result_is_reported_apart(judge):
 
 @pytest.mark.parametrize("decision, claimable", [("do_not_count", False), ("count", True)])
 def test_the_laboratory_decides_whether_reads_of_another_model_count(judge, decision, claimable):
+    """The scores and their campaign state the model of the reads themselves."""
+    accepted = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
+    of_another_model = {name: json.loads((EXAMPLE / name).read_text().replace(accepted, OTHER_MODEL)) for name in HG003.values()}
     classes = [criterion("snv", 0.99, shown_by="scores", scores=SNPS), criterion("cnv", 0.95)]
-    evaluation = judge(classes, [confirmed("cnv", 59, basecall_model=OTHER_MODEL)], [HG003 | {"basecall_model": OTHER_MODEL}],
-                       criteria={"other_basecall_models": decision})
+    evaluation = judge(classes, [confirmed("cnv", 59, basecall_model=OTHER_MODEL)], [HG003], criteria={"other_basecall_models": decision}, files=of_another_model)
     assert {entry["claimable"] for entry in evaluation["classes"]} == {claimable}
     # Whatever was decided, the reader sees the model.
     texts = [entry["reason"] for judged_class in evaluation["classes"] for entry in judged_class["not_counted"]] + evaluation["limitations"]
@@ -115,12 +152,16 @@ def test_the_laboratory_decides_whether_reads_of_another_model_count(judge, deci
 
 
 @pytest.mark.parametrize("scores, wanted, change, message", [
-    ([HG003, {"file": "scores/again.json", "basecall_model": MODEL}], SNPS, {}, "more than one genome or document counts"),
+    ([HG003, HG003 | {"file": "scores/again.json"}], SNPS, {}, "more than one genome or document counts"),
     ([HG003, HG002], SNPS, {}, "HG002.A3.resolve_pass from truvari, which no class of the criteria names"),
     ([HG003], SNPS | {"stratum": "allx"}, {}, "has 0 rows for the class snv"),
     ([HG003], SNPS, {"genome": "HG002", "callset": "HG002.A3.resolve_pass"}, "HG002 is a genome to choose rules on, but its scores say that it is a test"),
     ([HG003], SNPS, {"genome": "HG009", "callset": "HG009.A3.resolve_pass"}, "HG009 is not a benchmark genome"),
-    ([HG003], SNPS, {"schema_version": 2}, "is not a document of scores that this program knows"),
+    ([HG003], SNPS, {"origin": ORIGIN | {"science_profile_sha256": "6" * 64}}, "these scores were made with another science profile than that of the release"),
+    ([HG003], SNPS, {"origin": ORIGIN | {"depth": 60.0}}, "is not from the campaign campaigns/HG003.json, because these differ for HG003: depth"),
+    ([HG003], SNPS, {"origin": ORIGIN | {"runs": [ORIGIN["runs"][0] | {"run_id": "another"}]}}, "because these differ for HG003: runs"),
+    ([HG003 | {"campaign": "campaigns/HG002.json"}], SNPS, {}, "because these differ for HG003: purpose, runs"),
+    ([HG003], SNPS, {"schema_version": 1}, "is not a document of scores that this program knows"),
 ])
 def test_evidence_that_cannot_be_judged_stops_the_job(run_directory, runtime_image, scores, wanted, change, message):
     files = documents([criterion("snv", 0.99, shown_by="scores", scores=wanted)], scores=scores)

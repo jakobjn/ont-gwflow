@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "purpose": "test",
+  "depth": 30,
+  "seed": 1,
+  "genomes": [
+    {
+      "key": "HG003",
+      "runs": [
+        {
+          "key": "R1",
+          "run_id": "00000000-0000-4000-8000-000000000003",
+          "sample_id": "CONTROL-3",
+          "files": [
+            {
+              "path": "/invented/HG003.bam",
+              "format": "uBAM",
+              "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+            }
+          ],
+          "basecall_model": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
+          "modified_base_model": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2",
+          "records": {
+            "count": 1000,
+            "bases": 1000000,
+            "digest": "4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        }
+      ]
+    }
+  ]
+}

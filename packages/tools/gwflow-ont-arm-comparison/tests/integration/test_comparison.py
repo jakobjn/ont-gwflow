@@ -134,10 +134,15 @@ def changed_criteria(change):
      "The variants of HG002.A1.resolve_pass by happy are not those that its scores count in all/SNP/all: truth_tp 1588 and 1598, truth_fn 12 and 2"),
     (changed_scores(purpose="test"), "with the purpose test"),
     (changed_scores(callset="HG002.A3.resolve_pass"), "are for HG002.A3.resolve_pass"),
+    # The version of the pipeline alone would not show that somebody changed a threshold.
+    (changed_scores(origin=MADE["ORIGIN"] | {"science_profile_sha256": "1" * 64}),
+     "The scores of HG002.A1.resolve_pass by hap.py with vcfeval and those of HG001.A1.resolve_pass by hap.py with vcfeval cannot be compared, because these differ: science_profile_sha256."),
+    (changed_scores(origin=MADE["ORIGIN"] | {"pipeline": "another", "depth": 60.0}), "because these differ: pipeline, depth."),
+    (changed_scores(origin=MADE["ORIGIN"] | {"seed": 2}), "HG002.A1.resolve_pass by hap.py with vcfeval cannot be compared, because these differ: seed."),
     (changed_scores(truth="a newer truth"), "by happy have the truth invented, but those of HG002.A1.resolve_pass have a newer truth"),
     (changed_criteria(lambda scores: scores[0]["margins"].pop()), "The criteria have no entry for the rows repeats/SNP/all of resolve_pass/happy"),
     (changed_criteria(lambda scores: scores[0]["margins"][0]["strata"].append("MHC")), "The scores of resolve_pass/happy have no rows MHC/SNP/all, which the criteria name"),
-], ids=["other variants", "test genome", "another arm", "another truth", "row without a margin", "margin without a row"])
+], ids=["other variants", "test genome", "another arm", "another profile", "another pipeline", "other reads", "another truth", "row without a margin", "margin without a row"])
 def test_scores_that_do_not_fit_stop_the_comparison(start, files, reason):
     run = start(files)
     run.run()

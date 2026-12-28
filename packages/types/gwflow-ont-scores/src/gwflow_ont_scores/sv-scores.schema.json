@@ -1,21 +1,48 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ont-gwflow:sv-scores:1",
+  "$id": "urn:ont-gwflow:sv-scores:2",
   "title": "Scores of structural and copy-number variants",
   "description": "How well the large variants of one callset of a benchmark genome match the truth, in every stratum. A variant counts as found also if its genotype is wrong or missing, and the genotype has counts of its own.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "genome", "purpose", "callset", "truth", "scorer", "min_length", "input", "rows", "limitations"],
+  "required": ["schema_version", "genome", "purpose", "origin", "callset", "truth", "truth_chromosomes", "scorer", "min_length", "input", "rows", "limitations"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "genome": {"type": "string", "minLength": 1},
     "purpose": {
       "description": "Use scores with the purpose test only to measure rules that are already fixed, never to choose them.",
       "type": "string",
       "enum": ["fit", "test"]
     },
+    "origin": {
+      "description": "The reads and the pipeline that the calls come from.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["depth", "seed", "runs", "pipeline", "science_profile_sha256"],
+      "properties": {
+        "depth": {"description": "The depth to which the reads of all runs together were downsampled.", "type": "number"},
+        "seed": {"type": "integer", "minimum": 0},
+        "runs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run_id", "basecall_model", "modified_base_model"],
+            "properties": {
+              "run_id": {"type": "string", "minLength": 1},
+              "basecall_model": {"type": "string", "minLength": 1},
+              "modified_base_model": {"type": "string", "minLength": 1}
+            }
+          }
+        },
+        "pipeline": {"description": "The version of the benchmark, which has the same Tasks as production.", "type": "string", "minLength": 1},
+        "science_profile_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
     "callset": {"description": "The Instance key: genome, arm, and caller or merge stage, such as HG002.A3.sniffles2.", "type": "string", "minLength": 1},
     "truth": {"description": "The version of the truth set.", "type": "string", "minLength": 1},
+    "truth_chromosomes": {"description": "The chromosomes where the truth has confident regions. On every other one, nothing was judged.", "type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
     "scorer": {"description": "What decides that a call is a variant of the truth: truvari compares the place, the length, and the bases. overlap compares only the bases that are covered.", "type": "string", "enum": ["truvari", "overlap"]},
     "min_length": {"description": "Shorter variants of the truth and shorter calls have no counts.", "type": "integer", "minimum": 1},
     "input": {

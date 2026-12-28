@@ -2,7 +2,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 
-from gwflow_ont_scores import GENOMES, TruthSet
+from gwflow_ont_scores import GENOMES, Origin, TruthSet
 
 STRATUM = re.compile("[A-Za-z0-9_.-]+")
 
@@ -26,10 +26,11 @@ class GenomeReference(Files):
 
 @dataclass(frozen=True)
 class VariantCalls(Files):
-    """The VCF of a caller or a merge stage. `callset` is its Instance key. Only records whose FILTER has no other value than `filters` are calls."""
+    """The VCF of a caller or a merge stage. `callset` is its Instance key, and `origin` says from which reads its calls are. Only records whose FILTER has no other value than `filters` are calls."""
 
     callset: str
     vcf: object
+    origin: Origin
     filters: tuple[str, ...] = ("PASS", ".")
 
     def __post_init__(self):
@@ -44,11 +45,12 @@ class DepthCalls:
 
     callset: str
     cnvs: object
+    origin: Origin
     caller: str | None = None
 
     def __post_init__(self):
-        if not self.callset or not self.cnvs:
-            raise ValueError("DepthCalls needs callset and cnvs")
+        if not (self.callset and self.cnvs and self.origin):
+            raise ValueError("DepthCalls needs callset, cnvs, and origin")
 
 
 @dataclass(frozen=True)

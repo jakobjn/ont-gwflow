@@ -89,13 +89,13 @@ A variant that is `frequent` or `common` is a partner only if ClinVar or a modul
 
 | `phase` | Meaning |
 | --- | --- |
-| `other_copy` | The two are on different copies: they have the same phase set and different sides, or one is a deletion and the other one is seen inside of it. |
+| `other_copy` | The two are on different copies: they have the same phase set and different sides, a caller has both as two alleles of one genotype (`OTHER_COPY`), or one is a deletion and the other one is seen inside of it. |
 | `same_copy` | They are on the same copy: they have the same phase set and the same side, and the sample has two copies here. |
 | `unknown` | They are in different phase sets, one has no phase, or one is a finding or comes from the read depth. It is also `unknown` wherever the sample can have more copies than the two that a phase knows: with three copies, and if a duplication of any tier has a part of one of the two. Two variants on one side can be on different copies there. |
 
 **`reads_say` and `parents_say` have the same three values, and show who says so:**
 
-- `reads_say` is what the callset says: the phase of the reads, or that one is seen inside of the other one.
+- `reads_say` is what the callset says: the phase of the reads, a genotype with both, or that one is seen inside of the other one. If the genotype and the phase contradict each other, it is `unknown`.
 - `parents_say` compares `copy` of the two variants. Different parents mean `other_copy`, and the same parent means `same_copy`, also across phase sets. It is `unknown` if one of them has no `copy`, and null if no parent was compared.
 - If only one of them knows, `phase` is what it says. **If they contradict each other, `phase` is `unknown`**, and `text` has both statements. Then a genotype or the phase is wrong, so look at the reads.
 

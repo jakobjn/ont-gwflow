@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from gwflow_ont_read_intake import samtools_command
+from gwflow_ont_read_intake import decoder
 from gwflow_ont_reference_bundle import BundleError
 from gwflow_ont_reference_fetch import load_bundle
 
@@ -57,7 +57,10 @@ def run_validate(args, parser):
         document = None
     directory = args.manifest.absolute().parent
     if document is not None:
-        samtools = decoder(args.image, deliveries(document, directory), parser)
+        try:
+            samtools = decoder(args.image, deliveries(document, directory))
+        except ValueError as error:
+            parser.error(str(error))
         manifest = validate(document, directory, accepted=accepted, report=report, samtools=samtools, jobs=args.jobs)
     if problems:
         kept = f" {args.output} from an earlier check was not changed." if args.output.exists() else ""
@@ -67,15 +70,3 @@ def run_validate(args, parser):
     runs = [run for sample in manifest.open_samples for run in sample.runs]
     print(f"Accepted {sum(run.records.count for run in runs)} reads in {len(runs)} runs. Wrote {args.output}.")
     return 0
-
-
-def decoder(image, files, parser):
-    """The samtools command for uCRAM files, or None if there is no image and no file needs one."""
-    if image and not image.is_file():
-        parser.error(f"{image} is not a file")
-    try:
-        return samtools_command(image and image.absolute())
-    except ValueError:
-        if any(file.file.get("format") == "uCRAM" for file in files):
-            parser.error("The delivery has uCRAM files. Pass --image with the image of gwflow-ont-read-intake to decode them")
-        return None

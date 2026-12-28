@@ -5,7 +5,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
-from gwflow_ont_scores import GENOMES, genome_limitations
+from gwflow_ont_scores import GENOMES, Origin, genome_limitations
 
 from .inputs import Benchmark, DepthCalls, GenomeReference, VariantCalls
 from .parameters import OverlapParameters, TruvariParameters
@@ -55,7 +55,7 @@ def truvari_scores(
     if not isinstance(calls, VariantCalls) or not isinstance(parameters, TruvariParameters):
         raise TypeError("Expected VariantCalls and TruvariParameters")
     options = {"filters": calls.filters, **{name: value for name, value in asdict(parameters).items() if name != "min_sv_length"}}
-    return _score("truvari", calls.callset, {"calls.vcf.gz": calls.vcf}, benchmark, reference, resources, image,
+    return _score("truvari", calls, {"calls.vcf.gz": calls.vcf}, benchmark, reference, resources, image,
                   min_length=parameters.min_sv_length, limitations=TRUVARI_LIMITATIONS, options=options)
 
 
@@ -76,18 +76,20 @@ def overlap_scores(
         staged, options = {"cnvs.json": calls.cnvs}, {"caller": calls.caller}
     else:
         staged, options = {"calls.vcf.gz": calls.vcf}, {"filters": calls.filters}
-    return _score("overlap", calls.callset, staged, benchmark, reference, resources, image,
+    return _score("overlap", calls, staged, benchmark, reference, resources, image,
                   min_length=parameters.min_length, limitations=OVERLAP_LIMITATIONS, options=options | {"min_overlap": parameters.min_overlap})
 
 
-def _score(scorer, callset, calls, benchmark, reference, resources, image, *, min_length, limitations, options):
+def _score(scorer, calls, files_of_calls, benchmark, reference, resources, image, *, min_length, limitations, options):
     if not isinstance(benchmark, Benchmark) or not isinstance(reference, GenomeReference) or not isinstance(resources, Resources):
         raise TypeError("Expected Benchmark, GenomeReference, and Resources")
+    if not isinstance(calls.origin, Origin):
+        raise TypeError("Expected Origin")
     truth = benchmark.truth
-    staged = {"genome.fa": reference.fasta, "genome.fa.fai": reference.fai, "regions": truth.regions, "truth.vcf.gz": truth.vcf, **calls}
+    staged = {"genome.fa": reference.fasta, "genome.fa.fai": reference.fai, "regions": truth.regions, "truth.vcf.gz": truth.vcf, **files_of_calls}
     staged |= {f"strata/{name}": path for name, path in benchmark.strata.items()}
     options |= {"cores": resources.cores, "strata": [*benchmark.strata], "document": {
-        "schema_version": 1, "genome": truth.genome, "purpose": GENOMES[truth.genome], "callset": callset, "truth": truth.version,
+        "schema_version": 2, "genome": truth.genome, "purpose": GENOMES[truth.genome], "origin": calls.origin.document, "callset": calls.callset, "truth": truth.version,
         "scorer": scorer, "min_length": min_length, "limitations": [*genome_limitations(truth.genome), NOT_CONFIDENT, *limitations]}}
     program = "\n".join(files(__package__).joinpath(f"{name}.py").read_text() for name in ("events", scorer))
 

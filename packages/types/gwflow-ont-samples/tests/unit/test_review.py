@@ -20,7 +20,7 @@ SECOND_COPY = variant("sv_copy", type="INS", duplicated=[98001, 104000], length=
 REPEAT = {"id": "repeats/HTT/1", "summary": "The longer copy has 45 repeats.", "decision": "report", "comment": "It explains the movements.", "about_question": True, "name_parents": None}
 
 
-PAGE = {"candidates": 23456, "shown": 187, "parents": [], "secondary_findings": False, "facts": "a" * 64}
+PAGE = {"candidates": 23456, "shown": 187, "parents": [], "secondary_findings": False, "must_decide": [], "facts": "a" * 64}
 
 
 def record(**fields):
@@ -82,6 +82,21 @@ class ReviewRecordTests(unittest.TestCase):
             for consent in (True, False):
                 problem, = review_problems(record(page=PAGE | {"secondary_findings": consent}, **{field: [entry | {"about_question": None}]}))
                 self.assertIn("about_question must be true or false", problem)
+
+    def test_what_needs_a_decision_is_counted_and_not_named(self):
+        """Other users can read the message."""
+        page = PAGE | {"must_decide": ["karyotype", "v1", "v2"]}
+        karyotype = {"id": "karyotype", "summary": "The depth of the reads fits the karyotype 47,XXY.", "decision": "report", "comment": "It explains the referral.", "about_question": True, "name_parents": None}
+        left_out = {"decision": "leave_out", "comment": "The variant is on the other copy."}
+        for variants, findings, number in (([], [], "3 entries that need a decision have none, or no reason"), ([variant()], [], "2 entries"), ([variant()], [karyotype], "1 entry that needs a decision has none"),
+                                           ([variant(), variant("v2", **left_out | {"comment": " "})], [karyotype], "1 entry"), ([variant(), variant("v3")], [karyotype], "1 entry")):
+            with self.subTest(number):
+                problem, = review_problems(record(page=page, variants=variants, findings=findings))
+                self.assertTrue(problem.startswith(number), problem)
+                for name in ("karyotype", "v1", "v2", "47"):
+                    self.assertNotIn(name, problem)
+        self.assertEqual(review_problems(record(page=page, variants=[variant(), variant("v2", **left_out)], findings=[karyotype])), [])
+        self.assertEqual(review_problems(record(page=page, variants=[variant(**left_out), variant("v2", **left_out)], findings=[karyotype | left_out])), [])
 
     def test_a_mistake_of_a_person_is_named(self):
         same = [variant(), variant(decision="leave_out")]

@@ -2,7 +2,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 
-from gwflow_ont_scores import GENOMES, TruthSet
+from gwflow_ont_scores import GENOMES, Origin, TruthSet
 
 STRATUM = re.compile("[A-Za-z0-9_.-]+")
 
@@ -35,17 +35,20 @@ class GenomeReference(Files):
 
 @dataclass(frozen=True)
 class Scored:
-    """One callset to score. `callset` is its Instance key. `strata` holds a BED file, plain or compressed, by the name of each stratum."""
+    """One callset to score. `callset` is its Instance key, and `origin` says from which reads its calls are. `strata` holds a BED file, plain or compressed, by the name of each stratum."""
 
     callset: str
     calls: PreparedCallset
     truth: TruthSet
     prepared_truth: PreparedCallset
+    origin: Origin
     strata: Mapping[str, object] = field(default_factory=dict)
 
     def __post_init__(self):
         if not self.callset:
             raise ValueError("Scored needs the key of the callset")
+        if not isinstance(self.origin, Origin):
+            raise TypeError("Expected Origin")
         if self.truth.genome not in GENOMES:
             raise ValueError(f"{self.truth.genome} is not a benchmark genome")
         for name in self.strata:

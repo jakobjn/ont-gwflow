@@ -11,11 +11,17 @@ ONE_COPY = {"0", "1"}  # Where a gene has no other copy, unless a duplication ad
 LIMITATIONS = [
     "The points and the limits are provisional. The laboratory has not validated them, so the rank is an order for reading and no classification.",
     "No tool here judges a change of the splicing deep in an intron, or a change of an enhancer or of another regulatory element. Such variants are only in annotated.vcf.gz.",
+    "A variant in an exon of a gene without a protein, or in an untranslated region, is a candidate only if it is rare and its gene is in the panel of the referral or has a link to one of its HPO terms, or for "
+    "another reason such as ClinVar. All others are only in annotated.vcf.gz. No tool here can tell what such a variant does.",
     "Two candidates in one gene are only on different copies for sure if the phase between them is right. The weakest link of the phase in the gene is beside them.",
     "The points do not depend on the share of the molecules of chrM or of the cells with the variant.",
     "The files of the databases do not say where their makers could look. So a variant that is in none of them is not known to be rare, above all in a sequence that the genome has several times.",
     "VEP judges each variant alone. Two variants in one codon are marked. Two insertions or deletions in one gene that keep the reading frame together are not noticed.",
 ]
+
+# These are too many in each genome to look at all of them. VEP uses the words for an RNA also for the side transcripts of a gene with a protein, where they say nothing.
+IN_AN_RNA = {"non_coding_transcript_exon_variant", "mature_miRNA_variant"}
+ONLY_IN_THE_QUESTION = IN_AN_RNA | {"5_prime_UTR_variant", "3_prime_UTR_variant"}
 
 WITHOUT_PARENTS = "The ranking does not know the parents or other relatives, so a new variant looks like an inherited one."
 
@@ -92,6 +98,13 @@ class Knowledge:
         """Whether a gene has this base."""
         row = self.genes.get(key)
         return row is not None and row["contig"] == contig and int(row["start"]) < position <= int(row["end"])
+
+    def in_question(self, key):
+        """Whether the gene is in the panel of the referral, or has a link to one of its HPO terms."""
+        return key in (self.panel_genes or ()) or bool((self.linked or {}).get(key))
+
+    def has_protein(self, key):
+        return key not in self.genes or self.genes[key]["gene_type"] == "protein_coding"
 
     def looked_at(self, key):
         row = self.genes.get(key)
@@ -324,6 +337,9 @@ class Tool:
 class Ranking:
     def __init__(self, options, knowledge):
         self.options, self.knowledge, self.points = options, knowledge, options["points"]
+        # The points of each consequence, in a gene of the question that makes a protein or only an RNA, and in every other gene
+        self.worth = {genes: {term: number for term, number in options["consequences"].items() if term not in without}
+                      for genes, without in (("rna", ()), ("protein", IN_AN_RNA), ("elsewhere", ONLY_IN_THE_QUESTION))}
         self.candidates, self.records = {}, 0
         self.not_ranked = dict.fromkeys(("no_effect", "no_gene", "effect_unknown"), 0)
         self.order = {}
@@ -439,8 +455,9 @@ class Ranking:
         unknown = vep[0] in ("not_given", "no_answer") or vep[0] == "not_run" and structural and bool(candidate.genes)
         if unknown:
             yield self.reason("effect_unknown", f"VEP did not judge this variant: {vep[1]}", "vep")
-        worth = self.options["consequences"]
+        rare = self.too_frequent(candidate) is None
         for gene in candidate.genes.values():
+            worth = self.worth_in(gene) if rare else self.worth["elsewhere"]
             effects = [(worth[term], term, effect) for effect in gene.transcripts for term in effect["consequences"] if term in worth]
             if effects:
                 points, term, effect = max(effects, key=lambda item: item[0])
@@ -453,6 +470,12 @@ class Ranking:
                 continue
             gene.reasons.append(reason)
             yield reason
+
+    def worth_in(self, gene):
+        """The points of each consequence that is a reason to look at a variant of this gene."""
+        if not self.knowledge.in_question(gene.key):
+            return self.worth["elsewhere"]
+        return self.worth["protein" if self.knowledge.has_protein(gene.key) else "rna"]
 
     def clinvar(self, candidate):
         for entry in candidate.clinvar:
@@ -774,7 +797,7 @@ class Ranking:
 
     def chosen(self, gene):
         """The transcripts to show, in the order of their choice. A worse effect in another transcript is there too, because its points count."""
-        worth = self.options["consequences"]
+        worth = self.worth_in(gene)
 
         def points(effect):
             return max((worth[term] for term in effect["consequences"] if term in worth), default=None)
@@ -791,6 +814,16 @@ class Ranking:
 
 def phase_between(ours, theirs, duplications):
     """Whether two records that are not on every copy are on the same one by the callset, and why. A phase knows two sides, so it cannot tell three copies apart."""
+    phase, text = phase_by_sets(ours, theirs, duplications)
+    if theirs.id not in ours.listed("OTHER_COPY"):
+        return phase, text
+    genotype = "A caller has both in one genotype, as two alleles of the same place"
+    if phase == "same_copy":
+        return "unknown", f"{genotype}, so they would be on different copies. But the phase says something else. {text}"
+    return "other_copy", f"{genotype}, so they are on different copies."
+
+
+def phase_by_sets(ours, theirs, duplications):
     if duplications:
         return "unknown", f"{'A duplication has' if len(duplications) == 1 else 'Duplications have'} a part of them ({', '.join(duplications)}), so there can be more copies than the phase expects."
     fields = [record.sample for record in (ours, theirs)]

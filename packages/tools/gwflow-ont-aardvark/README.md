@@ -34,6 +34,7 @@ supported. [gwflow-ont-support-tiers](../gwflow-ont-support-tiers) does.
 | `CALLERS` | Who has this variant. In a region with `agree`, a caller can have written it in another way. |
 | `GENOTYPES` | What each caller says itself, such as `longcalld:1\|0,deepvariant:0/0:RefCall`. The last part is there if the caller has the allele, but did not call it. |
 | `REGION`, `STRATUM` | The calls that were compared together, and where they are: `tandem_repeats` or `elsewhere` |
+| `OTHER_COPY` | The records that a caller has together with this one in a single genotype, such as `1/2`. So the two are on different copies, also without a phase. It is not there on a chromosome with one copy, and not if the comparison wrote one of the two alleles in another way. |
 | `OTHER` | Calls of the same event that have no record of their own, as `CALLER:CONTIG_POSITION_TYPE_LENGTH` |
 
 - **In a region with a conflict, two records can be one event**, such as a deletion of 20 bases for one caller and 22 for the other. They have the same `REGION`.

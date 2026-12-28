@@ -125,6 +125,8 @@ def test_the_document_says_what_was_scored_and_what_was_left_out(truvari):
     document, _ = truvari()
     assert {name: document[name] for name in ("genome", "purpose", "callset", "truth", "scorer", "min_length")} == {
         "genome": "HG002", "purpose": "fit", "callset": "HG002.example", "truth": "an invented truth", "scorer": "truvari", "min_length": 50}
+    assert document["truth_chromosomes"] == ["chr1", "chr2", "chr3", "chrX"] and document["origin"]["runs"] == [
+        {"run_id": "invented", "basecall_model": "invented", "modified_base_model": "invented"}]
     nothing = {"not_accepted": 0, "no_alternative": 0, "shorter": 0, "without_length": 0, "without_truth": [], "read_depth": 0, "not_a_copy": 0, "far": 0}
     # Counted by hand in CASES. One record of each side has two alleles. Only one call is more than 2 kb from the confident regions.
     assert document["input"] == {

@@ -1,5 +1,6 @@
 """Load the science profile of this release."""
 
+import hashlib
 import tomllib
 from importlib.resources import files
 
@@ -24,9 +25,18 @@ def profile_version():
     return _profile()["version"]
 
 
+def profile_sha256():
+    """The checksum of the file with all values, as in the manifest of a release."""
+    return hashlib.sha256(_text()).hexdigest()
+
+
 def _stage(stage):
     return _profile()[stage]
 
 
 def _profile():
-    return tomllib.loads(files(__package__).joinpath("science-profile.toml").read_text())
+    return tomllib.loads(_text().decode())
+
+
+def _text():
+    return files(__package__).joinpath("science-profile.toml").read_bytes()

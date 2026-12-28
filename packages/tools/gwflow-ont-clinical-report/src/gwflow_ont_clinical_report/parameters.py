@@ -13,19 +13,22 @@ class Release:
 
 @dataclass(frozen=True)
 class Acceptance:
-    """The acceptance record of a release: its name, the date, and the classes of variants.
+    """The acceptance record of a release: its name, the date, the classes of variants, and the benchmark campaigns behind them.
 
-    Each class has at least `key`, `title`, `claimable`, `sensitivity`, and `precision`, as in the schema of the record. A class that cannot be claimed keeps the mark. The report finds the class of a
+    Each class has at least `key`, `title`, `claimable`, `sensitivity`, `precision`, and `scope`, as in the schema of the record. A class that cannot be claimed keeps the mark. The report finds the class of a
     variant by the key, and the README has the keys that it knows.
     """
 
     record: str
     accepted_on: str
     classes: Sequence[Mapping]
+    campaigns: Sequence[Mapping] = ()
 
     def __post_init__(self):
         if not any(entry["claimable"] for entry in self.classes):
             raise ValueError("An acceptance needs a class of variants that can be claimed")
+        if {entry["scope"]["campaign_sha256"] for entry in self.classes if entry["scope"]} - {campaign["sha256"] for campaign in self.campaigns}:
+            raise ValueError("The scope of a class names a campaign that the acceptance does not have")
 
 
 @dataclass(frozen=True)

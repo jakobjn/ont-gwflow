@@ -5,14 +5,12 @@ from pathlib import Path
 
 from gwflow import Task, task_template
 
-from .inputs import GenomeRuns, Reference
+from .inputs import GenomeRuns, Reference, UnalignedRun
 from .parameters import DepthParameters
 from .resources import Resources
 
 # `samtools reset` removes NM, MD, AS, SA, and the like itself. These are the other tags of minimap2, and those of haplotyping tools.
 ALIGNMENT_TAGS = "tp,cm,s1,s2,de,rl,nn,ms,cs,HP,PS,PC"
-# This line stays in the header of every file that is made from the reads.
-MARK = "@PG\tID:gwflow-ont-giab-reset\tPN:gwflow-ont-giab-reset\tDS:Taken from an alignment and downsampled for the benchmark. Never for a patient."
 
 
 def _image(path):
@@ -41,7 +39,7 @@ def giab_reads(
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain the reads of published alignments of one genome as unaligned reads, downsampled to one depth. Only for a benchmark."""
+    """Retain the unaligned reads of one genome, downsampled to one depth. Those of a published alignment are taken out of it first. Only for a benchmark."""
     if not isinstance(genome, GenomeRuns) or not isinstance(reference, Reference):
         raise TypeError("Expected GenomeRuns and Reference")
     if not isinstance(parameters, DepthParameters) or not isinstance(resources, Resources):
@@ -50,8 +48,11 @@ def giab_reads(
     options = {"cores": resources.cores, "memory": resources.memory, "walltime": resources.walltime, "image": _image(image)}
     threads = resources.cores - 1
 
-    unaligned = []
+    unaligned = {}
     for key, run in genome.runs.items():
+        if isinstance(run, UnalignedRun):
+            unaligned[key] = run.reads
+            continue
         published = task.logical_input(key, identity={"run_id": run.run_id, "checksum": run.checksum}, metadata={}, files={"bam": run.path})
         reset = task.target(f"reset_{key}", inputs=[published], outputs=[f"{key}.unaligned.bam"], **options)
         algorithm, digits = run.checksum.split(":")
@@ -64,15 +65,13 @@ if [[ ${{found%% *}} != {digits} ]]; then
 fi
 # With threads, `samtools reset` 1.25 can wait forever for the rest of a file that was cut off.
 samtools quickcheck "$published"
-reset() {{ samtools reset --threads {threads} --remove-tag {ALIGNMENT_TAGS} --output-fmt BAM "$1"; }}
-samtools view --header-only --bam "$published" > header.bam
-{{ reset header.bam | samtools view --header-only --no-PG -; echo {shlex.quote(MARK)}; }} > header.sam
-reset "$published" | samtools reheader --no-PG header.sam - > {key}.unaligned.bam""")
-        unaligned.append(reset.output(f"{key}.unaligned.bam"))
+samtools reset --threads {threads} --remove-tag {ALIGNMENT_TAGS} --output-fmt BAM --output {key}.unaligned.bam "$published"
+""")
+        unaligned[key] = reset.output(f"{key}.unaligned.bam")
 
     retained = {f"reads_{key}": f"{key}.bam" for key in genome.runs} | {"depth": "depth.json", "versions": "versions.json"}
-    downsample = task.target("downsample", inputs=[*unaligned, reference.fasta], stage_as={"genome.fa": reference.fasta},
-                             outputs=[*retained.values()], **options)
+    staged = {"genome.fa": reference.fasta} | {f"{key}.unaligned.bam": reads for key, reads in unaligned.items()}
+    downsample = task.target("downsample", inputs=[*staged.values()], stage_as=staged, outputs=[*retained.values()], **options)
     program = files(__package__).joinpath("downsample.py").read_text()
     arguments = [float(parameters.depth), parameters.seed, float(parameters.min_read_quality), threads, *genome.runs]
     downsample << _command(f"""umask o=

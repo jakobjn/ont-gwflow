@@ -1,9 +1,46 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "genome": "HG003",
   "purpose": "test",
+  "origin": {
+    "depth": 30.0,
+    "seed": 1,
+    "runs": [
+      {
+        "run_id": "00000000-0000-4000-8000-000000000003",
+        "basecall_model": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0",
+        "modified_base_model": "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2"
+      }
+    ],
+    "pipeline": "1.0.0",
+    "science_profile_sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+  },
   "callset": "HG003.A3.resolve_pass",
   "truth": "v4.2.1",
+  "truth_chromosomes": [
+    "chr1",
+    "chr2",
+    "chr3",
+    "chr4",
+    "chr5",
+    "chr6",
+    "chr7",
+    "chr8",
+    "chr9",
+    "chr10",
+    "chr11",
+    "chr12",
+    "chr13",
+    "chr14",
+    "chr15",
+    "chr16",
+    "chr17",
+    "chr18",
+    "chr19",
+    "chr20",
+    "chr21",
+    "chr22"
+  ],
   "scorer": "hap.py with vcfeval",
   "unit": "variants",
   "min_sv_length": 50,

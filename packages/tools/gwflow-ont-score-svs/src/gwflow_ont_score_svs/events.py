@@ -288,6 +288,7 @@ def write_scores(document, taken, events, types, confident, strata, refines):
         counts.update(itertools.product(("all", *event.strata), (event.type,), ("all", size), columns))
 
     columns = [*RESULTS.values(), "truth_tp_refined", "calls_tp_refined", *(f"genotype_{name}" for name in GENOTYPES)]
+    document["truth_chromosomes"] = [chromosome for chromosome, starts in confident.starts.items() if starts]
     document["input"] = taken
     document["rows"] = [
         {"stratum": stratum, "type": kind, "size": size, "confident_bases": bases[stratum],

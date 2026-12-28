@@ -173,6 +173,7 @@ def add_list(section, texts, tag="ul"):
     items = add(section, tag)
     for text in texts:
         add(items, "li", text)
+    return items
 
 
 def as_json(value, indent=None):

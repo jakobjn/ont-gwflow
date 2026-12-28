@@ -12,6 +12,8 @@ WINDOW = 100_000
 RESULTS = {"found": "truth_tp", "missed": "truth_fn", "true": "calls_tp", "false": "calls_fp"}
 HAPPY = {"found": "TP", "missed": "FN", "true": "TP", "false": "FP"}  # The words of hap.py
 SCORERS = {"happy": "hap.py with vcfeval", "truvari": "truvari"}
+ORIGIN = {"depth": 30.0, "seed": 1, "runs": [{"run_id": "invented", "basecall_model": "invented", "modified_base_model": "invented"}], "pipeline": "invented",
+          "science_profile_sha256": "0" * 64}
 COUNTS = "truth_tp", "truth_fn", "calls_tp", "calls_fp"
 
 
@@ -59,7 +61,8 @@ def scores(name, events, strata=(), types=("SNP",), sizes=None, **fields):
             counts.update((stratum, kind, size, RESULTS[result]) for size, (first, last) in (sizes or {}).items() if first <= length <= last)
     rows = [{"stratum": stratum, "type": kind, **({"size": size} if sizes else {}), **{count: counts[stratum, kind, size, count] for count in COUNTS}}
             for stratum in ["all", *strata] for kind in types for size in ["all", *(sizes or {})]]
-    document = {"schema_version": 1, "genome": genome, "purpose": "fit", "callset": f"{genome}.{arm}.{stage}", "truth": "invented", "scorer": SCORERS[scorer],
+    document = {"schema_version": 2, "genome": genome, "purpose": "fit", "origin": ORIGIN, "callset": f"{genome}.{arm}.{stage}", "truth": "invented",
+                "truth_chromosomes": ["chr1"], "scorer": SCORERS[scorer],
                 "rows": rows, "limitations": ["These scores are invented."]} | fields
     return {f"scores/{name}/scores.json": json.dumps(document, indent=1) + "\n", f"scores/{name}/places.gz": packed((table if sizes else vcf)(events))}
 

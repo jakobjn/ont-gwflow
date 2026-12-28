@@ -1,9 +1,25 @@
 {
- "schema_version": 1,
+ "schema_version": 2,
  "genome": "HG001",
  "purpose": "fit",
+ "origin": {
+  "depth": 30.0,
+  "seed": 1,
+  "runs": [
+   {
+    "run_id": "invented",
+    "basecall_model": "invented",
+    "modified_base_model": "invented"
+   }
+  ],
+  "pipeline": "invented",
+  "science_profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+ },
  "callset": "HG001.A1.resolve_pass",
  "truth": "invented",
+ "truth_chromosomes": [
+  "chr1"
+ ],
  "scorer": "hap.py with vcfeval",
  "rows": [
   {

@@ -7,11 +7,13 @@ import hashlib
 import json
 import os
 import re
+import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
 import synthetic_reads as synthetic
-from gwflow_ont_read_intake import inspect
+from gwflow_ont_read_intake import inspect, samtools_command
 from gwflow_ont_samples import PUBLIC_RUNS
 from in_image import in_image
 from synthetic_sample import MALE, Genome, Person
@@ -42,7 +44,7 @@ def entry(genome="HG002", content=None, **changed):
 
 
 def campaign(*genomes, **changed):
-    return {"schema_version": 1, "purpose": "fit", "depth": 1.5, "seed": 7, "genomes": list(genomes)} | changed
+    return {"schema_version": 2, "purpose": "fit", "depth": 1.5, "seed": 7, "genomes": list(genomes)} | changed
 
 
 def listed(path, **origin):
@@ -81,12 +83,13 @@ def start(run_directory, bundle):
     return start
 
 
-def validate(run):
-    return run.command("gwflow-ont-benchmark", "validate", "study.json", check=False)
+def validate(run, *options):
+    bundle = tomllib.loads((run.path / "site.toml").read_text())["reference"]["bundle"]
+    return run.command("gwflow-ont-benchmark", "validate", "study.json", "--bundle", bundle, *options, check=False)
 
 
-def accepted(run):
-    result = validate(run)
+def accepted(run, *options):
+    result = validate(run, *options)
     assert result.returncode == 0, result.stderr
     return run
 
@@ -139,6 +142,15 @@ def test_each_comparison_reads_the_errors_of_the_callers_that_it_judges(start):
                                    ("large", "overlap", ("read_depth", "sniffles2", "cutesv_unlimited", "svpg_unlimited", "longcalld_sv"))):
         found = {task for task in needed(run, f"error_overlap__HG002.A3.{name}") if task.split("__")[0] in ("happy", "vcfdist", "truvari", "overlap")}
         assert found == {f"{scorer}__HG002.A3.{callset}" for callset in callsets}
+
+
+def test_spectre_can_be_measured_before_production_switches_it_on(start):
+    """The science profile is a part of its package, so the workflow file of this campaign changes it."""
+    run = accepted(start(campaign(entry())))
+    run.write("workflow.py", "from gwflow_ont_benchmark import register\n\nreleased = register.science_parameters\n"
+              "register.science_parameters = lambda stage: released(stage) | ({'with_spectre': True} if stage == 'cnv' else {})\n" + (EXAMPLE / "workflow.py").read_text())
+    assert run.dependencies()["cnv__HG002.A3/spectre"] == {"cnv__HG002.A3/coverage", "deepvariant__HG002.A3"}
+    assert "overlap__HG002.A3.spectre" in run.plan()
 
 
 # Writes what the scorers and the two callers without a limit get. A plan does not show which file of a Task another one reads, or its filters.
@@ -332,6 +344,56 @@ def test_a_model_outside_the_list_is_refused(start, options, reason):
     assert re.search(reason, refused(start(campaign(entry(content=content)), {"HG002.bam": content})))
 
 
+SECOND = synthetic.run_id(2)
+
+
+def delivered(run_id=RUN, count=60, group=None, **options):
+    """A file as the sequencer of the laboratory writes it, with 5 kb in each read. The laboratory named the genome in its own way."""
+    group = group or synthetic.read_group(run_id, sample="CONTROL-7", model=MODEL, modified=MODIFIED)
+    return synthetic.ubam(synthetic.make_reads(f"{run_id} {count}", count, group, lengths=[5000] * count), group, **options)
+
+
+def delivery(files, key="R1", run_id=RUN, **changed):
+    """A run of a campaign with these files, whose content is given by their names."""
+    return {"key": key, "run_id": run_id, "sample_id": "CONTROL-7", "files": [
+        {"path": name, "format": "uCRAM" if name.endswith(".cram") else "uBAM", "sha256": hashlib.sha256(content).hexdigest()} for name, content in files.items()]} | changed
+
+
+PUBLIC_HG003 = synthetic.read_group(next(run_id for run_id, run in PUBLIC_RUNS.items() if run.genome == "HG003"), sample="CONTROL-7", model=MODEL, modified=MODIFIED)
+
+
+@pytest.mark.parametrize("files, changed, reason", [
+    ({"a.bam": delivered()}, {"sample_id": "HG002"}, "HG002.R1 a.bam holds reads of sample CONTROL-7, but the manifest says HG002"),
+    ({"a.bam": delivered()}, {"sample_id": "hg003_7"}, "HG002.R1: the sample_id hg003_7 names HG003"),
+    ({"a.bam": delivered()}, {"run_id": "another"}, f"holds reads of run {RUN}, but the manifest says another"),
+    ({"a.bam": delivered(), "b.bam": delivered()}, {}, "b.bam has 60 read IDs that HG002.R1 a.bam also has"),
+    ({"a.bam": delivered()[:-28]}, {}, "a.bam is cut off: the end-of-file marker is missing"),
+    ({"a.bam": alignment("HG002")}, {}, "a.bam is an aligned file"),
+    ({"a.bam": delivered(group=PUBLIC_HG003)}, {}, "a.bam holds public reads of HG003, not of HG002"),
+    ({"a.bam": delivered(count=20)}, {}, "HG002: the reads with a mean Q-score of at least 9.0 have a depth of 1.00, so they cannot be downsampled to 1.5"),
+    ({"a.bam": delivered()}, {"path": "a.bam"}, "HG002.R1: give either path and checksum, for a published alignment, or sample_id and files"),
+], ids=["another sample", "another genome", "another run", "a file twice", "cut off", "aligned", "public reads of another genome", "too few reads", "two kinds of run"])
+def test_a_delivery_is_refused_for_what_production_or_a_job_would_refuse(start, files, changed, reason):
+    genome = {"key": "HG002", "runs": [delivery(files) | changed]}
+    assert reason in refused(start(campaign(genome), files))
+
+
+@pytest.mark.parametrize("content, reason", [
+    (delivered(group=synthetic.read_group(RUN, sample="hg002", model=MODEL, modified=MODIFIED)), "it has no alignment. Give the files of a sequencer as sample_id and files"),
+    (alignment("HG002")[:-28], "it is cut off, because the end-of-file marker is missing"),
+], ids=["without an alignment", "cut off"])
+def test_a_published_alignment_that_the_first_job_would_refuse_is_refused_before(start, content, reason):
+    assert reason in refused(start(campaign(entry(content=content)), {"HG002.bam": content}))
+
+
+def test_a_damaged_truth_is_refused(start, bundle):
+    """The workflow compares only the size of a file, so this is the only place where a truth with another content is found."""
+    truth = bundle.with_name("benchmark_HG002_small_vcf")
+    truth.write_text(truth.read_text().swapcase())
+    result = validate(start(campaign(entry())))
+    assert result.returncode and "benchmark_HG002_small_vcf" in result.stderr
+
+
 def test_the_benchmark_takes_the_reads_that_production_refuses(start, runtime_image):
     """The reads have the form of a delivery. Only their origin gives them away, before the reset and after it."""
     run = accepted(start(campaign(entry()), images={"reset": runtime_image("gwflow-ont-giab-reset"), "intake": runtime_image("gwflow-ont-read-intake")}))
@@ -344,8 +406,18 @@ def test_the_benchmark_takes_the_reads_that_production_refuses(start, runtime_im
     for path, reason in (("HG002.bam", "is an aligned file"), ("results/HG002/reset/R1.bam", "holds reads taken from an alignment")):
         content = (run.path / path).read_bytes()
         found = inspect(run.path / path, format="uBAM", sha256=hashlib.sha256(content).hexdigest(), names=lambda name: None)
-        problem, = found.problems
-        assert problem.startswith(reason)
+        assert any(problem.startswith(reason) for problem in found.problems)
+
+
+def test_reads_of_the_laboratory_that_were_downsampled_are_no_delivery(start, runtime_image):
+    """They never were in an alignment, so only the line in their header says that some of them are missing."""
+    files = {"a.bam": delivered()}
+    images = {"reset": runtime_image("gwflow-ont-giab-reset"), "intake": runtime_image("gwflow-ont-read-intake")}
+    run = accepted(start(campaign({"key": "HG002", "runs": [delivery(files)]}), files, images=images))
+    run.run("reset__HG002")
+    run.wait("reset__HG002")
+    path = run.results / "HG002/reset/R1.bam"
+    assert inspect(path, format="uBAM", sha256=hashlib.sha256(path.read_bytes()).hexdigest(), names=lambda name: None).problems == ["holds reads that the benchmark downsampled"]
 
 
 def test_a_mistake_in_the_site_profile_is_refused(start):
@@ -392,19 +464,49 @@ def write_bundle(directory, runtime_image):
     return path
 
 
-def published(directory, image):
-    """The alignment of the reads of the person, made as the publisher makes it. Every second read is of the other strand."""
+def person_reads(run, group):
+    """The reads of the person. Every second one is of the other strand."""
     complement = str.maketrans("ACGT", "TGCA")
     sequences = [bases[::-1].translate(complement) if number % 2 else bases
                  for number, (_, _, bases) in enumerate(PERSON.reads(depth=16, length=8000))]
+    return [read | {"qualities": [30] * len(read["bases"])} for read in synthetic.make_reads(run, len(sequences), group, sequences=sequences)]
+
+
+def published(directory, image):
+    """The alignment of the reads of the person, made as the publisher makes it."""
     group = synthetic.read_group(RUN, sample="hg002", SM="hg002", model=MODEL, modified=MODIFIED)
-    reads = [read | {"qualities": [30] * len(read["bases"])} for read in synthetic.make_reads(1, len(sequences), group, sequences=sequences)]
+    reads = person_reads(1, group)
     (directory / "reads.bam").write_bytes(synthetic.ubam(reads, group))
     (directory / "genome.fa").write_text(GENOME.fasta())
     in_image(image, directory, """samtools fastq -T '*' reads.bam | minimap2 -y -a -x lr:hq genome.fa - | samtools sort -o sorted.bam -
 (samtools view -H sorted.bam; samtools view -H reads.bam | grep '^@RG') > header.sam
 samtools reheader header.sam sorted.bam > published.bam""")
     return (directory / "published.bam").read_bytes()
+
+
+CONFIDENT = [v for v in GENOME.variants if 6000 <= v.start < 14000 and any(alleles(v))]
+
+
+def test_a_genome_that_the_laboratory_sequenced_reaches_its_scores(start, runtime_image, stand_in, tmp_path):
+    """Two flow cells, of which the first one gave two uBAM files, and the second one a uCRAM file. A report can only quote scores of such reads."""
+    groups = [synthetic.read_group(run_id, sample="CONTROL-7", model=MODEL, modified=MODIFIED) for run_id in (RUN, SECOND)]
+    first, second = (reads[number::2] for number, reads in enumerate(person_reads(seed, group) for seed, group in enumerate(groups)))
+    intake = runtime_image("gwflow-ont-read-intake")
+    cram = subprocess.run([*samtools_command(intake), "view", "--cram", "--no-PG", "-"], input=synthetic.ubam(second, groups[1]), stdout=subprocess.PIPE, check=True).stdout
+    files = {"first_1.bam": synthetic.ubam(first[::2], groups[0]), "first_2.bam": synthetic.ubam(first[1::2], groups[0]), "second.cram": cram}
+    genome = {"key": "HG002", "runs": [delivery({name: files[name] for name in ("first_1.bam", "first_2.bam")}),
+                                       delivery({"second.cram": cram}, key="R2", run_id=SECOND)]}
+    deepvariant, needed = stand_in("gwflow-ont-deepvariant")
+    images = {"deepvariant": deepvariant} | {stage: runtime_image(f"gwflow-ont-{name}") for stage, name in IMAGES.items()}
+    run = accepted(start(campaign(genome, depth=20), files, images, bundle=write_bundle(tmp_path / "bundle", runtime_image), env=needed, cores=2, memory="2g"),
+                   "--image", intake, "--jobs", "2")
+    selected = [f"happy__HG002.A3.{caller}" for caller in SMALL]
+    run.run(*selected)
+    run.wait(*selected, timeout=500)
+    for caller in SMALL:
+        scores = json.loads((run.results / f"HG002/A3/scores/{caller}/happy/scores.json").read_text())
+        row, = (row for row in scores["rows"] if (row["stratum"], row["type"]) == ("all", "SNP"))
+        assert [row[count] for count in ("truth_tp", "calls_tp", "truth_fn", "calls_fp")] == [len(CONFIDENT), len(CONFIDENT), 0, 0], caller
 
 
 def test_a_campaign_from_the_published_alignment_to_the_comparison_of_its_scores(start, run_directory, runtime_image, stand_in, tmp_path):
@@ -418,8 +520,7 @@ def test_a_campaign_from_the_published_alignment_to_the_comparison_of_its_scores
     run.wait(*selected, timeout=500)
 
     # Error-free reads show every variant to both callers. hap.py counts a variant once, and vcfdist once for each copy that has it.
-    confident = [v for v in GENOME.variants if 6000 <= v.start < 14000 and any(alleles(v))]
-    strata = {"all": confident, "part": [v for v in confident if v.chromosome == "chr1" and 7000 <= v.start < 9000]}
+    strata = {"all": CONFIDENT, "part": [v for v in CONFIDENT if v.chromosome == "chr1" and 7000 <= v.start < 9000]}
     known = {"happy": {name: len(variants) for name, variants in strata.items()},
              "vcfdist": {name: sum(sum(alleles(v)) for v in variants) for name, variants in strata.items()}}
     assert 0 < known["happy"]["part"] < known["vcfdist"]["part"] < known["happy"]["all"] < known["vcfdist"]["all"]

@@ -207,7 +207,7 @@ Two people sign this document before a sample gets a report. The pipeline writes
     "not_passed": [{"metric": "het_hom_ratio", "value": 0.71, "outcome": "flag", "reason": null, "action": "…"}],
     "limitations": ["…"]
   }],
-  "page": {"candidates": 21480, "shown": 74, "parents": ["mother", "father"], "secondary_findings": false, "facts": "…"},
+  "page": {"candidates": 21480, "shown": 74, "parents": ["mother", "father"], "secondary_findings": false, "must_decide": ["repeats/FXS_FMR1/1"], "facts": "…"},
   "sample_id": "LAB-2026-0001",
   "conclusion": ["The variant in KCNQ2 explains the seizures."],
   "variants": [{
@@ -216,7 +216,7 @@ Two people sign this document before a sample gets a report. The pipeline writes
   }],
   "findings": [{
     "id": "repeats/FXS_FMR1/1", "summary": "…",
-    "decision": "leave_out", "comment": "", "about_question": null, "name_parents": null
+    "decision": "leave_out", "comment": "The shorter copy is in the normal range.", "about_question": null, "name_parents": null
   }],
   "signatures": [
     {"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""},
@@ -230,10 +230,12 @@ Two people sign this document before a sample gets a report. The pipeline writes
 - **Read `quality` before the variants.** For each gate, it has the checks of the [verdict](#verdict) that did not pass or were not assessed, and what the gate cannot see. A
   changed `quality` makes the record invalid, so nobody can remove a flag.
 - `page` says what the reviewers had in front of them: how many candidates there are and how many the page showed, the parents that were compared, and whether the patient agreed to findings beside the question. `facts` is the checksum of everything else that the page and the report say about the sample.
+- **`page.must_decide` has the IDs of the entries that need a decision:** the finding `karyotype` if the number of chromosomes is not usual or not clear, and every candidate that ClinVar has as pathogenic or likely pathogenic. Each needs an entry with `report`, or with `leave_out` and
+  the reason as its `comment`. Otherwise the record does not count. The message says how many are open, and not which, because other users can read it.
 - `sample_id` is copied from the referral by a person, and must be the one in the run manifest.
 - `conclusion` answers the question of the referral, also if nothing was found. It is the first thing in the report.
 - **`variants` needs no genotype.** An inversion, a duplication, or a deletion has its `end`, and a junction has the other place in `mate`. `duplicated` has the first and the last base of what an insertion doubles, if it is a second copy of the bases beside it. The page and the report call it a duplication then. An allele of more than 100 bases is null. The report job compares every entry with the callset, also one that is left out.
-- `findings` has what a special analysis found and no record of a VCF file can say, such as the length of a repeat. `summary` has to be the one of the result.
+- `findings` has what a special analysis found and no record of a VCF file can say, such as the length of a repeat, and also an unusual number of chromosomes. `summary` has to be the one of the result.
 - `decision` is `report` or `leave_out`. A reported entry needs a comment, and `about_question` as true or false. **If it is false and the patient has not agreed to such findings, the record does not count.**
 - `name_parents` is true or false for a reported entry if parents were compared, and null otherwise. True lets the report say what a parent has.
 - **Two signers are different people** if both their staff IDs and their names differ. Case, accents, punctuation, spaces, and the order of the words in a name do not

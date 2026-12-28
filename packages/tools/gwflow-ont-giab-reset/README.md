@@ -1,9 +1,9 @@
 # gwflow-ont-giab-reset
 
-Turns the published alignments of a GIAB genome back into the reads that the sequencer gave, and downsamples them to one depth. samtools 1.25, Python 3.12. **Only for the benchmark.**
+Downsamples the reads of a GIAB genome to one depth. It first turns published alignments back into the reads that the sequencer gave. samtools 1.25, Python 3.12. **Only for the benchmark.**
 
 `giab_reads(genome=GenomeRuns(key, {run_key: AlignedRun(...)}), reference=, parameters=DepthParameters(depth=, seed=, min_read_quality=), resources=, image=)` retains one uBAM for each run, as
-`reads_<run key>`, with `depth.json` and `versions.json`.
+`reads_<run key>`, with `depth.json` and `versions.json`. A run can also be an `UnalignedRun(reads)`: a uBAM of another Task, which checked what the sequencer of a laboratory wrote. It needs no reset.
 
 ## Reset
 
@@ -21,8 +21,6 @@ The job first compares the file with the checksum of the publisher. Then it uses
 | `@SQ` and `@CO` lines | Removed by samtools |
 
 - A primary record with hard clipping would have lost bases. minimap2 clips only supplementary records like that.
-- **The reads cannot get into production.** The Task adds a `@PG` line that says so, and it stays in every file made from the reads. The intake of production also refuses every file that
-  was reset or aligned, and every run in the list of public runs of [gwflow-ont-samples](../../types/gwflow-ont-samples).
 
 ## Downsample
 
@@ -34,6 +32,8 @@ The job first compares the file with the checksum of the publisher. Then it uses
 - The job fails if the reads have less depth than `depth`. It never uses all reads instead without a word.
 - samtools chooses by a hash of the read name and the seed. So all records of a read stay or go together, and a lower depth with the same seed is a part of the higher one. The number of
   reads is random, so `depth.json` states the depth that was reached next to the one that was asked for.
+- **The reads cannot get into production.** The Task adds a `@PG` line that says so, and it stays in every file made from the reads. The intake of production refuses such a file. It also refuses every file that
+  was reset or aligned, and every run in the list of public runs of [gwflow-ont-samples](../../types/gwflow-ont-samples).
 - If the published file was already downsampled with samtools, use another seed than its publisher.
 
 ## What was tested

@@ -79,7 +79,7 @@ def read_scores(number, item, windows):
     """The scores of a callset, with the number of its variants in every window."""
     document = json.loads(Path(f"{number}/scores.json").read_text())
     name = f"{item['genome']}.{item['arm']}.{item['stage']}"
-    if document.get("schema_version") != 1 or (document["callset"], document["genome"], document["purpose"]) != (name, item["genome"], "fit"):
+    if document.get("schema_version") != 2 or (document["callset"], document["genome"], document["purpose"]) != (name, item["genome"], "fit"):
         sys.exit(f"The scores of {name} by {item['scorer']} are for {document.get('callset')}, with the purpose {document.get('purpose')}.")
     keys = [(row["stratum"], row["type"], row.get("size", "all")) for row in document["rows"]]
     strata = {stratum for stratum, _, _ in keys}
@@ -162,6 +162,17 @@ def check(score, scored):
                           (f"The scores of {name} have no rows {{}}, which the criteria name.", named.keys() - set(expected))):
         if rows:
             sys.exit(problem.format(", ".join(sorted("/".join(row) for row in rows))))
+
+
+def check_origins(documents):
+    """Stop if scores do not come from the same pipeline, science profile, and depth, or those of one genome not from the same reads. Then a difference would not be one between arms."""
+    first_of = {}
+    for document in documents:
+        for about, fields in ((None, ("pipeline", "science_profile_sha256", "depth")), (document["genome"], ("seed", "runs"))):
+            first = first_of.setdefault(about, document)
+            if differing := [field for field in fields if document["origin"][field] != first["origin"][field]]:
+                sys.exit(f"The scores of {document['callset']} by {document['scorer']} and those of {first['callset']} by {first['scorer']} cannot be compared, because these "
+                         f"differ: {', '.join(differing)}.")
 
 
 def margins_of(score):
@@ -273,17 +284,19 @@ def main():
     production = request["production_arm"]
     others = sorted({item["arm"] for item in request["scores"]} - {production})
     pairs = [*((arm, production) for arm in others), *combinations(others, 2)]
-    compared, stated = {pair: ([], []) for pair in pairs}, []
+    compared, documents = {pair: ([], []) for pair in pairs}, []
     for score in request["criteria"]["scores"]:
         scored = {(item["genome"], item["arm"]): read_scores(number, item, windows) for number, item in enumerate(request["scores"])
                   if (item["stage"], item["scorer"]) == (score["stage"], score["scorer"])}
         check(score, scored)
-        stated += [f"{item.document['genome']}, {item.document['scorer']}: {text}" for item in scored.values() for text in item.document["limitations"]]
+        documents += [item.document for item in scored.values()]
+        check_origins(documents)
         for pair, (lines, replicates) in compared.items():
             more, values = compare_scores(score, scored, pair, windows, request, decides=pair[1] == production)
             lines += more
             replicates.append(values)
     contrasts = [judged(pair, lines, np.concatenate(replicates), decides=pair[1] == production) for pair, (lines, replicates) in compared.items()]
+    stated = [f"{document['genome']}, {document['scorer']}: {text}" for document in documents for text in document["limitations"]]
     hours = request["cpu_hours"]
     for contrast in contrasts:
         contrast["cpu_hours"] = hours and cost(contrast, hours["rows"])

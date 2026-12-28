@@ -14,6 +14,7 @@ ZYGOSITIES = {
     "mosaic": "Only a part of the cells has it",
     "mitochondrial": "A cell has many copies of chrM, and SHARE says how many have it",
     "contradiction": "The genotype does not fit the number of copies there. One of the two is wrong, or only a part of the cells has the variant",
+    "no_other_allele": "Every caller that has it shows nothing else there, and the number of copies is not known. So it can be on one copy or on more",
     "unknown": "No caller states it, or the number of copies there is not known",
 }
 

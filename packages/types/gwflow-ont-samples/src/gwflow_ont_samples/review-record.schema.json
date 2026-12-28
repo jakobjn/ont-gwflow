@@ -21,12 +21,17 @@
       "description": "What the review page showed. The pipeline writes it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["candidates", "shown", "parents", "secondary_findings", "facts"],
+      "required": ["candidates", "shown", "parents", "secondary_findings", "must_decide", "facts"],
       "properties": {
         "candidates": {"description": "The number of all candidates.", "type": "integer", "minimum": 0},
         "shown": {"description": "The number of those that the page showed in detail.", "type": "integer", "minimum": 0},
         "parents": {"description": "The parents who were compared with the sample.", "type": "array", "items": {"enum": ["mother", "father"]}},
         "secondary_findings": {"description": "Whether the patient agreed to findings that are not about the question of the referral, as the run manifest states.", "type": "boolean"},
+        "must_decide": {
+          "description": "The IDs of the entries that need a decision: `karyotype`, if the number of chromosomes is not usual or not clear, and each candidate that ClinVar has as pathogenic or likely pathogenic. To leave one out needs a reason, as its comment.",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
         "facts": {"description": "The SHA-256 checksum of facts.json, from which the page and the report say what was looked at.", "type": "string", "pattern": "^[0-9a-f]{64}$"}
       }
     },

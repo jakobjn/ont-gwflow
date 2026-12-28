@@ -168,16 +168,18 @@ def test_the_record_lacks_only_what_the_reviewers_add(with_parents):
     record = json.loads((with_parents.bundle / "unsigned.json").read_text())
     assert record["schema_version"] == 3 and record["sample"] == "S1" and record["release"]["science_profile"] == 20
     assert record["results"] == {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in with_parents.results.items()}
-    assert record["page"] == {"candidates": 315, "shown": len(ids_on(with_parents.page)), "parents": ["mother", "father"], "secondary_findings": False, "facts": hashlib.sha256((with_parents.bundle / "facts.json").read_bytes()).hexdigest()}
+    assert record["page"] == {"candidates": 315, "shown": len(ids_on(with_parents.page)), "parents": ["mother", "father"], "secondary_findings": False, "must_decide": ["small_1", "mito_1"], "facts": hashlib.sha256((with_parents.bundle / "facts.json").read_bytes()).hexdigest()}
     assert [(gate["gate"], [check["metric"] for check in gate["not_passed"]]) for gate in record["quality"]] == [("alignment", ["contamination"]), ("variant calling", []), ("second look", [])]
     assert review_problems(record) != []
-    signed = record | {"sample_id": "LAB-1", "conclusion": ["Nothing explains it."], "signatures": [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""}, {"name": "Bo Sample", "staff_id": "BS2", "signed_on": "2026-12-20", "comment": ""}]}
+    # Both are pathogenic in ClinVar.
+    left_out = [json.loads(with_parents.table[name]["entry_for_the_record"]) | {"decision": "leave_out", "comment": "It does not fit."} for name in ("small_1", "mito_1")]
+    signed = record | {"sample_id": "LAB-1", "conclusion": ["Nothing explains it."], "variants": left_out, "signatures": [{"name": "Ada Example", "staff_id": "AE1", "signed_on": "2026-12-20", "comment": ""}, {"name": "Bo Sample", "staff_id": "BS2", "signed_on": "2026-12-20", "comment": ""}]}
     assert review_problems(signed) == []
     # An entry from the page or from the table has no decision, so nobody can sign it by mistake.
     copied = json.loads(with_parents.table["sv_BND_1"]["entry_for_the_record"])
     assert copied["mate"] == {"chromosome": "chr9", "position": 280_100} and copied["decision"] == ""
-    assert any("decision" in problem for problem in review_problems(signed | {"variants": [copied]}))
-    assert review_problems(signed | {"variants": [copied | {"decision": "report", "comment": "x", "about_question": True, "name_parents": True}]}) == []
+    assert any("decision" in problem for problem in review_problems(signed | {"variants": [*left_out, copied]}))
+    assert review_problems(signed | {"variants": [*left_out, copied | {"decision": "report", "comment": "x", "about_question": True, "name_parents": True}]}) == []
 
 
 def test_the_page_never_shows_the_sample_id_but_tells_where_it_is(with_parents):

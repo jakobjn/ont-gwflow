@@ -1,8 +1,9 @@
 """Judge for each class of variants whether the evidence supports the claim. The Task carries this text in its command.
 
-Usage: evaluate.py REQUEST, where REQUEST is a JSON object. scores/0.json and so on are the documents of scores that it names.
+Usage: evaluate.py REQUEST, where REQUEST is a JSON object. scores/0.json and so on are the documents of scores that it names, and campaigns/0.json and so on their campaigns.
 """
 
+import hashlib
 import json
 import sys
 from dataclasses import dataclass
@@ -22,8 +23,10 @@ LIMITATIONS = [
     "show nothing.",
     "This judges the sensitivity and the precision only. The agreement of repeated runs, the lowest depth that is enough, and each type of specimen need their "
     "own studies.",
-    "A person stated which release made the evidence, which basecall model its reads have, and that no confirmed variant helped to choose a rule. Nothing "
-    "checks this.",
+    "A person stated which release made the evidence, which basecall model the reads of the confirmed variants have, and that none of these variants helped to choose a rule. "
+    "Nothing checks this. The scores state their reads and their science profile themselves.",
+    "A claim that rests on scores is about the regions, chromosomes, and lengths that they cover, at the depth of their reads. Nobody checks whether a variant of a patient lies in "
+    "such a region.",
 ]
 STYLE = """
 @page { size: A4 landscape; margin: 14mm; }
@@ -53,44 +56,67 @@ class Source:
     """One piece of evidence for one class. `problem` says why it does not count."""
     kind: str
     name: str
-    basecall_model: str
+    basecall_models: list[str]
     samples: int
     sensitivity: Counts | None
     precision: Counts | None
     problem: str | None
     limitations: list[str]
+    scope: dict | None = None  # What the scores cover. Nobody states that for confirmed variants.
 
 
 def main():
     request = json.loads(sys.argv[1])
     criteria, evidence = request["criteria"], request["evidence"]
-    limitations = LIMITATIONS.copy()
+    limitations, campaigns = LIMITATIONS.copy(), []
     sources = {entry["key"]: [] for entry in criteria["classes"]}
-    for key, source in *scored(evidence["scores"], criteria["classes"], request["genomes"]), *confirmed(evidence["confirmed"]):
+    for key, source in *scored(evidence["scores"], criteria["classes"], request, campaigns), *confirmed(evidence["confirmed"]):
         judge_model(source, request["basecall_models"], criteria["other_basecall_models"])
         sources[key].append(source)
         if not source.problem:
             limitations += source.limitations
 
     evaluation = {
-        "schema_version": 1, "release": request["release"], "manifest_sha256": request["manifest_sha256"],
-        "criteria": {name: criteria[name] for name in ("name", "fixed_on")}, "first_result_on": evidence["first_result_on"], "method": METHOD,
+        "schema_version": 2, "release": request["release"], "manifest_sha256": request["manifest_sha256"],
+        "criteria": {name: criteria[name] for name in ("name", "fixed_on")}, "first_result_on": evidence["first_result_on"], "method": METHOD, "campaigns": campaigns,
         "classes": [judge(entry, sources[entry["key"]]) for entry in criteria["classes"]], "limitations": list(dict.fromkeys(limitations))}
     Path("evaluation.json").write_text(json.dumps(evaluation, indent=2, ensure_ascii=False) + "\n")
     Path("evaluation.html").write_text(page(evaluation), encoding="utf-8")
 
 
-def scored(items, classes, genomes):
-    """Yield the key of each class that names scores, with these scores."""
+def scored(items, classes, request, campaigns):
+    """Yield the key of each class that names scores, with these scores. Add the campaign of each document to `campaigns`."""
     for number, item in enumerate(items):
-        document = read_scores(number, item["file"], genomes)
+        document = read_scores(number, item["file"], request)
+        campaign = read_campaign(number, item, document)
+        if campaign not in campaigns:
+            campaigns.append(campaign)
         name = f"{document['callset']} from {document['scorer']}"
         problem = None
         if document["purpose"] != "test":
             problem = f"{document['genome']} was used to choose the rules of the pipeline, so its scores cannot show that these rules are good."
         for key, row in rows(document, name, classes):
-            yield key, Source("scores", name, item["basecall_model"], 1, Counts(row["truth_tp"], row["truth_fn"]), Counts(row["calls_tp"], row["calls_fp"]),
-                              problem, [f"{name}: {text}" for text in document["limitations"]])
+            yield key, Source("scores", name, sorted({run["basecall_model"] for run in campaign["runs"]}), 1, Counts(row["truth_tp"], row["truth_fn"]),
+                              Counts(row["calls_tp"], row["calls_fp"]), problem, [f"{name}: {text}" for text in document["limitations"]], scope(document, row, campaign))
+
+
+def scope(document, row, campaign):
+    """What a row of scores is about. Without this, a claim for one kind of regions would look like one for all of them."""
+    shortest, longest = lengths(document, row)
+    return {"genome": document["genome"], "callset": document["callset"], "scorer": document["scorer"], "truth": document["truth"], "chromosomes": document["truth_chromosomes"],
+            "stratum": row["stratum"], "type": row["type"], "shortest": shortest, "longest": longest, "campaign_sha256": campaign["sha256"], "limitations": document["limitations"]}
+
+
+def lengths(document, row):
+    """The shortest and the longest variant of a row, whose size is such as all, 100-999, or 100000+. None says that there is no limit."""
+    if row["type"] == "SNP":
+        return None, None
+    if "size" not in row:
+        return 1, document["min_sv_length"] - 1
+    if row["size"] == "all":
+        return document["min_length"], None
+    first, _, last = row["size"].rstrip("+").partition("-")
+    return int(first), int(last) if last else None
 
 
 def confirmed(items):
@@ -100,34 +126,53 @@ def confirmed(items):
         problem = None
         if item["purpose"] != "test":
             problem = "These variants were used to choose the rules of the pipeline, so they cannot show that these rules are good."
-        yield item["class"], Source("confirmed", item["record"], item["basecall_model"], item["samples"],
+        yield item["class"], Source("confirmed", item["record"], [item["basecall_model"]], item["samples"],
                                     known and Counts(known["found"], known["missed"], known["no_call"]),
                                     calls and Counts(calls["confirmed"], calls["refuted"]), problem, [])
 
 
 def judge_model(source, accepted, decision):
     """Whether reads of a basecall model count that the release does not accept is a decision of the laboratory. The reader always sees the model."""
-    if source.problem or source.basecall_model in accepted:
+    others = [model for model in source.basecall_models if model not in accepted]
+    if source.problem or not others:
         return
-    text = f"reads have the basecall model {source.basecall_model}, which the release does not accept for patients."
+    text = f"reads have the basecall model {' and '.join(others)}, which the release does not accept for patients."
     if decision == "do_not_count":
         source.problem = f"Its {text}"
     else:
         source.limitations.append(f"{source.name} counts, although its {text}")
 
 
-def read_scores(number, file, genomes):
+def read_scores(number, file, request):
     """A document of scores. One that says of a genome for fitting that it was a test would turn the rules into their own proof."""
     document = json.loads(Path(f"scores/{number}.json").read_text())
-    fields = {"genome", "purpose", "callset", "scorer", "rows", "limitations"}
-    if not isinstance(document, dict) or document.get("schema_version") != 1 or not fields <= document.keys():
+    genomes, fields = request["genomes"], {"genome", "purpose", "origin", "callset", "truth", "truth_chromosomes", "scorer", "rows", "limitations"}
+    if not isinstance(document, dict) or document.get("schema_version") != 2 or not fields <= document.keys():
         sys.exit(f"{file} is not a document of scores that this program knows.")
     genome = document["genome"]
     if genome not in genomes:
         sys.exit(f"{file}: {genome} is not a benchmark genome.")
     if document["purpose"] == "test" and genomes[genome] != "test":
         sys.exit(f"{file}: {genome} is a genome to choose rules on, but its scores say that it is a test.")
+    if document["origin"]["science_profile_sha256"] != request["science_profile_sha256"]:
+        sys.exit(f"{file}: these scores were made with another science profile than that of the release, so they say nothing about it.")
     return document
+
+
+def read_campaign(number, item, document):
+    """What the campaign of the scores says about their reads. Scores of other reads would give a claim for a depth that nobody measured."""
+    content = Path(f"campaigns/{number}.json").read_bytes()
+    origin = document["origin"]
+    try:
+        campaign = json.loads(content)
+        genomes = {genome["key"]: [{name: run.get(name) for name in ("run_id", "basecall_model", "modified_base_model")} for run in genome["runs"]] for genome in campaign["genomes"]}
+        stated = {name: campaign[name] for name in ("purpose", "depth", "seed")} | {"runs": genomes.get(document["genome"])}
+    except (ValueError, KeyError, TypeError):
+        sys.exit(f"{item['campaign']} is not a campaign that `gwflow-ont-benchmark validate` wrote.")
+    found = {"purpose": document["purpose"]} | {name: origin[name] for name in ("depth", "seed", "runs")}
+    if differing := [name for name in stated if stated[name] != found[name]]:
+        sys.exit(f"{item['file']} is not from the campaign {item['campaign']}, because these differ for {document['genome']}: {', '.join(differing)}.")
+    return {"sha256": hashlib.sha256(content).hexdigest(), "genome": document["genome"], **{name: origin[name] for name in ("depth", "seed", "runs", "pipeline")}}
 
 
 def rows(document, name, classes):
@@ -151,7 +196,8 @@ def judge(entry, sources):
     targets = [found for found in measures.values() if found]
     kinds = {found["shown_by"] for found in targets}
     not_counted = [source for source in sources if source.problem or source.kind not in kinds]
-    return {"key": entry["key"], "title": entry["title"], "claimable": all(found["shown"] for found in targets), **measures,
+    covered = next((source.scope for source in sources if source not in not_counted and source.scope), None)
+    return {"key": entry["key"], "title": entry["title"], "claimable": all(found["shown"] for found in targets), **measures, "scope": covered,
             "not_counted": [describe(source) for source in not_counted]}
 
 
@@ -233,18 +279,30 @@ def page(evaluation):
         """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">""",
         f"<title>{escape(title)}</title><style>{STYLE}</style></head><body><h1>{escape(title)}</h1>",
         paragraph(f"{claimable} of {len(classes)} classes can be claimed. This page accepts nothing. A person does that, with the command gwflow-ont-acceptance attach."),
-        table(["Class of variants", "Claim", "Sensitivity", "Precision"], [
-            [entry["title"], "Can be claimed" if entry["claimable"] else "Cannot be claimed", *(described(entry[name], name) for name in WORDS)]
+        table(["Class of variants", "Claim", "Sensitivity", "Precision", "What it covers"], [
+            [entry["title"], "Can be claimed" if entry["claimable"] else "Cannot be claimed", *(described(entry[name], name) for name in WORDS), covers(entry["scope"])]
             for entry in classes]),
         paragraph(evaluation["method"]),
         "<h2>Evidence that does not count</h2>" + table(["Class of variants", "Evidence", "Sensitivity", "Precision", "Why it does not count"], not_counted)
         if not_counted else "",
         "<h2>What the evidence cannot show</h2><ul>", *(f"<li>{escape(text)}</li>" for text in evaluation["limitations"]), "</ul>",
+        "<h2>The reads behind the scores</h2>" + table(["Genome", "Depth", "Seed", "Run ID", "Basecall model", "Modified-base model", "Checksum of campaign.json"], [
+            [campaign["genome"], f"{campaign['depth']:g}", str(campaign["seed"]), run["run_id"], run["basecall_model"], run["modified_base_model"], campaign["sha256"]]
+            for campaign in evaluation["campaigns"] for run in campaign["runs"]]) if evaluation["campaigns"] else "",
         "<h2>What was judged</h2>", table(["Item", "Value"], [
             ["Pipeline release", release["pipeline"]], ["Science profile", f"version {release['science_profile']}"],
             ["Reference bundle", release["reference_bundle"]], ["Checksum of the release manifest", evaluation["manifest_sha256"]],
             ["Criteria", f"{evaluation['criteria']['name']}, fixed on {evaluation['criteria']['fixed_on']}"]]),
         "</body></html>\n"])
+
+
+def covers(scope):
+    """The scope of the scores that count, for a person."""
+    if not scope:
+        return "Nobody states the regions and the lengths of confirmed variants."
+    bases = {(True, True): "", (False, True): f", from {scope['shortest']} bases", (False, False): f", from {scope['shortest']} to {scope['longest']} bases"}
+    return (f"{scope['type']}{bases[scope['shortest'] is None, scope['longest'] is None]}, in the stratum {scope['stratum']} of the truth {scope['truth']} of {scope['genome']}, "
+            f"on {', '.join(scope['chromosomes'])}")
 
 
 def described(found, name):

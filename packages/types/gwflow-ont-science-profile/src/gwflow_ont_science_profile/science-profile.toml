@@ -1,6 +1,6 @@
 # The science parameters of the production pipeline. Raise the version with every change of a value. The values
 # change only with a release of the pipeline, so a run directory cannot override them.
-version = 20
+version = 21
 
 # Each stage has one table. Values that the benchmark (B6) has not validated yet are in its `provisional` table.
 [intake.provisional]
@@ -465,8 +465,8 @@ annotsv_benign = -2
 exomiser_top = 2
 svanna_top = 2
 
-# A variant whose consequences are all missing here is a candidate only for another reason, such as ClinVar. That includes every variant in an intron, in an untranslated region, and in a gene
-# without a protein, such as RNU4-2. There are too many of them in each genome. The names and the order are those of VEP 116.
+# A variant whose consequences are all missing here is a candidate only for another reason, such as ClinVar. That includes every variant in an intron, because there are too many of them in each genome.
+# The names and the order are those of VEP 116.
 [annotation.provisional.candidate_ranking.consequences]
 # The transcript is lost, or its protein most likely is.
 transcript_ablation = 6
@@ -493,6 +493,13 @@ splice_donor_5th_base_variant = 3
 splice_donor_region_variant = 2
 splice_region_variant = 2
 splice_polypyrimidine_tract_variant = 1
+# These count only if the variant is rare, and if its gene is in the panel of the referral or has a link to one of its HPO terms. Otherwise there are too many of them. The program of the ranking has this rule.
+# An exon of an RNA, only in a gene without a protein, such as RNU4-2. Nobody can say which of its bases matter. The points are an assumption.
+non_coding_transcript_exon_variant = 2
+mature_miRNA_variant = 2
+# In front of the coding sequence, or behind it. Few of them matter.
+5_prime_UTR_variant = 1
+3_prime_UTR_variant = 1
 
 # What the modules found. Each looked only for something that is known to matter, so most have many points.
 [annotation.provisional.candidate_ranking.findings]

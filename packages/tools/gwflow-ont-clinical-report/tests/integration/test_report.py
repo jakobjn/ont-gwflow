@@ -18,9 +18,9 @@ ANSWER, FOUND, LIMITS, QUALITY, ORIGIN = "Question and answer", "What was found"
 UNSURE = ["sv_INV_1", "sv_BND_1", "sv_DUP_1", "depth_DEL_chr1_600000_1200000"]
 
 
-def validated(key, title, claimable=True, right=350, total=350, lower_bound=0.991477, reason=None):
+def validated(key, title, claimable=True, right=350, total=350, lower_bound=0.991477, reason=None, scope=None):
     """A class of variants in an acceptance record, with a target for the sensitivity only."""
-    return {"key": key, "title": title, "claimable": claimable, "precision": None, "sensitivity": {
+    return {"key": key, "title": title, "claimable": claimable, "precision": None, "scope": scope, "sensitivity": {
         "target": 0.99, "shown_by": "confirmed", "source": "VAL-1", "samples": 12, "right": right, "total": total, "no_call": 0, "lower_bound": lower_bound, "lower_bound_with_no_calls": lower_bound, "shown": claimable,
         "still_needed": 0 if claimable else 259, "reason": reason}}
 
@@ -65,7 +65,7 @@ def test_the_answer_of_the_reviewers_comes_first(report):
 
 def test_a_variant_without_a_genotype_and_a_finding_are_reported(report):
     for title, *expected in (
-            ("HTT: Inversion of 900,000 bases, chr4:400,000-1,300,000", "Not known. No caller states how many copies have it"), ("BCR, ABL1: Junction of two places, chr22:120,500 and chr9:280,100", "BCR. It also touches ABL1."),
+            ("HTT: Inversion of 900,000 bases, chr4:400,000-1,300,000", "Not known. Either no caller states how many copies have it, or the number of copies there is not clear"), ("BCR, ABL1: Junction of two places, chr22:120,500 and chr9:280,100", "BCR. It also touches ABL1."),
             ("CDKL5: Duplication of 12,000 bases, chrX:150,000-162,000", "Not sure (check): there is only one independent kind of evidence."), ("Deletion of 600,000 bases, chr1:600,000-1,200,000", "Not sure (check)"),
             ("Length of the repeat in FMR1 (FXS_FMR1 in STRchive v2.10.0), chrX:201,001-201,060", "Units of CGG in FMR1: STRdust finds 30 (benign range) and 260 (pathogenic range)", "Evidence for this disease: definitive")):
         text = card(report, title)
@@ -74,11 +74,39 @@ def test_a_variant_without_a_genotype_and_a_finding_are_reported(report):
 
 def test_a_small_variant_has_its_names_its_effect_and_what_is_known(report):
     text = card(report, "KCNQ2 c.821C>T")
-    for part in ("ENST_KCNQ2.1: c.821C>T p.Thr274Met", "It changes an amino acid (missense variant, exon 5 of 17)", "Some copies have it, and at least one does not (heterozygous).", "PASS:", "Autosomal dominant inheritance",
+    for part in ("ENST_KCNQ2.1: c.821C>T p.Thr274Met", "It changes an amino acid (missense variant, exon 5 of 17)", "Some copies have it, and at least one does not (heterozygous).",
+                 "PASS: at least two independent kinds of evidence show it, and nothing speaks against it.", "Autosomal dominant inheritance",
                  "Pathogenic (criteria provided, multiple submitters, no conflicts). For: Developmental and epileptic encephalopathy 7. Variation ID 21778.", "The database does not have it.",
                  "The callset has this variant a second time, as one that only a part of the cells has. It is the same variant."):
         assert part in text, part
+    assert "PASS means that at least two independent kinds of evidence show the variant, and that nothing speaks against it." in report.sections[FOUND]
     assert "3 of 2,000 alleles (0.15%)" in card(report, "ALDH7A1 c.834+1G>A")
+
+
+def test_a_variant_on_an_unclear_number_of_copies_is_not_called_unstated(sample):
+    """The callers do state something, and only the number of chromosomes is missing."""
+    invented = review_files.nothing()
+    invented.variant("alone", "chr16", 31_000, "AGT>A", review_files.of_gene("TBC1D24", ["frameshift_variant"], "c.969_970del"), points=10, genotype="1/1", zygosity="no_other_allele", copies="unclear")
+    invented.variant("beside", "chr16", 21_000, "A>T", review_files.of_gene("TBC1D24", ["missense_variant"], "c.5A>T"), points=2, zygosity="unknown", copies="unclear")
+    unclear = sample(invented, reads=False)
+    page = written(unclear, "alone", "beside")
+    words = "Every call from the reads shows only the variant, and the number of copies there is not clear."
+    assert words in card(page, "TBC1D24 c.969_970del")
+    assert "Not known. Either no caller states how many copies have it, or the number of copies there is not clear." in card(page, "TBC1D24 c.5A>T")
+    shown = card(unclear.page, "1. TBC1D24 c.969_970del")
+    assert words in shown and "So it has no points for being on every copy." in shown
+
+
+def test_clinvar_without_a_record_and_an_unused_clinvar_are_two_things(sample, report):
+    assert "ClinVar has no record of it." in card(report, "ALDH7A1 c.834+1G>A") and "was not used" not in report.sections[FOUND]
+    # ClinVar lacks variants that it describes only by their ends, so a missing record of a large one says little.
+    assert "ClinVar has no record with the same sequence. It can have a large variant in another form, which nobody compared." in card(report, "HTT: Inversion")
+    invented = review_files.nothing()
+    invented.variant("small", "chr16", 31_000, "AGT>A", review_files.of_gene("TBC1D24", ["frameshift_variant"], "c.969_970del"), points=10)
+    ranked = review_files.ranking(invented)
+    ranked["databases"][0]["used"] = False
+    without = sample(invented, ranked=ranked, reads=False)
+    assert "ClinVar was not used." in card(written(without, "small"), "TBC1D24") and "ClinVar was not used." in card(without.page, "1. TBC1D24")
 
 
 def test_two_variants_in_one_gene_say_who_knows_the_copies(report):
@@ -90,6 +118,28 @@ def test_two_variants_in_one_gene_say_who_knows_the_copies(report):
 def test_one_hit_in_a_recessive_gene_is_no_result(alone):
     text = card(written(alone, "small_6"), "TBC1D24")
     assert "need a change of both copies, and only this one was found. That is a reason to look further, and no result. Not every part of the gene could be judged" in text
+
+
+def test_a_second_reported_variant_in_the_gene_is_named_also_if_the_ranking_did_not_compare_it(sample):
+    """The ranking leaves a frequent one out, and does not know what a reviewer adds by hand."""
+    invented = review_files.nothing()
+    invented.variant("first", "chr16", 31_000, "AGT>A", review_files.of_gene("TBC1D24", ["frameshift_variant"], "c.969_970del", one_hit="A disease of TBC1D24 is recessive.", left_out=["frequent"]), points=10)
+    invented.variant("frequent", "chr16", 21_000, "A>T", review_files.of_gene("TBC1D24", ["missense_variant"], "c.5A>T", left_out=["first"]), points=2)
+    invented.variant("by_hand", "chr16", 22_000, "A>T", candidate=False, GENE="TBC1D24,OTHER")
+    of_two = sample(invented, reads=False)
+    by_hand = {"id": "by_hand", "chromosome": "chr16", "position": 22_000, "end": 22_000, "mate": None, "type": None, "duplicated": None, "length": 1, "reference": "A", "alternative": "T", "decision": "report",
+               "comment": "It fits.", "about_question": True, "name_parents": None}
+    for others, titles in (([of_two.entry("frequent")], ["TBC1D24 c.5A>T, chr16:21,000"]), ([by_hand], ["A > T, chr16:22,000"]), ([of_two.entry("frequent"), by_hand], ["TBC1D24 c.5A>T, chr16:21,000", "A > T, chr16:22,000"])):
+        completed, page = of_two.report([of_two.entry("first"), *others])
+        assert completed.returncode == 0, completed.stderr
+        text = card(page, "TBC1D24 c.969_970del")
+        assert "only this one was found" not in text
+        for title in titles:
+            assert f"TBC1D24 also has {title}, which is in this report too. Nobody compared the two, so nobody knows whether they are on the same copy." in text
+            assert "TBC1D24 also has TBC1D24 c.969_970del, chr16:31,000-31,002, which is in this report too." in card(page, title.partition(",")[0])
+    # What the reviewers left out stays out, also here.
+    completed, page = of_two.report([of_two.entry("first"), of_two.entry("frequent", "leave_out", "It is frequent.")])
+    assert completed.returncode == 0 and "only this one was found" in card(page, "TBC1D24 c.969_970del") and "c.5A>T" not in page.text
 
 
 def test_nothing_that_the_reviewers_left_out_is_in_the_report(alone):
@@ -176,6 +226,79 @@ def test_a_finding_beside_the_question_needs_the_consent_of_the_patient(sample, 
     assert "No. It was found beside the question of the referral, and the patient has agreed to get such findings." in card(page, "MT-ND4") and "About the question" not in card(page, "KCNQ2")
 
 
+# The number of chromosomes: the karyotype, the copies of some chromosomes, the sex chromosomes, and the reason if it is not clear
+UNUSUAL = {
+    "one more chrX": ("47,XXY", {"chrX": 2, "chrY": 1}, "XXY", None), "one more chr22": ("47,XX,+22", {"chr22": 3}, "XX", None), "one chrX less": ("45,X", {"chrX": 1}, "X", None),
+    "in a part of the cells": ("not_confident", {"chrX": None, "chrY": None}, "not_confident", "chrX has 1.6 copies, which is not near a whole number. The copies in its bins: median 1.6."),
+}
+
+
+def with_chromosomes(sample, karyotype="46,XX", copies=None, sexes="XX", reason=None, unusual=(), **options):
+    """A sample without a candidate, and what the documents say about its chromosomes. `unusual` has those that a module could not judge because of their number."""
+    invented = review_files.nothing()
+    for name in unusual:
+        invented.modules["homozygosity"]["loci"][name] |= {"state": "not_assessed", "findings": None, "regions": [{"chromosome": name, "start": 0, "end": 1000}], "not_assessed": {
+            "cause": "gate_failed", "reason": f"The sample has 3 copies of {name}, and this module can only compare two."}}
+    found = review_files.findings(invented, copies=copies, karyotype=karyotype, sex_chromosomes=sexes)
+    judged = review_files.verdicts(contamination=review_files.NO_PANEL_OF_PEOPLE, karyotype=(None, reason) if reason else karyotype)
+    judged["align/verdict"]["information"] += [{"metric": f"{name.lower()}_copies", "value": f"median {number}, 5% quantile {number}, 95% quantile {number}", "reason": None} for name, number in (copies or {}).items()]
+    return sample(invented, found=found, judged=judged, reads=False, **options)
+
+
+@pytest.fixture(scope="session")
+def usual(sample):
+    return with_chromosomes(sample)
+
+
+@pytest.mark.parametrize("case", UNUSUAL)
+def test_an_unusual_number_of_chromosomes_is_in_the_report_only_if_the_reviewers_report_it(sample, usual, case):
+    """The patient can have refused such findings, so a report without it must not even hint at it."""
+    karyotype, copies, sexes, reason = UNUSUAL[case]
+    unusual = with_chromosomes(sample, karyotype, copies, sexes, reason)
+    said = reason or karyotype
+    summary = unusual.entry("karyotype")["summary"]
+    assert said in summary
+    entry, = [text for text in unusual.page.text_of("div") if text.startswith("Number of chromosomes")]
+    assert summary in entry and "The patient has not agreed to such findings, so it can only be reported if it is about the question." in entry
+    # Without a decision, there is no report, and the job log does not say what is missing.
+    completed, _ = unusual.report(decide=False)
+    assert completed.returncode == 1 and completed.stderr == "The review record lacks 1 decision. The review page lists what needs one.\n"
+    completed, _ = unusual.report((), [unusual.entry("karyotype", about_question=False)])
+    assert completed.returncode == 1 and completed.stderr == "The review record reports something that the run manifest does not allow.\n"
+    # Left out, every word is the same as for a sample with a usual number.
+    completed, page = unusual.report((), [unusual.entry("karyotype", "leave_out", "It is not about the question.")])
+    assert completed.returncode == 0, completed.stderr
+    _, expected = usual.report()
+    for section in (ANSWER, FOUND, LIMITS, QUALITY, ORIGIN):
+        assert page.sections[section] == expected.sections[section]
+    completed, page = unusual.report((), [unusual.entry("karyotype", comment="It fits.")])
+    assert completed.returncode == 0, completed.stderr
+    text = card(page, "Number of chromosomes")
+    assert summary in text and "It fits." in text and "Confirm with another method" in text and "Number of chromosomes" in page.sections[ANSWER]
+
+
+def test_a_place_that_was_not_judged_because_of_the_number_of_chromosomes_does_not_tell_the_number(sample):
+    """The report has to name the place, because nobody looked at it. The reason would tell the rest."""
+    unusual = with_chromosomes(sample, "47,XX,+22", {"chr22": 3}, unusual=["chr22"])
+    completed, page = unusual.report((), [unusual.entry("karyotype", "leave_out", "It is not about the question.")])
+    assert completed.returncode == 0
+    text = page.sections[LIMITS]
+    assert "Long stretches of chr22 in which both copies are the same" in text and "Ask the laboratory for the reason." in text and "3 copies" not in page.text
+    completed, page = unusual.report((), [unusual.entry("karyotype")])
+    assert "The sample has 3 copies of chr22, and this module can only compare two." in page.sections[LIMITS]
+
+
+def test_what_clinvar_calls_pathogenic_needs_a_decision(alone):
+    """Otherwise the reviewers can miss it, and nobody notices."""
+    text, = [text for text in alone.page.text_of("ul") if "KCNQ2 c.821C>T" in text and "MT-ND4" in text and "TBC1D24" not in text]
+    completed, _ = alone.report([alone.entry("small_1")], decide=False)
+    assert completed.returncode == 1 and completed.stderr == "The review record lacks 1 decision. The review page lists what needs one.\n"
+    completed, _ = alone.report([alone.entry("small_1", "leave_out", " "), alone.entry("mito_1", "leave_out", "")], decide=False)
+    assert completed.returncode == 1 and "lacks 2 decisions" in completed.stderr
+    completed, page = alone.report([alone.entry("small_1"), alone.entry("mito_1", "leave_out", "It is not about the question.")], decide=False)
+    assert completed.returncode == 0 and "MT-ND4" not in page.text
+
+
 def test_the_reasons_to_confirm_are_said_once(alone):
     page = written(alone, "small_1", "small_3", findings=[FMR1])
     text = page.sections[FOUND]
@@ -220,18 +343,16 @@ def test_the_limits_say_what_was_not_looked_at_and_why(report):
     copies, = [row for row in report.rows if row[0] == "Large deletions and duplications that only the read depth shows"]
     assert 90 < float(copies[1].removesuffix("% of the genome")) < 95 and copies[2] == "No"
     assert [review_files.TITLES["repeats"], "Done for FMR1, HTT, ATN1."] in report.rows
-    # No single chromosome is there, so the sentence about DeepVariant would be wrong.
-    assert "DeepVariant expects that every read" not in text
 
 
-@pytest.mark.parametrize("copies, expected", [({"chrX": 1, "chrY": 1}, "one copy of chrX and chrY"), ({"chrX": 1}, "one copy of chrX."), ({"chrX": None, "chrY": None}, None)])
-def test_a_single_sex_chromosome_has_its_warning(sample, copies, expected):
-    invented = review_files.nothing()
-    text = written(sample(invented, found=review_files.findings(invented, copies=copies), reads=False)).sections[LIMITS]
-    if expected:
-        assert f"This sample has {expected}" in text and "can miss a variant there that only some of the reads have" in text
-    else:
-        assert "DeepVariant expects" not in text
+def test_the_warning_about_a_single_chromosome_does_not_tell_whether_the_sample_has_one(sample):
+    texts = set()
+    for copies in ({"chrX": 1, "chrY": 1}, {"chrX": 1}, {"chrX": None, "chrY": None}, {}):
+        invented = review_files.nothing()
+        text = written(sample(invented, found=review_files.findings(invented, copies=copies), reads=False)).sections[LIMITS]
+        start = text.index("Where a sample has only one copy of a chromosome")
+        texts.add(text[start:text.index(".", text.index("can miss a variant there that only some of the reads have", start))])
+    assert len(texts) == 1
 
 
 def test_without_an_acceptance_record_every_part_has_the_mark_and_says_once_that_nothing_is_validated(alone, report):
@@ -261,6 +382,46 @@ def test_each_reported_variant_has_its_class(alone):
     assert all(text.startswith(f"{title} {MARK}: Large deletions. The acceptance record covers only other classes.") for title, text in page.sections.items())
 
 
+AUTOSOMES = [f"chr{number}" for number in range(1, 23)]
+CAMPAIGN = {"sha256": "c" * 64, "genome": "HG003", "depth": 30.0, "seed": 1, "pipeline": "1.0.0", "runs": [{"run_id": "run-7", "basecall_model": "sup@v5.2.0", "modified_base_model": "5mC@v2"}]}
+
+
+def scope(type, shortest=None, longest=None, chromosomes=AUTOSOMES, stratum="easy"):
+    """What the scores behind a claim cover."""
+    return {"genome": "HG003", "callset": "HG003.A3.resolve_pass", "scorer": "hap.py", "truth": "v4.2.1", "chromosomes": chromosomes, "stratum": stratum, "type": type, "shortest": shortest,
+            "longest": longest, "campaign_sha256": CAMPAIGN["sha256"], "limitations": ["Half of its variants are in HG002 too."]}
+
+
+def accepted_for(*classes):
+    return Acceptance("ACC-7", "2027-03-01", classes, [CAMPAIGN])
+
+
+def test_a_claim_names_what_was_measured(alone):
+    """A claim for easy regions would otherwise look like one for the whole genome."""
+    page = written(alone, "small_1", acceptance=accepted_for(validated("snv", "Single bases", scope=scope("SNP")), validated("deletion", "Deletions", scope=scope("DEL", 50, stratum="all"))))
+    where = "on chr1 to chr22, in the regions of easy where the truth of HG003 is certain"
+    assert f"The laboratory validated this kind: Single bases. It was measured only {where}, at a depth of 30. Nobody checked whether this variant is in such a region." in card(page, "KCNQ2")
+    assert "The laboratory validated this release for: Single bases (chr1 to chr22 only); Deletions (from 50 bases, chr1 to chr22 only)." in page.sections[ANSWER]
+    rows = {row[0]: row for row in page.rows if len(row) == 4}
+    assert rows["Single bases"][3] == f"Only {where}" and rows["Deletions"][3] == "Only deletions from 50 bases, on chr1 to chr22, in the regions where the truth of HG003 is certain"
+    assert ["HG003", "30", "run-7", "sup@v5.2.0", "5mC@v2"] in page.rows and "HG003: Half of its variants are in HG002 too." in page.sections[ORIGIN]
+    assert MARK not in page.text
+
+
+@pytest.mark.parametrize("name, title, entry, reason", [
+    ("small_1", "KCNQ2", ("snv", "Single bases", scope("SNP", chromosomes=["chr1", "chr2", "chr3", "chr5"])), "only on chr1 to chr3 and chr5, and this variant is on chr20"),
+    ("small_6", "TBC1D24", ("indel", "Small changes", scope("INDEL", 10, 49)), "only with lengths from 10 to 49 bases, and this variant has 1"),
+    ("sv_DEL_1", "NRXN1", ("deletion", "Deletions", scope("DEL", 50, 99)), "only with lengths from 50 to 99 bases, and this variant has "),
+    ("sv_DEL_1", "NRXN1", ("deletion", "Deletions", scope("DUP", 50)), "only for duplications, and this variant is a deletion"),
+], ids=["another chromosome", "a shorter one", "a longer one", "another type"])
+def test_a_variant_outside_of_what_was_measured_is_not_validated(alone, name, title, entry, reason):
+    page = written(alone, name, acceptance=accepted_for(validated(entry[0], entry[1], scope=entry[2])))
+    assert f"Not validated: the laboratory measured this kind ({entry[1]}) {reason}" in card(page, title) and "The laboratory validated this kind" not in card(page, title)
+    # Each printed page has the mark, although the class itself is accepted.
+    mark = f"{MARK}: 1 variant in this report"
+    assert all(text.startswith(f"{heading} {mark}. ") for heading, text in page.sections.items()) and f'<p class="mark">{mark}</p>' in page.text
+
+
 def test_an_accepted_release_has_no_mark(alone):
     page = written(alone, "small_1", acceptance=Acceptance("ACC-7", "2027-03-01", [validated("snv", "Single bases")]))
     assert MARK not in page.text and page.row("Acceptance record") == "ACC-7, 2027-03-01"
@@ -271,7 +432,7 @@ def test_every_flag_has_its_reason_and_the_provisional_settings_are_listed(alone
     missing = "The reference bundle has no contamination_ud, contamination_mu, contamination_bed."
     assert ["Not assessed", "contamination", "Not measured", "flag above 0.01; stop above 0.02 (not validated)", missing, "Supply what the check needs, or replace it with another check before the results are used."] in page.rows
     text = page.sections[QUALITY]
-    assert text.index("The sample is flagged") < text.index("Checks after the variant calling") < text.index("Every check passed.") and "These checks use provisional limits, which have not been validated: read N50, contamination" in text
+    assert text.index("The sample is flagged") < text.index("Checks after the variant calling") < text.index("Every check here passed.") and "These checks use provisional limits, which have not been validated: read N50, contamination" in text
     assert ["align", "preset", "lr:hq"] in page.rows and ["phase", "tiers", "PASS, check"] in page.rows
     assert ["hpo genes", "2026-10-08", "candidate ranking", "Nobody has settled whether its license allows clinical use"] in page.rows
     assert ["deepvariant", "1.10.0", "calls/deepvariant"] in page.rows

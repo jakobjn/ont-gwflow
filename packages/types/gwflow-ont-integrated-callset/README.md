@@ -84,7 +84,8 @@ The other fields are those of the earlier steps, and the header describes them: 
 | 3 | `0/1`, `./1` | `0/1/.`, `./1/.`, because nobody knows whether one or two copies have it | `heterozygous` |
 | 3 | `1/1` | `1/1/1` | `homozygous` |
 | 0, such as chrY of a woman | Anything | The same | `contradiction`, with the tier `check` |
-| `unclear` | Anything | The same | `unknown` |
+| `unclear` | `1/1` or `1`, by every caller in `GENOTYPES` | The same | `no_other_allele` |
+| `unclear` | Anything else | The same | `unknown` |
 | Any | `./.` | The same | `unknown` |
 
 - **A heterozygous call on one copy** is a mosaic variant, or reads from another place, or an error. Nobody can tell which, so the genotype stays as the callers wrote it.

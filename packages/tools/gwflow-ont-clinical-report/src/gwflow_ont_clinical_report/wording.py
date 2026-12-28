@@ -17,7 +17,8 @@ ZYGOSITY = {
     "mosaic": "Only a part of the cells has it (mosaic)",
     "mitochondrial": "It is in the mitochondria, of which each cell has many copies",
     "contradiction": "Not clear. The genotype does not fit the number of copies there, so one of the two is wrong, or only a part of the cells has the variant",
-    "unknown": "Not known. No caller states how many copies have it",
+    "no_other_allele": "Every call from the reads shows only the variant, and the number of copies there is not clear",
+    "unknown": "Not known. Either no caller states how many copies have it, or the number of copies there is not clear",
 }
 
 WHY_CHECK = {
@@ -162,12 +163,6 @@ def place(entry):
     return f"{text}-{entry['end']:,}" if entry["end"] > entry["position"] else text
 
 
-def places_of(regions):
-    """Where a finding is. A finding can have many places, and then the first ones are enough for a heading."""
-    said = [f"{region['chromosome']}:{region['start'] + 1:,}" + (f"-{region['end']:,}" if region["end"] > region["start"] + 1 else "") for region in regions]
-    return listed(said[:2]) + (f", and {plural(len(said) - 2, 'more place')}" if len(said) > 2 else "")
-
-
 def change(entry):
     """What is different, as in A > G or Deletion of 4,000 bases."""
     if entry["type"]:
@@ -251,7 +246,7 @@ def copies(variant):
 def confidence(variant):
     """PASS or check, with every reason."""
     if variant["tier"] == "PASS":
-        return "PASS: more than one kind of evidence, or a caller with its own quality limit, shows it, and nothing speaks against it."
+        return "PASS: at least two independent kinds of evidence show it, and nothing speaks against it."
     why = [WHY_CHECK.get(name, spaced(name)) for name in variant["why_check"]]
     return f"Not sure (check): {listed(why)}." if why else "Not sure (check)."
 
@@ -316,14 +311,6 @@ def pair_as_text(pair, other, gene, weakest_link):
     return f"{start} The two are {STATE_OF_PAIR[pair['phase']]}. {who_says_so(pair)} {pair['text']}{link}".replace("  ", " ")
 
 
-def pair_by_reads(pair, other, gene, weakest_link):
-    """Two variants in one gene, with nothing that only the parents tell. It sounds the same whether or not the parents know more."""
-    start = f"{gene} also has another variant: {other}."
-    if pair.get("reads_say") in (None, "unknown") or pair["phase"] != pair["reads_say"]:
-        return f"{start} The reads alone do not settle whether the two are on the same copy or on different ones. Ask the laboratory if it matters."
-    return f"{start} The two are {STATE_OF_PAIR[pair['phase']]}. The reads say so. {link_as_text(weakest_link)}"
-
-
 def link_as_text(weakest_link):
     """How far to trust that two variants of a gene are on the same copy or not."""
     if not weakest_link:
@@ -350,34 +337,3 @@ def finding_of_parents(facts, name):
             said = [f"{sentence(PARENTS[role])[:-1]} {FINDINGS_OF_PARENT.get(entry[role], spaced(entry[role]))}." for role in PARENTS if entry[role] != "not_compared"]
             return [*said, "This compares only whether there is a finding, and not what it is, such as the length of a repeat."] if said else []
     return []
-
-
-# The classes of the acceptance record
-
-CLASS_TITLES = {
-    "snv": "Changes of a single base", "indel": "Small insertions and deletions, of fewer than 50 bases", "deletion": "Deletions of 50 bases or more", "insertion": "Insertions of 50 bases or more",
-    "duplication": "Duplications", "inversion": "Inversions", "translocation": "Junctions of two places, such as translocations", "copy_number": "Large deletions and duplications that only the read depth shows",
-    "mosaic": "Variants in only a part of the cells", "mitochondrial": "Variants of the mitochondria", "repeat_expansion": "Lengths of repeats",
-}
-BY_TYPE = {"DEL": "deletion", "INS": "insertion", "DUP": "duplication", "INV": "inversion", "BND": "translocation"}
-
-
-def class_of(variant):
-    """The key of the class in the acceptance record to which a variant belongs."""
-    if variant["contig"] in ("chrM", "MT", "M"):
-        return "mitochondrial"
-    if variant["zygosity"] == "mosaic" or "MOSAIC" in variant["tier"]:
-        return "mosaic"
-    if variant["class"] == "copy_number":
-        return "copy_number"
-    if variant["class"] == "structural":
-        return BY_TYPE.get(variant["type"], "structural")
-    return "snv" if variant["reference"] and variant["alternative"] and len(variant["reference"]) == len(variant["alternative"]) == 1 else "indel"
-
-
-def class_of_finding(finding):
-    return "repeat_expansion" if finding["module"] == "repeats" else finding["module"]
-
-
-def class_title(key):
-    return CLASS_TITLES.get(key, f"Findings of {spaced(key)}")

@@ -149,19 +149,20 @@ def test_a_flagged_sample_gets_its_report_after_two_signatures(start):
     position = int(position)
     report = report_after_two_signatures(run, "S2", closed="S3", variant={
         "id": name, "chromosome": chromosome, "position": position, "end": position, "mate": None, "type": None, "duplicated": None, "length": 1, "reference": reference, "alternative": alternative,
-        "decision": "report", "comment": "Chosen by the test.", "about_question": True, "name_parents": None})
+        "decision": "report", "comment": "Chosen by the test.", "about_question": True, "name_parents": None}, findings=[{
+        "id": "karyotype", "summary": "The depth of the reads fits the karyotype 47,XY,+21.", "decision": "report", "comment": "It explains the symptoms.", "about_question": True, "name_parents": None}])
     assert report.title == "Not validated for clinical use. Report on sample LAB-2" and "Nothing here explains a symptom." in report.sections["Question and answer"]
     card, = (text for text in report.text_of("div") if text.partition("\n")[0].endswith(f"{chromosome}:{position:,}"))
-    for text in ("Chosen by the test.", f"{reference} > {alternative}", "(heterozygous)", "PASS: more than one kind of evidence"):
+    for text in ("Chosen by the test.", f"{reference} > {alternative}", "(heterozygous)", "PASS: at least two independent kinds of evidence"):
         assert text in card, (text, card)
     assert all("Not validated for clinical use" in text for text in report.sections.values()), report.sections.keys()
     for section, texts in {
             "Question and answer": ("does not verify the identity of the sample", "The laboratory has set no minimum", "Not everything ran."),
-            "What was found": ("The laboratory has not validated this pipeline for any kind of result yet.",),
+            "What was found": ("The laboratory has not validated this pipeline for any kind of result yet.", "The depth of the reads fits the karyotype 47,XY,+21.", "It explains the symptoms."),
             "What was not looked at, and what can be missed": (
                 "The referral names no gene panel", "The reference bundle has no mitoscope_fasta.", "The reference bundle has no strchive_loci.", "The license of modkit allows its use for research only.",
-                "SMN1 and SMN2", "The check of ti tv ratio was not assessed.", "This sample has one copy of chrX and chrY.", "The caller “qdnaseq”", "The tool “annotsv”"),
-            "Quality of the sample": ("The sample is flagged", "47,XY,+21", "Checks after the variant calling", "sets no minimum depth", "These checks use provisional limits")}.items():
+                "SMN1 and SMN2", "The check of ti tv ratio was not assessed.", "Where a sample has only one copy of a chromosome", "The caller “qdnaseq”", "The tool “annotsv”"),
+            "Quality of the sample": ("Checks after the variant calling", "sets no minimum depth", "These checks use provisional limits")}.items():
         for text in texts:
             assert text in report.sections[section], (section, text)
     assert not (run.results / "S3/A3/report").exists()
@@ -369,7 +370,7 @@ def assert_only_settings_in_use_are_listed(report, planned):
     assert "{" not in "".join(cell for row in rows for cell in row), "A table of settings was written as text"
 
 
-def report_after_two_signatures(run, key, closed, variant):
+def report_after_two_signatures(run, key, closed, variant, findings):
     """Close a stopped sample, sign the review of another one with a variant to report, and run the pipeline again. Only the report may run."""
     run.wait(f"review__{key}.A3", timeout=900)
     manifest = json.loads((run.path / "run.json").read_text())
@@ -382,7 +383,7 @@ def report_after_two_signatures(run, key, closed, variant):
     # Whoever reviews the sample reads the flags of both gates in the record, before any variant.
     assert {gate["gate"]: [check["metric"] for check in gate["not_passed"]] for gate in record["quality"]} == {
         "alignment": ["karyotype"], "variant calling": ["ti_tv_ratio", "het_hom_ratio", "chrx_difference_from_karyotype"], "second look": []}
-    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "conclusion": ["Nothing here explains a symptom."], "signatures": SIGNATURES, "variants": [variant]})
+    run.write(f"reviews/{key}.json", record | {"sample_id": f"LAB-{key[1:]}", "conclusion": ["Nothing here explains a symptom."], "signatures": SIGNATURES, "variants": [variant], "findings": findings})
     assert {name for name, action in run.plan().items() if action != "reuse"} == {f"report__{key}.A3"}
     run.run()
     run.wait(f"report__{key}.A3", timeout=900)

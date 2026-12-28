@@ -237,9 +237,10 @@ class Comparison:
             return "half_explained" if {*others.values()} <= {"absent", "reads"} else "inherited"
         if {*others.values()} == {"absent"}:
             return having[0]
-        # A parent with the variant on every copy gave it. If the sample has it on one copy, the other parent did not.
+        # A parent with the variant on every copy gave it. If the sample has it on one of two copies, the other parent did not.
         sure = [role for role in having if variant.answers[role] == "every_copy"]
-        return sure[0] if record.zygosity == "heterozygous" and len(sure) == 1 else "inherited"
+        on_one_of_two = record.zygosity == "heterozygous" and record.copies == "2" and not self.is_doubled(record)
+        return sure[0] if on_one_of_two and len(sure) == 1 else "inherited"
 
     def describe(self, variant):
         record = variant.record
@@ -274,13 +275,19 @@ class Comparison:
             return False
         if segment and (segment["kind"] == "one_parent" or record.zygosity == "heterozygous"):
             return False
-        if record.type != "DUP" and not record.copied and (record.duplicated or self.duplications.covered(max(record.start - 1, 0), record.end + 1)):
+        if self.is_doubled(record):
             return False
         if record.copies == "1":
             return True
         if self.contig in ("chrX", "chrY") and self.options["sexes"] not in ("XX", "XY"):
             return False
         return record.copies == "2"
+
+    def is_doubled(self, record):
+        """Whether a duplication, of any tier, has a part of the place, so that there can be more copies than expected. A duplication does not double itself."""
+        if record.type == "DUP" or record.copied:
+            return False
+        return bool(record.duplicated or self.duplications.covered(max(record.start - 1, 0), record.end + 1))
 
     def ask_the_genotypes(self, variant):
         givers = self.givers(variant.record)

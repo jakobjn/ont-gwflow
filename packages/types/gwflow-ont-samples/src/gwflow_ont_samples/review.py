@@ -38,6 +38,9 @@ def _contradictions(record):
             date.fromisoformat(signature["signed_on"])
         except ValueError:
             yield f"signature {number} has a date that does not exist: {signature['signed_on']}"
+    if number := _open_decisions(record):
+        yield (f"{number} {'entry that needs a decision has' if number == 1 else 'entries that need a decision have'} none, or no reason. The review page lists them. "
+               "Report each, or leave it out with the reason as its comment")
     for what, entries in ("variant", record["variants"]), ("finding", record["findings"]):
         names = [entry["id"] for entry in entries]
         for number, entry in enumerate(entries, start=1):
@@ -45,6 +48,12 @@ def _contradictions(record):
                 yield f"{what} {number} is in the record twice"
             if entry["decision"] == "report":
                 yield from _open_questions(f"{what} {number}", entry, record["page"])
+
+
+def _open_decisions(record):
+    """How many entries that need a decision have none, or were left out without a reason. The number names no finding, because other users can read the messages."""
+    decided = {entry["id"] for entry in (*record["variants"], *record["findings"]) if entry["decision"] == "report" or entry["comment"].strip()}
+    return len({*record["page"]["must_decide"]} - decided)
 
 
 def _open_questions(subject, entry, page):

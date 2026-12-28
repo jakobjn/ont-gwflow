@@ -96,12 +96,17 @@ def entries(run, key, names=REPORTED, **fields):
     return [found[name] | {"decision": "report", "comment": "It fits the symptoms.", "about_question": True} | fields for name in names]
 
 
+def left_out(run, key, name="mito_1"):
+    """A candidate that ClinVar has as pathogenic, and that nobody reports. It needs a decision, or there is no report."""
+    return entries(run, key, [name], decision="leave_out", comment="It is not about the question.", about_question=None)
+
+
 def signed(run, key, **fields):
     """The unsigned record of a sample with what two people add."""
     record = json.loads((run.results / f"{key}/A3/review/unsigned.json").read_text())
     people = [{"name": name, "staff_id": staff_id, "signed_on": "2026-12-20", "comment": ""}
               for name, staff_id in (("Ada Example", "AE1"), ("Bo Sample", "BS2"))]
-    return record | {"sample_id": f"LAB-{key[1:]}", "signatures": people, "conclusion": ["The variant in KCNQ2 explains the seizures."], "variants": entries(run, key)} | fields
+    return record | {"sample_id": f"LAB-{key[1:]}", "signatures": people, "conclusion": ["The variant in KCNQ2 explains the seizures."], "variants": [*entries(run, key), *left_out(run, key)]} | fields
 
 
 def planned(run):
@@ -199,6 +204,7 @@ REFUSED = {
     "an old record": (lambda record: record | {"schema_version": 1}, "it was written for version 1 of the review record, and this release needs version 3. Copy review/unsigned.json again"),
     "no signature": (lambda record: record | {"signatures": []}, "signatures must have at least 2 entries. Two different people have to sign."),
     "one signer twice": (lambda record: record | {"signatures": SAME_PERSON}, "signatures 1 and 2 have the same name, but two different people have to sign"),
+    "an open decision": (lambda record: record | {"variants": record["variants"][:-1]}, "1 entry that needs a decision has none, or no reason. The review page lists them."),
     "another sample": (lambda record: record | {"sample": "S1"}, "it is the review of another sample"),
     "another sample ID": (lambda record: record | {"sample_id": "LAB-1"}, "its sample ID is not the one in the run manifest"),
     "a new run": (lambda record: record | {"runs": {}}, "these sequencing runs were added, removed, or changed after the review: R1"),
@@ -256,7 +262,7 @@ def test_a_consent_that_the_patient_takes_back_counts_at_once(start):
     run.write("run.json", agreed)
     run.run()
     run.wait()
-    beside = signed(run, "S1", variants=entries(run, "S1", ["mito_1"], about_question=False))
+    beside = signed(run, "S1", variants=[*entries(run, "S1", ["mito_1"], about_question=False), *left_out(run, "S1", "small_1")])
     run.write("reviews/S1.json", beside)
     assert planned(run) == ({"report__S1.A3"}, [])
     run.write("run.json", manifest)
@@ -292,7 +298,7 @@ def test_a_family_that_is_listed_after_the_report_needs_a_new_review(start, inve
     # The reviewers have to say whether the report may name a parent.
     run.write("reviews/S1.json", signed(run, "S1"))
     assert planned(run)[1][0].startswith("No report for S1: reviews/S1.json: name_parents must be true or false for variant 1")
-    run.write("reviews/S1.json", signed(run, "S1", variants=entries(run, "S1", name_parents=False)))
+    run.write("reviews/S1.json", signed(run, "S1", variants=[*entries(run, "S1", name_parents=False), *left_out(run, "S1")]))
     assert planned(run) == ({"report__S1.A3"}, [])
     run.run()
     run.wait()
@@ -305,12 +311,16 @@ def test_a_family_that_is_listed_after_the_report_needs_a_new_review(start, inve
 
 RELEASE = Release("1.0.0", 7, "tiny_1")
 MANIFEST = release_manifest(BUNDLE, pipeline="1.0.0", science_profile=7)
-SNVS = {"key": "snv", "title": "Single-nucleotide variants", "claimable": True, "precision": None, "sensitivity": {
+CAMPAIGN = {"sha256": "c" * 64, "genome": "HG003", "depth": 30, "seed": 1, "pipeline": "1.0.0",
+            "runs": [{"run_id": "run-7", "basecall_model": "sup@v5.2.0", "modified_base_model": "5mC@v2"}]}
+SCOPE = {"genome": "HG003", "callset": "HG003.A3.resolve_pass", "scorer": "hap.py with vcfeval", "truth": "v4.2.1", "chromosomes": ["chr1", "chr2"], "stratum": "all", "type": "SNP",
+         "shortest": None, "longest": None, "campaign_sha256": CAMPAIGN["sha256"], "limitations": ["It is only an example."]}
+SNVS = {"key": "snv", "title": "Single-nucleotide variants", "claimable": True, "precision": None, "scope": SCOPE, "sensitivity": {
     "target": 0.95, "shown_by": "confirmed", "source": "VAL-1", "samples": 12, "right": 59, "total": 59, "no_call": 0, "lower_bound": 0.950492,
     "lower_bound_with_no_calls": 0.950492, "shown": True, "still_needed": 0, "reason": None}}
-ACCEPTED = {"schema_version": 1, "outcome": "accepted", "release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "tiny_1"},
+ACCEPTED = {"schema_version": 2, "outcome": "accepted", "release": {"pipeline": "1.0.0", "science_profile": 7, "reference_bundle": "tiny_1"},
             "manifest_sha256": content_sha256(MANIFEST), "record": "ACC-7", "accepted_on": "2027-03-01", "criteria": "CRITERIA-1",
-            "evaluation_sha256": "e" * 64, "classes": [SNVS]}
+            "campaigns": [CAMPAIGN], "evaluation_sha256": "e" * 64, "classes": [SNVS]}
 
 
 @pytest.fixture
@@ -322,7 +332,7 @@ def installed(monkeypatch):
 def test_an_accepted_release_loses_the_mark(installed):
     # The order and the layout of a manifest are not its content.
     manifest = {"acceptance": ACCEPTED} | dict(reversed(MANIFEST.items()))
-    assert read_acceptance(manifest, RELEASE, local_images=False) == Acceptance("ACC-7", "2027-03-01", [SNVS])
+    assert read_acceptance(manifest, RELEASE, local_images=False) == Acceptance("ACC-7", "2027-03-01", [SNVS], [CAMPAIGN])
     assert read_acceptance(manifest, RELEASE, local_images=True).startswith("The site profile names local images")
 
 
@@ -336,6 +346,10 @@ def test_an_accepted_release_loses_the_mark(installed):
     ({"accepted_on": None}, "The acceptance record cannot be used: accepted_on must be of type string"),
     # Without the classes, nobody could tell what was validated.
     ({"classes": []}, "The acceptance record cannot be used: classes must not be empty."),
+    # An earlier record does not say on which regions, chromosomes, and lengths a class was measured, so the report could not say it either.
+    ({"schema_version": 1}, "The acceptance record cannot be used: schema_version must be 2"),
+    ({"classes": [{name: value for name, value in SNVS.items() if name != "scope"}]}, "The acceptance record cannot be used: classes[0]"),
+    ({"campaigns": []}, "The acceptance record cannot be used: The scope of a class names a campaign that the acceptance does not have."),
     ({"classes": [SNVS | {"claimable": False}]}, "The acceptance record claims no class of variants."),
 ])
 def test_an_acceptance_record_that_does_not_count_leaves_the_mark(installed, change, reason):

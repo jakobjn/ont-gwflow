@@ -42,9 +42,9 @@ The names below are also in Python, each with its meaning: `STATES`, `CAUSES`, `
 
 | `ORIGIN` | Meaning |
 | --- | --- |
-| `mother`, `father` | It is from this parent. The other one does not have it or gives no copy of this place, or this one has it on every copy. |
+| `mother`, `father` | It is from this parent. The other one does not have it or gives no copy of this place. Or this one has it on every copy, and the sample has it on one of two. |
 | `both` | The sample has it on both copies, and each parent has it. |
-| `inherited` | At least one parent has it. Nobody can say from which of them it is, or whether both gave it: both have it, the other one could not be judged, or a few reads of the other one show it. |
+| `inherited` | At least one parent has it. Nobody can say from which of them it is, or whether both gave it: both have it, the other one could not be judged, or a few reads of the other one show it. With three copies, or in a duplication, one parent can have it on every copy and the other one can have given it too. |
 | `half_explained` | The sample seems to have it on both copies, and only one parent has it. The other one was looked at. The second copy can be deleted, come from the same parent, be new, or be an error. |
 | `new` | No parent who gives this place has it: each has reads that are like the reference there, and none that shows the variant. |
 | `maybe_parent` | No parent was called with it, but at least one read of a parent shows it. |

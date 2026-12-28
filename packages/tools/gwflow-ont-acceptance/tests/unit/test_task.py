@@ -71,6 +71,8 @@ class AcceptanceTests(unittest.TestCase):
             ("more than one class snv", {"criteria": lambda document: document["classes"].append(first(document))}),
             ("above 0 and below 1", {"criteria": lambda document: first(document)["sensitivity"].update(target=1)}),
             ("above 0 and below 1", {"criteria": lambda document: first(document)["precision"].update(target=99)}),
+            ("names the callset A1.resolve_pass, but a report is made of A3.resolve_pass", {"criteria": lambda document: first(document)["scores"].update(callset="A1.resolve_pass")}),
+            ("names the callset A3.tiers_pass, but", {"criteria": lambda document: first(document)["scores"].update(callset="A3.tiers_pass")}),
             ("must name them", {"criteria": lambda document: first(document).update(scores=None)}),
             ("2027-02-30|day is out of range", {"criteria": lambda document: document.update(fixed_on="2027-02-30")}),
             ("is not the manifest of a release", {"release": lambda document: document.pop("reference_bundle")}),
@@ -89,7 +91,8 @@ class AcceptanceTests(unittest.TestCase):
         task = acceptance_evaluation(release=Release.load(EXAMPLE / "release.json"), criteria=Criteria.load(EXAMPLE / "criteria.json"),
                                      evidence=Evidence.load(EXAMPLE / "evidence.json"), image="/local/example.sif")
         self.assertEqual({name: Path(path) for name, path in task.targets["evaluation"].stage_as.items()}, {
-            "scores/0.json": EXAMPLE / "scores/HG003.happy.json", "scores/1.json": EXAMPLE / "scores/HG002.truvari.json"})
+            "scores/0.json": EXAMPLE / "scores/HG003.happy.json", "scores/1.json": EXAMPLE / "scores/HG002.truvari.json",
+            "campaigns/0.json": EXAMPLE / "campaigns/HG003.json", "campaigns/1.json": EXAMPLE / "campaigns/HG002.json"})
         self.assertEqual(set(task.retained), {"evaluation", "report", "versions"})
 
     def test_what_changes_the_answer_changes_the_command(self):

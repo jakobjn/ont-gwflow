@@ -1,11 +1,13 @@
 # gwflow-ont-benchmark
 
-Scores every caller of production and every merged callset on GIAB genomes. It takes public alignments, turns them back into reads at a chosen depth, runs the Tasks of production on
-them, and compares the calls with the truth. It also counts the errors that the callers have in common, and compares [alignment arms](#compare-the-arms).
+Scores every caller of production and every merged callset on GIAB genomes. It takes public alignments, or GIAB genomes that the laboratory sequenced itself, brings their reads to a chosen depth, runs
+the Tasks of production on them, and compares the calls with the truth. It also counts the errors that the callers have in common, and compares [alignment arms](#compare-the-arms).
 
 ```mermaid
 flowchart LR
-  BAM["Public alignment"] --> reset --> intake --> align --> callers["deepvariant, longcalld, sv, cnv"] --> backbone --> phase
+  BAM["Public alignment"] --> reset
+  uBAM["Delivery of the laboratory"] --> delivery --> reset
+  reset --> intake --> align --> callers["deepvariant, longcalld, sv, cnv"] --> backbone --> phase
   align --> karyotype --> callers
   align --> unlimited["cutesv_unlimited, svpg_unlimited"]
   callers & backbone & phase --> small["prepare, then happy, vcfdist, and phase_errors"]
@@ -19,20 +21,21 @@ flowchart LR
 - **It has no gates.** Every genome is scored, whatever its quality, because a gate would hide the bad results.
 - **It has its own list of accepted basecall models**, [basecall-models.json](src/gwflow_ont_benchmark/basecall-models.json). The public reads have the model v5.0.0, which production refuses. Each pair names
   its DeepVariant model, and there is no default.
-- **The reads cannot get into production.** It refuses aligned files, files that were reset, and the run IDs of the public reads. See [gwflow-ont-giab-reset](../../tools/gwflow-ont-giab-reset).
+- **The reads cannot get into production.** It refuses aligned files, files that were reset or downsampled, and the run IDs of the public reads. See [gwflow-ont-giab-reset](../../tools/gwflow-ont-giab-reset).
 
 ## Run a campaign
 
 A campaign has one purpose, one depth, one seed, and one list of arms. Use a new run directory for each. The reads of a second depth or seed would otherwise replace those of the first.
 
-1. Download the alignments. [public-reads.json](../../types/gwflow-ont-samples/src/gwflow_ont_samples/public-reads.json) lists 14 of them, with URLs and checksums. Each has about 100 GB.
+1. **For the numbers that a report quotes, sequence a GIAB genome like a sample of a patient.** See [below](#reads-of-the-laboratory). To choose rules and arms, download the public alignments.
+   [public-reads.json](../../types/gwflow-ont-samples/src/gwflow_ont_samples/public-reads.json) lists 14 of them, with URLs and checksums. Each has about 100 GB.
    Read [what a person must decide](#what-a-person-must-decide) first.
 2. Fetch the release `GRCh38_GIABv3` with [gwflow-ont-reference](../gwflow-ont-reference). It has the truth sets and the strata.
 3. Write `study.json` in the run directory:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "purpose": "fit",
   "depth": 30,
   "seed": 1,
@@ -46,16 +49,38 @@ A campaign has one purpose, one depth, one seed, and one list of arms. Use a new
 }
 ```
 
-4. Copy [workflow.py](example/workflow.py) and [site.toml](example/site.toml) there, and check the campaign. This reads only the headers of the alignments.
+4. Copy [workflow.py](example/workflow.py) and [site.toml](example/site.toml) there, and check the campaign.
 
 ```bash
-gwflow-ont-benchmark validate study.json
+gwflow-ont-benchmark validate study.json --bundle /shared/GRCh38_GIABv3/bundle.json
 ```
+
+   This compares every file of the bundle with its checksum, also the truth sets. **The workflow compares only their sizes, so check the bundle here.** Of a published alignment, it reads only the header and the end. The first
+   job compares its checksum.
 
 5. Run it with `gwflow run`, as production.
 
 `depth` has no default. It is the depth of the reads, not of the alignment, and must not be above what they have.
 [How it is measured](../../tools/gwflow-ont-giab-reset/README.md#downsample).
+
+### Reads of the laboratory
+
+A run can also be what the sequencer wrote, with several files. Name them as in the run manifest of production, and give the sample ID that was entered on the sequencer:
+
+```json
+{
+  "key": "R1", "run_id": "5b2a4a27-9d3c-4a1e-8a35-0d2e9b9b2f10", "sample_id": "CONTROL-7",
+  "files": [
+    {"path": "PAW12345_pass_0.bam", "format": "uBAM", "sha256": "…"},
+    {"path": "PAW12345_pass_1.cram", "format": "uCRAM", "sha256": "…"}
+  ]
+}
+```
+
+- `validate` reads these files to their end, with [the check of production](../../tools/gwflow-ont-read-intake). So run it as a Slurm job, with `--jobs`, and with `--image` for uCRAM files. It also refuses a genome with less depth than the campaign asks for.
+- **It cannot see which genome was sequenced.** `sample_id` is only a name. It refuses one that names another GIAB genome.
+- The basecall model must be in the [list of the benchmark](src/gwflow_ont_benchmark/basecall-models.json).
+- Everything after the downsampling is the same as for a public alignment, with the same depth, seed, and limit for the quality.
 
 `arms` lists the alignment arms, such as `"arms": ["A1", "A2", "A3"]`. Without it, only A3 runs, the arm of production.
 
@@ -175,6 +200,9 @@ are chosen on HG002 cannot be tested on a genome that was kept back.
 - **HG002 has few long variants**: one deletion above 100 kb and 71 from 10 to 100 kb in the confident regions. So the recall of the read depth is uncertain, and its false calls say more.
 - SVPG reads the graph `loo_minigraph_gfa`, and the second look reads `loo_vg_graph` with its indexes. Both were built without HG002. The graphs of production have HG002 in them, which would give both a part
   of the truth. A bundle without one of these files is refused.
+- **Two kinds of results have no scores yet.** The bundle has a truth for the mosaic variants of HG002, and `loo_locityper_db`, a database of Locityper without the genomes of the benchmark. But nothing scores the mosaic variants of
+  longcallD or the results of Locityper. So nobody knows how good these are, and no scorer has been chosen.
+- **Spectre is off, as in production.** Its scores appear in `spectre` as soon as the science profile switches it on.
 - For another callset, add one line to `stages` in [register.py](src/gwflow_ont_benchmark/register.py).
 
 ## Which errors the callers share
@@ -197,6 +225,7 @@ The [tiers](../../tools/gwflow-ont-support-tiers/README.md#the-two-tiers) pass a
 
 | Directory | Content |
 | --- | --- |
+| `HG002/delivery` | The reads of the laboratory that reach the quality limit, before the downsampling |
 | `HG002/reset` | The unaligned reads at the chosen depth, and `depth.json` |
 | `HG002/A3/scores/<callset>/happy`, `…/vcfdist` | The [scores](../../types/gwflow-ont-scores/README.md#scores) of the small variants for each stratum, and every variant with its result and strata |
 | `HG002/A3/scores/phased/phase_errors` | The places where the phase is wrong |
@@ -225,6 +254,7 @@ scores with the purpose `fit`.
 - One test runs the pipeline from `validate` to the scores of DeepVariant and longcallD and their common errors, on the alignment of an invented man with 288 known SNPs in the confident regions. All tools are the
   real ones, except for DeepVariant, which has a [stand-in](../../tools/gwflow-ont-deepvariant/README.md#test-a-checkout). Both scorers must count all of them as found for both callers, and no call as false.
   Then it compares these scores with a copy of them that has the name of another arm.
+- A second one starts from two invented flow cells of a laboratory, with two uBAM files and one uCRAM file, and ends with the scores of hap.py for both callers.
 - **The arms A1 and A2 are only planned here.** Their composites have run on invented graphs, but no caller has run on their alignments in a test. By hand, once, mosdepth, longcallD, Sniffles2, and cuteSV
   opened both without an error, with plain commands and not as Tasks. The alignment of A2 had three reads, so this says nothing about its calls. DeepVariant, SVPG, and the CNV callers were not tried.
 - By hand, once, the comparison read the output of all four real scorers.

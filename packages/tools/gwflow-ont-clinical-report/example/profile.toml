@@ -13,6 +13,23 @@ reference_bundle = "example_1"
 # claimable = true
 # sensitivity = {shown = true, target = 0.95, lower_bound = 0.950492, right = 59, total = 59, samples = 12}
 # precision = {shown = true, target = 0.95, lower_bound = 0.950492, right = 59, total = 59, samples = 12}
+# [acceptance.classes.scope]
+# genome = "HG003"
+# callset = "HG003.A3.resolve_pass"
+# scorer = "hap.py with vcfeval"
+# truth = "v4.2.1"
+# chromosomes = ["chr1", "chr2", "chr3", "chr20"]
+# stratum = "all"
+# type = "SNP"
+# campaign_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+# limitations = ["These scores are invented."]
+# [[acceptance.campaigns]]
+# sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+# genome = "HG003"
+# depth = 30.0
+# seed = 1
+# pipeline = "0.1.0"
+# runs = [{run_id = "invented", basecall_model = "invented", modified_base_model = "invented"}]
 
 # How much the page of the review shows. The table candidates.tsv always has everything.
 [page]

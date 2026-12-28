@@ -14,8 +14,8 @@
     "align/versions": "3e4d0a392038558c0f4cbd6e500960d6ab25a9b321f7e51d025c9f3212ff52ba",
     "annotation/candidates": "d7733df93f0fd8320cfb1bd3c9c47e52d1958f426cba983d613a7869afe1d9d2",
     "annotation/ranking": "94df9d693ecf569991083d2f3f69362b53aaf50aed2d8bd55ff2103ff36a64e0",
-    "annotation/variants": "af0bb9721a2d9bbc274fbfcb94f91bab44525cfce3819d5c5e01a715beacec2b",
-    "annotation/variants_tbi": "f8db581ddd4353a24e7fd2887fea8384a5f9ee99a17423e93181e93ba0bad2cb",
+    "annotation/variants": "3e0a85e01f8bbd247326ad56a6539f7209708daef6e535ba5b6e64cf2a97a537",
+    "annotation/variants_tbi": "1fd2b91ad8e1008b679750c1b5d86648f603f87494708a262db1cdb6c754af57",
     "backbone/verdict": "2cc242c2adb7e06e2b6b3f7ce3e034ffae9a9d3d7fb6f9a7c2cbe384bc18fc89",
     "calls/deepvariant_versions": "36c7a824b1cc363a91bf5a5ce06d7dd207d4ff0277b69bdd597e20708c1a9f0e",
     "calls/verdict": "83e9bceee18fe3be04e645d30ea8acf5388f1e567b29a80d1ca42fc6825cbb2a",
@@ -76,7 +76,11 @@
       "father"
     ],
     "secondary_findings": false,
-    "facts": "8a7d254b5e0afaf783ba1299cc2951d2aa826e9c03e002757eb326023c2912f2"
+    "must_decide": [
+      "small_1",
+      "mito_1"
+    ],
+    "facts": "1205a76ac5c15e752ab638b709036095f59e69831ef49c67fb607160d3e6fe2a"
   },
   "sample_id": "LAB-1",
   "conclusion": [

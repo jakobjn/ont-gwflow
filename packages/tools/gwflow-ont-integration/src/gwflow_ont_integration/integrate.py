@@ -208,6 +208,8 @@ def genotype_for(genotype, copies):
     alleles = sorted(alleles_of(genotype))
     if copies == MANY:
         return "/".join(alleles), "mitochondrial"
+    if copies is None and {*alleles} == {"1"}:
+        return "/".join(alleles), "no_other_allele"
     if copies is None or "1" not in alleles:
         return "/".join(alleles), "unknown"
     if copies == 0 or copies == 1 and {*alleles} != {"1"}:
@@ -217,6 +219,17 @@ def genotype_for(genotype, copies):
     # Nobody knows whether one copy has it or more, so the others are open.
     alleles = [min(set(alleles) - {"1"}, default="."), "1", *"." * (copies - 2)] if copies > 2 else alleles
     return "/".join(alleles), "heterozygous"
+
+
+def shows_no_other_allele(info):
+    """Whether every caller with a statement has the variant, and nothing else. kanpig counts the copies of a structural variant that others called."""
+    callers = {*info["CALLERS"].split(","), "kanpig"}
+    for statement in info.get("GENOTYPES", "").split(","):
+        caller, genotype = (statement.split(":") + [""])[:2]
+        alleles = {*alleles_of(genotype)}
+        if caller not in callers or len(alleles) > 1 or alleles & {"0", ".", ""}:
+            return False
+    return True
 
 
 # --- What the records say about each other ---
@@ -541,6 +554,8 @@ class Tiers:
             genotype, zygosity = "/".join(sorted(alleles_of(before))), "mosaic"
         else:
             genotype, zygosity = genotype_for(before, copies)
+            if zygosity == "no_other_allele" and not shows_no_other_allele(info_of(info)):
+                zygosity = "unknown"
         if copies == 2 and not record.mosaic:
             genotype = before
         elif "PS" in keys:

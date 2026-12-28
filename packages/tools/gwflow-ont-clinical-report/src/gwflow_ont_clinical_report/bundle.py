@@ -21,6 +21,7 @@ GROUPS = {
     "best": ("best", "The first ones by rank, whatever the reason"),
 }
 JOINT_LINES = 50  # The joint calls without a record that the page lists
+NUMBER_OF_CHROMOSOMES = "Number of chromosomes"
 COMPACT = 20  # A module with more findings gets one table for all, and no card for each
 COLUMNS = ("rank", "points", "on_the_page", "groups", "id", "kind", "gene", "change", "place_for_igv", "sure", "why_not_sure", "copies", "in_panel", "hpo_terms", "consequences", "hgvsc", "hgvsp", "clinvar",
            "highest_frequency", "pairs", "parents", "outside_of_question", "entry_for_the_record")
@@ -32,7 +33,8 @@ def main(request):
     Path("facts.json").write_text(text, encoding="utf-8")
     chosen = Chosen(request["limits"])
     shown = chosen.read()
-    page_facts = {"candidates": chosen.total, "shown": len(shown), "parents": compared(facts), "secondary_findings": consents(facts), "facts": hashlib.sha256(text.encode()).hexdigest()}
+    page_facts = {"candidates": chosen.total, "shown": len(shown), "parents": compared(facts), "secondary_findings": consents(facts), "must_decide": [*must_decide(facts, shown)],
+                  "facts": hashlib.sha256(text.encode()).hexdigest()}
     index = read_index("reference.fa.fai")
     places = Places({contig: length for contig, (length, *_) in index.items()}, request["limits"]["flank_bases"], request["limits"]["whole_bases"])
     loci = {name: places.add(title(candidate), candidate_places(candidate, facts)) for name, candidate in shown.items()}
@@ -43,7 +45,7 @@ def main(request):
     write_evidence(request, index, places, merged, compared(facts))
     write_table(chosen, places)
     write_record(request, facts, page_facts)
-    ReviewPage(request, facts, chosen, shown, loci, of_family).write()
+    ReviewPage(request, facts, page_facts["must_decide"], chosen, shown, loci, of_family).write()
     write_versions()
 
 
@@ -58,6 +60,13 @@ def compared(facts):
 def consents(facts):
     """Whether the patient agreed to findings that are not about the question. Without a statement, nobody may assume it."""
     return (facts["referral"].get("consent") or {}).get("secondary_findings") is True
+
+
+def must_decide(facts, shown):
+    """The IDs of the entries that need a decision, so that nobody misses one. The page shows every candidate that ClinVar has as pathogenic."""
+    if karyotype_finding(facts):
+        yield KARYOTYPE
+    yield from (name for name, candidate in shown.items() if "clinvar_pathogenic" in rules_of(candidate))
 
 
 def candidate_places(candidate, facts):
@@ -187,9 +196,13 @@ def row_of(candidate, chosen, places):
 
 
 def entry_for_record(candidate):
-    """What a reviewer copies into the review record. The decision is empty, so nobody can sign it by mistake."""
-    start = entry_of(candidate["id"], candidate["variant"]) if candidate["variant"] else {"id": candidate["id"], "summary": candidate["finding"]["summary"]}
-    return start | {"decision": "", "comment": "", "about_question": None, "name_parents": None}
+    """What a reviewer copies into the review record."""
+    return undecided(entry_of(candidate["id"], candidate["variant"]) if candidate["variant"] else {"id": candidate["id"], "summary": candidate["finding"]["summary"]})
+
+
+def undecided(entry):
+    """The decision is empty, so nobody can sign it by mistake."""
+    return entry | {"decision": "", "comment": "", "about_question": None, "name_parents": None}
 
 
 # The files beside the page
@@ -231,9 +244,9 @@ def write_versions():
 
 
 class ReviewPage:
-    def __init__(self, request, facts, chosen, shown, loci, of_family):
-        self.request, self.facts, self.chosen, self.shown, self.loci, self.of_family = request, facts, chosen, shown, loci, of_family
-        self.anchors = {name: f"candidate-{number}" for number, name in enumerate(shown, start=1)}
+    def __init__(self, request, facts, must_decide, chosen, shown, loci, of_family):
+        self.request, self.facts, self.must_decide, self.chosen, self.shown, self.loci, self.of_family = request, facts, must_decide, chosen, shown, loci, of_family
+        self.anchors = {name: f"candidate-{number}" for number, name in enumerate(shown, start=1)} | {KARYOTYPE: KARYOTYPE}
         self.page = Page(f"Review of sample {request['sample']}", ["For the two people who review this sample. This is not the report, and nobody else should get it."], *mark_of(request))
 
     def write(self):
@@ -263,6 +276,7 @@ class ReviewPage:
         if warnings:
             add(section, "h3", "Look at this first")
             add_list(section, warnings)
+        self.decisions(section)
         referral, missing = facts["referral"], not_run_in_short(facts)
         add_fields(section, [
             ("Sample ID", ["Copy it from the referral into the record. It is not on this page, so that a mix-up of two samples can be noticed.", *identity_as_text(facts)]),
@@ -278,6 +292,15 @@ class ReviewPage:
             ("Parents", self.about_parents()),
             ("Did not run", f"{missing} The section on what nobody looked at has each name and reason." if missing else "Everything that can run did run."),
         ])
+
+    def decisions(self, section):
+        """The entries that nobody may forget, each with a link."""
+        if not self.must_decide:
+            return
+        add(section, "h3", "What needs a decision")
+        add(section, "p", "Without a decision on each of these, there is no report. To leave one out, write the reason as its comment, which the report does not show.")
+        for line, name in zip(add_list(section, [""] * len(self.must_decide)), self.must_decide):
+            add(line, "a", NUMBER_OF_CHROMOSOMES if name == KARYOTYPE else title(self.shown[name]), href=f"#{self.anchors[name]}")
 
     def about_parents(self):
         family = self.facts["family"]
@@ -362,7 +385,10 @@ class ReviewPage:
             return None
         panel = self.facts["ranking"]["gene_panel"]
         why = outside_of_question(candidate, panel_known=not self.facts["referral"]["gene_panel"] or bool(panel and panel["used"]))
-        return why and (("strong", "It can be beside the question of the referral"), f": {why}. The patient has not agreed to such findings, so it can only be reported if it is about the question.")
+        return why and self.no_consent(f": {why}.")
+
+    def no_consent(self, why):
+        return ("strong", "It can be beside the question of the referral"), f"{why} The patient has not agreed to such findings, so it can only be reported if it is about the question."
 
     def card(self, section, candidate):
         card = add(section, "div", class_="item", id=self.anchors[candidate["id"]])
@@ -374,10 +400,10 @@ class ReviewPage:
             ("Variant", ". ".join(filter(None, [place(entry), change(entry), entry["duplicated"] and f"In the callset and in the reads it is an insertion behind {entry['chromosome']}:{entry['position']:,}",
                                                  effect and names_of(effect)]))),
             ("Effect", [effect_as_text(one) + (f" In {one['transcript_id']}, {CHOICES[one['choice']]}." if one["choice"] != "mane_select" else "") for one in gene["transcripts"]] if effect else self.no_effect(candidate)),
-            ("Copies", sentence(copies(variant))),
+            ("Copies", sentence(copies(variant)) + (" So it has no points for being on every copy." if variant["zygosity"] == "no_other_allele" else "")),
             ("Sure", confidence(variant)),
             ("Inheritance", gene and gene["inheritance"] and f"Diseases of {gene['gene_name']}: {listed(gene['inheritance'])}."),
-            ("ClinVar", [clinvar(found) for found in candidate["clinvar"]] or "No record, or ClinVar was not used."),
+            ("ClinVar", clinvar_as_text(candidate, self.facts)),
             ("Frequency", [f"{database_name(one['database'])} ({one['reads']} reads): {frequency(one)}" for one in candidate["frequencies"]]),
             ("Parents", self.parents_of(candidate)),
             ("Second hit", self.second_hit(candidate)),
@@ -386,7 +412,7 @@ class ReviewPage:
             ("Why it is here", [f"{reason['text'].rstrip('.')} ({reason['points']:+d}, {spaced(reason['source'])})." for reason in candidate["reasons"]]),
             ("Reads", self.where_to_look(candidate)),
         ])
-        self.record_entry(card, candidate)
+        self.record_entry(card, entry_for_record(candidate))
 
     def no_effect(self, candidate):
         said = [f"{tool['tool']}: {tool['reason']}" for tool in candidate["tools"] if tool["tool"] == "vep" and tool["reason"]]
@@ -428,13 +454,26 @@ class ReviewPage:
             return "No reads were cut out, because the reference does not have the place. Open the result haplotag/bam of the sample in IGV."
         return f"{' '.join(loci)} (copy this into the search box of IGV{', which then shows the places side by side' if len(loci) > 1 else ''})"
 
-    def record_entry(self, card, candidate):
+    def record_entry(self, card, entry):
         details = add(card, "details")
-        add(details, "summary", f"Entry for {'variants' if candidate['variant'] else 'findings'} in the review record")
-        add_json(details, entry_for_record(candidate))
+        add(details, "summary", f"Entry for {'findings' if 'summary' in entry else 'variants'} in the review record")
+        add_json(details, entry)
+
+    def chromosomes(self, section):
+        """The finding about the number of chromosomes, if it is not usual."""
+        if not (found := karyotype_finding(self.facts)):
+            return
+        card = add(section, "div", class_="item", id=KARYOTYPE)
+        add(card, "h3", NUMBER_OF_CHROMOSOMES)
+        add_fields(card, [
+            ("Consent", None if consents(self.facts) else self.no_consent(".")), ("Found", found["summary"]), ("Confirm", CONFIRM_KARYOTYPE), ("What this cannot tell", ABOUT_KARYOTYPE["limitations"]),
+            ("If you leave it out", "The report then says what every report says about the number. But it still says on how many copies a reported variant is, and names a place that nobody could judge because of "
+             "the number, without the reason. So look at what you report there, and at your own words.")])
+        self.record_entry(card, undecided({"id": found["id"], "summary": found["summary"]}))
 
     def modules(self):
         section = self.section("special", "Special analyses")
+        self.chromosomes(section)
         add(section, "p", "Each of them looks at one place or asks one question, where the callers of the whole genome are not enough.")
         found = {}
         for candidate in self.shown.values():
@@ -461,7 +500,7 @@ class ReviewPage:
                                       ("Parents", finding_of_parents(self.facts, one["id"])),
                                       ("Why it is here", [f"{reason['text'].rstrip('.')} ({reason['points']:+d}, {spaced(reason['source'])})." for reason in one["reasons"]]),
                                       ("Reads", self.where_to_look(one))])
-                    self.record_entry(card, one)
+                    self.record_entry(card, entry_for_record(one))
             if quiet:
                 every = len(quiet) == len(module["loci"]) > 6
                 add(section, "p", f"Looked at all of its {len(quiet)} places, and nothing found." if every else f"Looked at, and nothing found: {'; '.join(quiet)}.")
@@ -559,6 +598,7 @@ class ReviewPage:
             "Write conclusion: the answer to the question of the referral, in words for the clinician. It is the first thing in the report. Say also if nothing explains the symptoms, and what that means here.",
             "For each candidate that you decide on, copy its entry into variants or findings. Write report or leave_out as its decision. What you report needs a comment, which the clinician reads. "
             "The report shows nothing that you leave out, and not its comment.",
+            *(["Some entries need a decision, or there is no report. The first section lists them."] if self.must_decide else []),
             "For everything that you report, write true or false for about_question. True means that it is about the question of the referral. "
             + ("The patient has agreed to other findings too." if consents(self.facts) else "The patient has not agreed to other findings, so with false the record does not count."),
             *(["For everything that you report, write true or false for name_parents. True lets the report say what the parents have, and that is also a result about them. Look at their consent first. "

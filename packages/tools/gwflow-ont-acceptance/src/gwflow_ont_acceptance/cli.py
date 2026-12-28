@@ -75,8 +75,8 @@ def acceptance(args):
     try:
         content = args.evaluation.read_bytes()
         evaluation = json.loads(content)
-        record = {"schema_version": 1, "outcome": "accepted", "record": args.record, "accepted_on": args.accepted_on, "criteria": evaluation["criteria"]["name"],
-                  "evaluation_sha256": hashlib.sha256(content).hexdigest(), "release": evaluation["release"], "manifest_sha256": evaluation["manifest_sha256"],
+        record = {"schema_version": 2, "outcome": "accepted", "record": args.record, "accepted_on": args.accepted_on, "criteria": evaluation["criteria"]["name"],
+                  "campaigns": evaluation["campaigns"], "evaluation_sha256": hashlib.sha256(content).hexdigest(), "release": evaluation["release"], "manifest_sha256": evaluation["manifest_sha256"],
                   "classes": [{field: value for field, value in entry.items() if field != "not_counted"} for entry in evaluation["classes"]]}
         first_result_on = evaluation["first_result_on"]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

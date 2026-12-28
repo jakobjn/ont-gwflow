@@ -18,7 +18,7 @@ The [guide for the operator](../../pipelines/gwflow-ont-production/docs/operatin
 
 | File | Content |
 | --- | --- |
-| `review.html` | The page to start with. It says first what can change a decision: contradictions, flags, the identity, the depth, the consents, and what did not run. |
+| `review.html` | The page to start with. It says first what can change a decision: contradictions, flags, the entries that need a decision, the identity, the depth, the consents, and what did not run. |
 | `candidates.tsv` | **Every** candidate, in the order of the ranks, with its groups, its place for IGV, and its entry for the review record |
 | `session.xml` | The session for IGV. Every path in it is relative, so the directory still works after somebody copied it. |
 | `reads.bam` | The reads at the shown places, with everything that the alignment has about them |
@@ -51,6 +51,12 @@ the first 50 joint calls without a record are there too, although most of them a
 
 ### What the reviewers decide
 
+**Two kinds of entries need a decision.** They are an unusual or unclear number of chromosomes, and every candidate that ClinVar has as pathogenic or likely pathogenic. The page lists them, and `page.must_decide` in the record has their IDs. The reviewers report each, or leave it out with the reason as its comment.
+Without that, there is no report, and the message says only how many are open.
+
+**An unusual number of chromosomes is a finding like any other.** The report shows it only if the reviewers report it. Otherwise it says the same words as for every other sample: the checks of the chromosomes are not in its table, a place that nobody judged because of the number has no reason, and a reason that
+is only about such a chromosome is not there. **Two things can still be a hint:** the name of such a place, and the number of copies beside a variant that the reviewers report on that chromosome. The page says so.
+
 **Consent.** If the patient has not agreed to findings beside the question, the page marks each candidate that touches no gene of the panel and of the HPO terms. It decides nothing. The reviewers state `about_question` for each entry, and an entry with false does not count without the consent.
 The page shows the consent of each parent, and the report names a parent at an entry only if the reviewers wrote `name_parents`. A pair of variants names the parents only if both entries say so.
 
@@ -61,12 +67,14 @@ The page shows the consent of each parent, and the report names a parent at an e
 | Question and answer | The referral, the conclusion of the reviewers, what the report has, and what it means that nothing else is there: the genes of the panel that were not looked at, the validation, the identity, the depth, and what did not run |
 | What was found | A card for each reported variant or finding, first with the comment of the reviewers. It says whether the variant is sure, and whether the laboratory validated its class. |
 | What was not looked at, and what can be missed | Each gene of the panel with a gap, each kind of variant, each special analysis, and each place without an answer, with the reason |
-| Quality of the sample | Every check of every gate, first the flags and the checks that were not assessed |
+| Quality of the sample | Every check of every gate, first the flags and the checks that were not assessed. What is about the number of chromosomes is not there, and a sentence says so. |
 | How the results were made | Releases, validated performance, runs, databases with their license marks, and tools |
 | Review | Who signed, as the record says |
 
-Every number and every name comes from the results, and not from the record. **The job refuses a record** if a result, `facts.json`, `quality`, or `page` changed after the signatures, if a verdict says stop, if there is no conclusion or only one person signed, if an entry differs from the callset or from the finding, and if something beside the question is reported without the consent of the patient.
+Every number and every name comes from the results, and not from the record. **The job refuses a record** if a result, `facts.json`, `quality`, or `page` changed after the signatures, if a verdict says stop, if there is no conclusion or only one person signed, if an entry differs from the callset or from the finding, if something beside the question is reported without the consent of the patient, and if an entry that needs a decision has none.
 A message names a result or the number of an entry, but never a person or a finding, because other users can often read job logs. The other messages stay in `messages.log` in the work directory.
+
+**A second variant in a gene.** If two reported variants are in a gene and the ranking did not compare them, each card names the other one. That happens if the ranking left one out as frequent, or if a reviewer wrote its entry by hand. Only if no other reported entry is in the gene, the report says that one variant was found.
 
 **The class of a variant.** The report looks for the key of its class in the acceptance record. A key that is not in this table is shown with its title, but no variant belongs to it.
 

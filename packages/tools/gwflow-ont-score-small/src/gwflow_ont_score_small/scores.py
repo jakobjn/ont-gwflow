@@ -117,6 +117,12 @@ def size(path):
         return sum(int(end) - int(start) for _, start, end in (line.split() for line in lines))
 
 
+def chromosomes(path):
+    """The chromosomes of a BED file, in its order."""
+    with open(path) as lines:
+        return list(dict.fromkeys(line.split("\t", 1)[0] for line in lines))
+
+
 def rows(strata, report, phase):
     # For all regions together, hap.py adds the truth variants to the size once more.
     confident = size("regions.bed")
@@ -143,6 +149,7 @@ def rows(strata, report, phase):
 
 def main(document, strata, report, annotated):
     document, strata = json.loads(document), json.loads(strata)
+    document["truth_chromosomes"] = chromosomes("regions.bed")
     document["input"] = {}
     for side in ("truth", "calls"):
         with open(f"{side}.counts.json") as stream:

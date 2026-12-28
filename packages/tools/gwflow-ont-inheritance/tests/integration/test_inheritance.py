@@ -100,6 +100,22 @@ def test_where_a_small_variant_is_from(compare):
     assert sum(row["records"] for row in result.family["origins"]) == len(result.records) == 10
 
 
+def test_a_third_copy_can_have_the_variant_from_the_other_parent(compare):
+    """The mother has it on every copy, so she gave it. With two copies in the child, the father did not, and with three nobody knows: one or two of them have it."""
+    family = Family()
+    for name, place in (("two_copies", 3000), ("three_copies", 5000), ("in_a_duplication", 14_000)):
+        family.passed_on(name, "chr1", place, "m1 m2 f2")
+    family.say("child", "three_copies", call="0/1/.:40:.", EXPECTED_COPIES="3")
+    family.lines.append(("child", depth("doubled", "chr1", 13_000, 18_000, "DUP")))
+    # Only one parent has these, so the number of copies does not matter.
+    family.passed_on("of_mother", "chr1", 15_000, "m1 m2")
+    _, found = compare(family)
+    names = "two_copies", "three_copies", "in_a_duplication", "of_mother"
+    assert found["F1"].says(*names) == {
+        "two_copies": ("mother", "every_copy", "some_copies"), "three_copies": ("inherited", "every_copy", "some_copies"), "in_a_duplication": ("inherited", "every_copy", "some_copies"),
+        "of_mother": ("mother", "every_copy", "absent")}
+
+
 def test_the_same_sequence_can_be_written_in_different_ways(compare):
     family = Family()
     first, second = GENOME["chr1"][2199:2201], "".join("CGTA"["ACGT".index(base)] for base in GENOME["chr1"][2199:2201])

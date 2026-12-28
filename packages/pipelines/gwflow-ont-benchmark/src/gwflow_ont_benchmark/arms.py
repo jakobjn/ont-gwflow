@@ -6,7 +6,6 @@ from gwflow_ont_minigraph import GraphIndex
 from gwflow_ont_minimap2 import AlignParameters, ReferenceIndex, minimap2_align
 from gwflow_ont_science_profile import science_parameters
 
-PRODUCTION_ARM = "A3"
 # The parameters of A1 and A2 are here, and not in the science profile, because production does not use them.
 # The authors of the long-read Giraffe tested 16 haplotypes (doi:10.1101/2025.09.29.678807), as `vg haplotypes` samples them without --diploid-sampling.
 SAMPLED_HAPLOTYPES = 16

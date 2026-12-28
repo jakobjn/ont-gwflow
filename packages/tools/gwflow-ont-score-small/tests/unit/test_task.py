@@ -2,16 +2,17 @@ import unittest
 
 from gwflow_ont_samples import Callset
 from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, phase_errors, prepared_callset, vcfdist_scores
-from gwflow_ont_scores import TruthSet
+from gwflow_ont_scores import Origin, SequencedRun, TruthSet
 
 REFERENCE = GenomeReference("/bundle/genome.fa", "/bundle/genome.fa.fai")
 IMAGE = "/local/example.sif"
+ORIGIN = Origin(30, 1, [SequencedRun("R1", "sup@v5.2.0", "5mC@v2")], "1.0.0", "0" * 64)
 
 
 def scored(genome="HG002", callset="HG002.A3.deepvariant", strata=("MHC", "segdups")):
     truth = TruthSet(genome, "v5.0q", "/bundle/truth.vcf.gz", "/bundle/truth.vcf.gz.tbi", "/bundle/truth.bed")
     return Scored(callset, PreparedCallset("/calls/s.vcf.gz", "/calls/s.vcf.gz.tbi", "/calls/counts.json"), truth,
-                  PreparedCallset("/truth/s.vcf.gz", "/truth/s.vcf.gz.tbi", "/truth/counts.json"), {name: f"/bundle/{name}.bed.gz" for name in strata})
+                  PreparedCallset("/truth/s.vcf.gz", "/truth/s.vcf.gz.tbi", "/truth/counts.json"), ORIGIN, {name: f"/bundle/{name}.bed.gz" for name in strata})
 
 
 def prepare(role="calls", limit=50, image=IMAGE, **options):

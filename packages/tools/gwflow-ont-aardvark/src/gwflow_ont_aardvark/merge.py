@@ -36,6 +36,7 @@ HEADER = """##FILTER=<ID=PASS,Description="All filters passed">
 ##INFO=<ID=REGION,Number=1,Type=String,Description="Variants that were compared together. In a region with a conflict, two records can be one event">
 ##INFO=<ID=STRATUM,Number=1,Type=String,Description="Where the small variant is: tandem_repeats or elsewhere">
 ##INFO=<ID=GENOTYPES,Number=.,Type=String,Description="What each caller says itself, as CALLER:GENOTYPE, with its filter if it is not PASS">
+##INFO=<ID=OTHER_COPY,Number=.,Type=String,Description="Records that a caller has together with this one in a single genotype, such as 1/2. So they are on another copy">
 ##INFO=<ID=OTHER,Number=.,Type=String,Description="Similar calls of the same event that have no record, as CALLER:CONTIG_POSITION_TYPE_LENGTH">
 """
 FORMATS = """##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype. A dot is another alternative allele, or an allele that the caller did not state">
@@ -253,6 +254,7 @@ class Merge:
             _, position, name, ref, alts, _, status, _, keys, values = fields
             sample = dict(zip(keys.split(":"), values.split(":")))
             genotype = sample.get("GT", ".")
+            called = []
             if (status == "MOSAIC") != (callset == "longcalld_mosaic"):
                 raise Refused(f"The callset {callset} has germline and mosaic variants mixed up")
             if status == "MOSAIC":
@@ -270,6 +272,9 @@ class Merge:
                     said[caller, *call.key] = call.statement if status in PASSED else f"{call.statement}:{status}"
                 else:
                     calls.append(call)
+                    called.append(row)
+            if len(called) == 2 and not self.has_one_copy(contig, int(position) - 1):
+                self.on_two_copies.append(called)
         return calls, mosaic
 
     def small_call(self, caller, row, contig, sequence, fields, sample, number):
@@ -311,6 +316,7 @@ class Merge:
     def merge_contig(self, contig):
         sequence = plain(self.genome.fetch(contig))
         self.rows, said = [], {}
+        self.on_two_copies = []  # The rows of two alleles that a caller has in one genotype
         small = [self.read_small("deepvariant", contig, sequence, said), self.read_small("longcalld", contig, sequence, said),
                  self.read_small("longcalld_sv", contig, sequence, said, iter(self.raw_sv_calls.get(contig, []))),
                  self.read_small("longcalld_mosaic", contig, sequence, said)]
@@ -324,8 +330,10 @@ class Merge:
         for cluster in clusters:
             records += self.small_records(contig, cluster, said)
         records += [self.sv_record(sv) for sv in svs if not sv.row.status]
+        records = self.name_records("v", records)
+        self.name_other_copies(records)
         self.write_records("v", contig, records)
-        self.write_records("m", contig, [record for _, found in small for record in found])
+        self.write_records("m", contig, self.name_records("m", [record for _, found in small for record in found]))
         for row in self.rows:
             if not row.status:
                 raise Refused("The numbers do not add up: a call has no status in the table")
@@ -526,10 +534,29 @@ class Merge:
         sv.row.become("kept", record)
         return record
 
-    def write_records(self, prefix, contig, records):
-        for record in sorted(records, key=lambda record: (record.start, record.ref, record.alt)):
+    def name_records(self, prefix, records):
+        """Put the records in order, and give an ID to each that has none."""
+        records = sorted(records, key=lambda record: (record.start, record.ref, record.alt))
+        for record in records:
             self.numbers[prefix] += 1
             record.id = record.id or f"{prefix}{self.numbers[prefix]}"
+        return records
+
+    def name_other_copies(self, records):
+        """Two alleles of one genotype become two records. Let each name the other one, if both are still what the caller wrote."""
+        others = {}
+        for rows in self.on_two_copies:
+            if all(row.status in ("kept", "same_allele", "same_event") and len(row.records) == 1 for row in rows):
+                first, second = (row.records[0].id for row in rows)
+                if first != second:
+                    others.setdefault(first, set()).add(second)
+                    others.setdefault(second, set()).add(first)
+        for record in records:
+            if record.id in others:
+                record.fields[2] += f";OTHER_COPY={','.join(sorted(others[record.id]))}"
+
+    def write_records(self, prefix, contig, records):
+        for record in records:
             write(self.outputs[prefix], "\t".join([contig, str(record.start + 1), record.id, record.ref, record.alt, *record.fields]) + "\n")
 
 

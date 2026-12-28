@@ -5,8 +5,10 @@ The document of benchmark scores, the truth set of a genome, and the use of each
 | Name | What it is |
 | --- | --- |
 | `TruthSet(genome=, version=, vcf=, tbi=, regions=)` | The known variants of a genome, and the BED file of the regions where they are complete |
-| `SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/scores.schema.json) of a scores document, version 1. Check one with `schema_problems` of [gwflow-ont-samples](../gwflow-ont-samples). |
-| `SV_SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/sv-scores.schema.json) of the scores of structural and copy-number variants, version 1 |
+| `Origin(depth=, seed=, runs=, pipeline=, science_profile_sha256=)` | Which reads the calls were made from, each run as `SequencedRun(run_id, basecall_model, modified_base_model)`, and by which pipeline |
+| `PRODUCTION_ARM`, `FINAL_CALLSET` | The arm of production, `A3`, and the callset that a report is made of, `A3.resolve_pass`. An acceptance can rest only on scores of that one. |
+| `SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/scores.schema.json) of a scores document, version 2. Check one with `schema_problems` of [gwflow-ont-samples](../gwflow-ont-samples). |
+| `SV_SCORES_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/sv-scores.schema.json) of the scores of structural and copy-number variants, version 2 |
 | `ERROR_OVERLAP_SCHEMA` | The [JSON Schema](src/gwflow_ont_scores/error-overlap.schema.json) of the errors that callsets have in common, version 1. [gwflow-ont-error-overlap](../../tools/gwflow-ont-error-overlap) explains how to read them. |
 | `purpose_problem(genome, purpose)` | Why a genome cannot be used for `fit` or `test`, or `None` |
 | `genome_limitations(genome)` | What no score of this genome can show |
@@ -29,8 +31,11 @@ One document holds the scores of one callset from one scorer, with a row for eac
 - `unit` says what is counted. Do not compare the counts of documents with different units.
 - `input` counts the records that were left out of the truth and of the calls, by reason.
 - `limitations` belongs to the scores. Show it with them.
+- `origin` has the depth and the seed of the downsampled reads, their runs with the basecall models, the version of the benchmark, and the checksum of the science profile. Do not compare scores
+  with different origins.
+- `truth_chromosomes` has the chromosomes with confident regions. The scores say nothing about a variant on any other one.
 
-Raise `schema_version` with every incompatible change.
+Raise `schema_version` with every incompatible change. Version 2 added `origin` and `truth_chromosomes`.
 
 ## Scores of structural and copy-number variants
 

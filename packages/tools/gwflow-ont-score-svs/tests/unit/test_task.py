@@ -2,10 +2,11 @@ import unittest
 
 from gwflow_ont_score_svs import (
     Benchmark, DepthCalls, GenomeReference, OverlapParameters, Resources, TruvariParameters, VariantCalls, overlap_scores, truvari_scores)
-from gwflow_ont_scores import TruthSet
+from gwflow_ont_scores import Origin, SequencedRun, TruthSet
 
-CALLS = VariantCalls("HG002.A3.sniffles2", "/calls/a.vcf.gz")
-DEPTH = DepthCalls("HG002.A3.qdnaseq", "/calls/cnvs.json", caller="qdnaseq")
+ORIGIN = Origin(30, 1, [SequencedRun("R1", "sup@v5.2.0", "5mC@v2")], "1.0.0", "0" * 64)
+CALLS = VariantCalls("HG002.A3.sniffles2", "/calls/a.vcf.gz", ORIGIN)
+DEPTH = DepthCalls("HG002.A3.qdnaseq", "/calls/cnvs.json", ORIGIN, caller="qdnaseq")
 
 
 def benchmark(genome="HG002", strata=("MHC", "segdups")):
@@ -22,8 +23,9 @@ def score(template, calls=CALLS, parameters=None, image="/local/example.sif", **
 class ScoreTests(unittest.TestCase):
     def test_validate_before_submission(self):
         for build_invalid in (
-            lambda: VariantCalls("", "/calls/a.vcf.gz"), lambda: VariantCalls("HG002.A3.sniffles2", None), lambda: VariantCalls("a", "b", filters=()), lambda: VariantCalls("a", "b", filters="PASS"),
-            lambda: DepthCalls("a", None), lambda: benchmark(genome="S1"), lambda: benchmark(strata=["all"]), lambda: benchmark(strata=["low complexity"]),
+            lambda: VariantCalls("", "/calls/a.vcf.gz", ORIGIN), lambda: VariantCalls("HG002.A3.sniffles2", None, ORIGIN), lambda: VariantCalls("a", "b", ORIGIN, filters=()), lambda: VariantCalls("a", "b", ORIGIN, filters="PASS"),
+            lambda: VariantCalls("a", "b", None),
+            lambda: DepthCalls("a", None, ORIGIN), lambda: DepthCalls("a", "b", None), lambda: benchmark(genome="S1"), lambda: benchmark(strata=["all"]), lambda: benchmark(strata=["low complexity"]),
             lambda: TruvariParameters(10), lambda: TruvariParameters("50"), lambda: TruvariParameters(50, max_distance=0),
             lambda: TruvariParameters(50, min_base_similarity=0), lambda: TruvariParameters(50, min_length_similarity=1.1),
             lambda: OverlapParameters(49), lambda: OverlapParameters(10_000, min_overlap=0), lambda: Resources(cores=0),
@@ -52,5 +54,5 @@ class ScoreTests(unittest.TestCase):
                                      (overlap_scores, OverlapParameters(20_000)), (overlap_scores, OverlapParameters(10_000, min_overlap=.8))):
             with self.subTest(parameters=parameters):
                 self.assertNotEqual(command(template), command(template, parameters=parameters))
-        self.assertNotEqual(command(truvari_scores), command(truvari_scores, VariantCalls(CALLS.callset, CALLS.vcf, filters=("check",))))
-        self.assertNotEqual(command(overlap_scores, DEPTH), command(overlap_scores, DepthCalls(DEPTH.callset, DEPTH.cnvs)))
+        self.assertNotEqual(command(truvari_scores), command(truvari_scores, VariantCalls(CALLS.callset, CALLS.vcf, ORIGIN, filters=("check",))))
+        self.assertNotEqual(command(overlap_scores, DEPTH), command(overlap_scores, DepthCalls(DEPTH.callset, DEPTH.cnvs, ORIGIN)))

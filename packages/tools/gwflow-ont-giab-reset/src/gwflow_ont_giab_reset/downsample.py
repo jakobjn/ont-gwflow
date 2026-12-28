@@ -7,6 +7,8 @@ import json
 import subprocess
 import sys
 
+# This line stays in the header of every file that is made from the reads, and production refuses such a file.
+MARK = "@PG\tID:gwflow-ont-giab-reset\tPN:gwflow-ont-giab-reset\tDS:Downsampled for the benchmark. Never for a patient."
 # The depth is the number of read bases for each known base of these chromosomes, which are one copy of a human genome.
 CHROMOSOMES = {f"chr{name}" for name in (*range(1, 23), "X")}
 
@@ -35,6 +37,20 @@ def usable(path, min_read_quality, threads):
     return {"reads": int(summary["sequences:"]), "bases": int(summary["total length:"])}
 
 
+def downsample(run, fraction, seed, threads):
+    """samtools chooses by a hash of the read name and the seed, so every record of a read shares its fate."""
+    source = f"{run}.unaligned.bam"
+    header = subprocess.run(["samtools", "view", "--header-only", "--no-PG", source], stdout=subprocess.PIPE, text=True, check=True).stdout
+    with open(f"{run}.header.sam", "w") as stream:
+        stream.write(f"{header}{MARK}\n")
+    chosen = subprocess.Popen(["samtools", "view", "--threads", threads, "--bam", "--subsample", repr(fraction), "--subsample-seed", str(seed), source],
+                              stdout=subprocess.PIPE)
+    with open(f"{run}.bam", "wb") as stream:
+        subprocess.run(["samtools", "reheader", "--no-PG", f"{run}.header.sam", "-"], stdin=chosen.stdout, stdout=stream, check=True)
+    if chosen.wait():
+        sys.exit(f"samtools could not read {source}")
+
+
 def main(target, seed, min_read_quality, threads, runs):
     size = genome_bases("genome.fa")
     if not size:
@@ -47,9 +63,7 @@ def main(target, seed, min_read_quality, threads, runs):
     fraction = target / present
     after = {}
     for run in runs:
-        # samtools chooses by a hash of the read name and the seed, so every record of a read shares its fate.
-        subprocess.run(["samtools", "view", "--threads", threads, "--bam", "--subsample", repr(fraction), "--subsample-seed", str(seed),
-                        "--output", f"{run}.bam", f"{run}.unaligned.bam"], check=True)
+        downsample(run, fraction, seed, threads)
         after[run] = usable(f"{run}.bam", min_read_quality, threads)
     with open("depth.json", "w") as stream:
         json.dump({

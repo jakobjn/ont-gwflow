@@ -5,7 +5,7 @@ from pathlib import Path
 from gwflow import Workflow
 from gwflow_ont_samples import Callset
 from gwflow_ont_score_small import GenomeReference, PreparedCallset, Resources, Scored, SizeLimit, happy_scores, phase_errors, prepared_callset, vcfdist_scores
-from gwflow_ont_scores import TruthSet
+from gwflow_ont_scores import Origin, SequencedRun, TruthSet
 
 profile = tomllib.loads(Path(__file__).with_name("profile.toml").read_text())
 shared = {
@@ -15,6 +15,8 @@ shared = {
     "image": os.environ.get("WORKFLOW_SIF"),
 }
 truth = TruthSet("HG001", "an invented truth", vcf="truth.vcf.gz", tbi="truth.vcf.gz.tbi", regions="regions.bed")
+# In a benchmark campaign, the science profile and the read groups say all of this.
+origin = Origin(depth=30, seed=1, runs=[SequencedRun("invented", "invented", "invented")], pipeline="invented", science_profile_sha256="0" * 64)
 gwf = Workflow()
 
 
@@ -24,7 +26,7 @@ def prepared(callset, role, **options):
 
 
 scored = Scored(
-    "HG001.example", truth=truth,
+    "HG001.example", truth=truth, origin=origin,
     prepared_truth=prepared(Callset("HG001", truth.vcf, truth.tbi), "truth"),
     calls=prepared(Callset("HG001.example", "calls.vcf.gz", "calls.vcf.gz.tbi"), "calls", filters=tuple(profile["calls"]["filters"])),
     strata={name: f"{name}.bed" for name in ("edge", "nothing", "outside")},

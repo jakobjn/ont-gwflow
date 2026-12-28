@@ -6,8 +6,9 @@ from pathlib import Path
 
 from gwflow_ont_arm_comparison import ArmScores, BootstrapParameters, CpuHours, Criteria, Resources, arm_comparison
 from gwflow_ont_reference_fetch import load_bundle
+from gwflow_ont_scores import PRODUCTION_ARM
 
-from .arms import ARM_LIMITATIONS, PRODUCTION_ARM
+from .arms import ARM_LIMITATIONS
 from .campaign import CampaignError, load_campaign
 from .scoring import has_large_truth
 
@@ -32,8 +33,7 @@ def register_comparison(workflow, directories, *, criteria, resources, image=Non
         site = tomllib.loads((directory / "site.toml").read_text())
         bundles.append(load_bundle(directory / site["reference"]["bundle"], checksums=False))
         scores += campaign_scores(directory / site["workflow"].get("results_root", "results"), campaign, bundles[-1], wanted)
-    if len(releases := {bundle.release for bundle in bundles}) > 1:
-        raise CampaignError([f"The campaigns have different reference bundles: {', '.join(sorted(releases))}"])
+    check_bundles(bundles)
     workflow.task(
         arm_comparison(scores=scores, fai=bundles[0].path("fai"), production_arm=PRODUCTION_ARM, criteria=criteria, parameters=BootstrapParameters(),
                        cpu_hours=campaign_hours(campaigns), limitations=ARM_LIMITATIONS, resources=Resources(**resources), image=image),
@@ -47,6 +47,15 @@ def check_campaigns(campaigns):
         problems.append(f"The campaigns have different depths: {', '.join(map(str, depths))}")
     if problems:
         raise CampaignError(problems)
+
+
+def check_bundles(bundles):
+    """A bundle with the same name can have another truth or another index. Its manifest has the checksums, which `validate` compared with the files."""
+    if len(releases := {bundle.release for bundle in bundles}) > 1:
+        raise CampaignError([f"The campaigns have different reference bundles: {', '.join(sorted(releases))}"])
+    contents = [{name: file.sha256 for name, file in bundle.files.items()} for bundle in bundles]
+    if differing := sorted(name for name in set().union(*contents) if len({content.get(name) for content in contents}) > 1):
+        raise CampaignError([f"The campaigns all name the reference bundle {bundles[0].release}, but these files differ: {', '.join(differing)}"])
 
 
 def campaign_scores(results, campaign, bundle, wanted):

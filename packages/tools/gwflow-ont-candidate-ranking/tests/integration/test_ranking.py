@@ -243,6 +243,11 @@ def test_two_hits_in_one_gene_count_if_they_are_on_different_copies(rank):
         # A frequent one is no second hit, and neither is one without an effect.
         7: [record("chr1", 7100, name="g1"), record("chr1", 7200, name="g_frequent"), record("chr1", 7300, name="g_intron")],
         8: [record("chr1", 8100, name="h1")],
+        # The reads show nothing else there, but nobody knows on how many copies that is.
+        9: [record("chr1", 9100, name="i1", genotype="1/1", copies="unclear", zygosity="no_other_allele")],
+        # A caller wrote both alleles into one genotype, 1/2. That holds without a phase, and it is more than a phase if the two contradict each other.
+        10: [record("chr1", 10_100, name="j1", genotype="./1", OTHER_COPY="j2"), record("chr1", 10_100, "A>T", name="j2", genotype="./1", OTHER_COPY="j1")],
+        11: [record("chr1", 11_100, name="k1", genotype="0|1:900", OTHER_COPY="k2"), record("chr1", 11_100, "A>T", name="k2", genotype="0|1:900", OTHER_COPY="k1")],
     }
     man = [record("chrX", 21_000 + place, name=name, copies="1", **options) for place, (name, options) in enumerate({
         "x1": {"genotype": "1", "zygosity": "hemizygous"}, "x2": {"genotype": "1", "zygosity": "hemizygous"}, "x3": {"zygosity": "contradiction"}, "x4": {"zygosity": "contradiction"}}.items())]
@@ -261,10 +266,12 @@ def test_two_hits_in_one_gene_count_if_they_are_on_different_copies(rank):
     assert {name: found for name, found in partners.items() if found} == {
         "a1": {"a2": "other_copy"}, "a2": {"a1": "other_copy"}, "b1": {"b2": "same_copy"}, "b2": {"b1": "same_copy"}, "c1": {"c2": "unknown"}, "c2": {"c1": "unknown"},
         "d1": {"d2": "unknown"}, "d2": {"d1": "unknown"}, "e_del": {"e_in": "other_copy"}, "e_depth": {"e_in": "other_copy"}, "e_in": {"e_del": "other_copy", "e_depth": "other_copy"},
-        "g1": {"g_intron": "unknown"}, "g_intron": {"g1": "unknown"}, "h1": {"repeats/G8/1": "unknown"}, "repeats/G8/1": {"h1": "unknown"}}
+        "g1": {"g_intron": "unknown"}, "g_intron": {"g1": "unknown"}, "h1": {"repeats/G8/1": "unknown"}, "repeats/G8/1": {"h1": "unknown"},
+        "j1": {"j2": "other_copy"}, "j2": {"j1": "other_copy"}, "k1": {"k2": "unknown"}, "k2": {"k1": "unknown"}}
     # The same evidence never counts twice: the variant in the deletion is on every copy only because the deletion is on the other one.
     assert result.why("a1") == {"consequence": 3, "other_copy": 3} and result.why("b1") == {"consequence": 3} and result.why("c1") == {"consequence": 3, "maybe_other_copy": 1}
     assert result.why("e_in") == {"consequence": 3, "other_copy": 3} and result.why("f1") == {"consequence": 3, "every_copy": 2} and result.why("f2") == {"consequence": 3}
+    assert result.why("i1") == {"consequence": 3} and result.by_id["i1"]["variant"]["zygosity"] == "no_other_allele"
     assert result.why("x1") == {"consequence": 3, "every_copy": 2} and result.why("g_intron") == {"clinvar_pathogenic": 6, "maybe_other_copy": 1}
     texts = {name: result.by_id[name]["genes"][0]["partners"][0]["text"] for name in ("a1", "c1", "d2", "e_del", "h1")}
     assert texts == {"a1": "Both are in the phase set 900, as 0|1 and 1|0.", "c1": "They are in different phase sets, 900 and 3150.", "d2": "d2 has no phase.",
@@ -535,6 +542,38 @@ def test_the_terms_and_the_panel_of_the_referral_count_and_what_they_cannot_do_i
         assert result.order() == [("in_G1", 1, 3), ("in_G2", 1, 3)] and result.by_id["in_G1"]["genes"][0]["hpo_terms"] is None and result.by_id["in_G1"]["genes"][0]["in_panel"] is None
         told = [entry["text"] for entry in result.ranking["not_used"] if entry["what"] in ("hpo_terms", "gene_panel")]
         assert len(told) == 2 and all(part in text for part, text in zip(what, told)), told
+
+
+QUIET = {"non_coding_transcript_exon_variant": 2, "mature_miRNA_variant": 2, "5_prime_UTR_variant": 1, "3_prime_UTR_variant": 1}
+
+
+def test_a_rare_change_of_an_rna_or_beside_the_coding_part_counts_only_in_a_gene_of_the_question(rank):
+    """RNU4-2 makes an RNA and no protein, and is a common cause of a developmental disorder. A genome has too many such changes to show all of them."""
+    exon, changes = "non_coding_transcript_exon_variant", {}
+    changes = {  # The gene, and what VEP says. G1 is linked to a term, G2 is in the panel, and G5 is neither.
+        "rna_linked": ("G1", [exon]), "rna_in_panel": ("G2", ["mature_miRNA_variant"]), "rna_frequent": ("G2", [exon]), "rna_known": ("G2", [exon]), "rna_elsewhere": ("G5", [exon]),
+        "rna_intron": ("G1", ["intron_variant", "non_coding_transcript_variant"]), "utr_in_panel": ("G4", ["5_prime_UTR_variant"]), "utr_elsewhere": ("G6", ["3_prime_UTR_variant"])}
+    records = [record("chr1", int(gene[1:]) * 1000 + 100 * number, name=name) for number, (name, (gene, _)) in enumerate(changes.items(), start=1)] + [record("chr1", 4950, name="side_transcript")]
+    said = {name: [effect(gene, *terms)] for name, (gene, terms) in changes.items()}
+    # G4 has a protein, and one of its other transcripts has none. VEP uses the same word for that one.
+    said["side_transcript"] = [effect("G4", "intron_variant"), effect("G4", exon, transcript="ENST_G4.9", choice=None)]
+    lines = [{"id": entry[2], "transcripts": said[entry[2]]} for entry in sorted(records, key=lambda entry: entry[1])]
+    seen = [{"id": "rna_frequent", "frequencies": [frequency("colorsdb_small_vcf", "found", 500, 2854)]},
+            {"id": "rna_known", "frequencies": [frequency("colorsdb_small_vcf", "found", 500, 2854)], "clinvar": clinvar("Pathogenic")}]
+    without_protein = {name: {"gene_type": "snRNA"} for name in ("G1", "G2", "G5")}
+    sample = {"vcf": files.callset(records), "findings": files.findings(), "genes": genes_of(*range(1, 7), **without_protein),
+              "tools": says("vep", lines, len(records)) | says("known_variants", sorted(seen, key=lambda line: [entry["id"] for entry in lines].index(line["id"])), len(records), unless_stated={}),
+              "referral": {"hpo_terms": ["HP:0002125"], "gene_panel": "epilepsy 3.1"}}
+    family = family_of(records, {"rna_linked": {"ORIGIN": "new", "MOTHER": "absent", "FATHER": "absent"}})
+    _, found = rank(bundle=BUNDLE, parameters=PARAMETERS | {"consequences": PARAMETERS["consequences"] | QUIET}, S1=sample, S2=sample | {"family": family}, S3=sample | {"referral": {}})
+    result = found["S1"]
+    assert result.why("rna_linked") == {"consequence": 2, "hpo_gene": 4} and result.why("rna_in_panel")["consequence"] == 2 and result.why("utr_in_panel") == {"consequence": 1, "panel_gene": 3}
+    assert {*result.by_id} == {"rna_linked", "rna_in_panel", "rna_known", "utr_in_panel"} and "consequence" not in result.why("rna_known")
+    # A new one comes first, because the known causes in RNU4-2 are nearly always new.
+    assert found["S2"].why("rna_linked") == {"consequence": 2, "hpo_gene": 4, "new": 4} and found["S2"].by_id["rna_linked"]["rank"] == 1
+    assert {*found["S3"].by_id} == {"rna_known"}
+    # Whoever finds nothing has to know what stays out.
+    assert any("gene without a protein" in text and "annotated.vcf.gz" in text for text in result.ranking["limitations"])
 
 
 NAMES = """hgnc_id\tsymbol\tprev_symbol\tentrez_id\tensembl_gene_id

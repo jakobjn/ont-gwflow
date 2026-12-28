@@ -6,6 +6,7 @@ from itertools import takewhile
 
 import pytest
 from acceptance_evidence import EXAMPLE, RELEASE, confirmed, criterion, documents, start
+from gwflow_ont_benchmark.campaign import CAMPAIGN_SCHEMA
 from gwflow_ont_clinical_report import Release
 from gwflow_ont_production.release import read_acceptance
 from gwflow_ont_reference_bundle import schema_problems as release_problems
@@ -90,6 +91,28 @@ def test_an_accepted_release_takes_the_mark_off_the_report(evaluated, written_re
         assert MARK not in report.text
 
 
+def test_the_report_says_on_what_a_claim_was_measured(run_directory, runtime_image, written_report, monkeypatch):
+    """HG003 has a truth for small changes on chr1 to chr22 only. The reader of the report must see that, and the depth of the reads."""
+    monkeypatch.setattr("gwflow_ont_production.release.installation_problem", lambda manifest: None)
+    run = start(run_directory, runtime_image, {})
+    run.run()
+    run.wait()
+    run.command(*ATTACH, *SIGNED)
+    manifest = released(run)
+    assert schema_problems(manifest["acceptance"], ACCEPTANCE_SCHEMA) == []
+    evaluation = json.loads((run.results / "acceptance/evaluation.json").read_text())
+    assert manifest["acceptance"]["campaigns"] == evaluation["campaigns"] and {campaign["genome"] for campaign in evaluation["campaigns"]} == {"HG002", "HG003"}
+
+    report = written_report(read_acceptance(manifest, Release(**RELEASE["release"]), local_images=False))
+    title = next(entry["title"] for entry in evaluation["classes"] if entry["key"] == "snv")
+    kinds = report.rows.index(["Kind", "Looked for in this sample", "Validated by the laboratory"])
+    looked = {row[0]: row[2] for row in takewhile(lambda row: len(row) == 3, report.rows[kinds:])}
+    assert looked[title].startswith("Yes (chr1 to chr22 only). Found: At least ")
+    measured, = (row[3] for row in report.rows if len(row) == 4 and row[0] == title)
+    assert measured == "Only on chr1 to chr22, in the regions where the truth of HG003 is certain"
+    assert ["HG003", "30", "00000000-0000-4000-8000-000000000003", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2"] in report.rows
+
+
 def test_what_cannot_be_accepted_leaves_the_manifest_as_it_was(evaluated):
     run = evaluated(snv=59)
     before = (run.path / "release.json").read_text()
@@ -125,5 +148,5 @@ def test_the_checksum_of_a_release_is_printed_for_the_evidence(run_directory):
 def test_the_example_has_documents_as_the_real_programs_write_them():
     """The scorers and `./dev release` follow these schemas, so the evaluation can read what they write."""
     assert release_problems(RELEASE, RELEASE_SCHEMA) == []
-    for name, schema in ("HG003.happy", SCORES_SCHEMA), ("HG002.truvari", SV_SCORES_SCHEMA):
-        assert schema_problems(json.loads((EXAMPLE / f"scores/{name}.json").read_text()), schema) == []
+    for name, schema in ("scores/HG003.happy", SCORES_SCHEMA), ("scores/HG002.truvari", SV_SCORES_SCHEMA), ("campaigns/HG003", CAMPAIGN_SCHEMA), ("campaigns/HG002", CAMPAIGN_SCHEMA):
+        assert schema_problems(json.loads((EXAMPLE / f"{name}.json").read_text()), schema) == []
