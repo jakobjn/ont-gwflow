@@ -375,7 +375,8 @@ def test_each_reported_variant_has_its_class(alone):
     assert "Not validated: " in card(page, "NRXN1") and "Not validated: " in card(page, "Length of the repeat in FMR1")
     assert "The laboratory validated this release for: Single bases; Inversions." in page.sections[ANSWER]
     rows = {row[0]: row[2] for row in page.rows if len(row) == 3}
-    assert rows["Single bases"] == "Yes. Found: At least 99.14% (target 99%), 350 of 350 in 12 people" and rows["Large deletions"] == "At least 92.78% (target 99%), 40 of 40 in 12 people" or rows["Large deletions"].startswith("No")
+    assert rows["Single bases"] == "Yes. Found: At least 99.14% (target 99%), 350 of 350 in 12 people"
+    assert rows["Large deletions"] == "No. Too few known variants."
     # A class that the criteria do not have stands out.
     assert rows["Duplications"] == "No. The acceptance record does not have this kind."
     # Every part keeps the mark for the class without enough evidence.
@@ -410,7 +411,7 @@ def test_a_claim_names_what_was_measured(alone):
 
 @pytest.mark.parametrize("name, title, entry, reason", [
     ("small_1", "KCNQ2", ("snv", "Single bases", scope("SNP", chromosomes=["chr1", "chr2", "chr3", "chr5"])), "only on chr1 to chr3 and chr5, and this variant is on chr20"),
-    ("small_6", "TBC1D24", ("indel", "Small changes", scope("INDEL", 10, 49)), "only with lengths from 10 to 49 bases, and this variant has 1"),
+    ("small_6", "TBC1D24", ("indel", "Small changes", scope("INDEL", 10, 49)), "only with lengths from 10 to 49 bases, and this variant has 2"),
     ("sv_DEL_1", "NRXN1", ("deletion", "Deletions", scope("DEL", 50, 99)), "only with lengths from 50 to 99 bases, and this variant has "),
     ("sv_DEL_1", "NRXN1", ("deletion", "Deletions", scope("DUP", 50)), "only for duplications, and this variant is a deletion"),
 ], ids=["another chromosome", "a shorter one", "a longer one", "another type"])

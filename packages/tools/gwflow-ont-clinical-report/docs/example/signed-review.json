@@ -13,7 +13,7 @@
     "align/verdict": "9b6d1c4feee5aece74c98f47bdfa83d6704650254fc17f6b32f1a67abdb4b940",
     "align/versions": "3e4d0a392038558c0f4cbd6e500960d6ab25a9b321f7e51d025c9f3212ff52ba",
     "annotation/candidates": "d7733df93f0fd8320cfb1bd3c9c47e52d1958f426cba983d613a7869afe1d9d2",
-    "annotation/ranking": "94df9d693ecf569991083d2f3f69362b53aaf50aed2d8bd55ff2103ff36a64e0",
+    "annotation/ranking": "876827c619a27a5f71f51edf0d8cfbd349bf4066df4dac0a07ce85f86c18bbc3",
     "annotation/variants": "3e0a85e01f8bbd247326ad56a6539f7209708daef6e535ba5b6e64cf2a97a537",
     "annotation/variants_tbi": "1fd2b91ad8e1008b679750c1b5d86648f603f87494708a262db1cdb6c754af57",
     "backbone/verdict": "2cc242c2adb7e06e2b6b3f7ce3e034ffae9a9d3d7fb6f9a7c2cbe384bc18fc89",
@@ -80,7 +80,7 @@
       "small_1",
       "mito_1"
     ],
-    "facts": "1205a76ac5c15e752ab638b709036095f59e69831ef49c67fb607160d3e6fe2a"
+    "facts": "4d3635e3848c53d5e2b60eb70883149b292d4b9359f59e856c99f2db1947f159"
   },
   "sample_id": "LAB-1",
   "conclusion": [
