@@ -25,7 +25,7 @@ The [guide for the operator](../../pipelines/gwflow-ont-production/docs/operatin
 | `mother.bam`, `father.bam` | The same places in the parents, if they are given. [They say less about each read](#what-the-reads-of-a-parent-say). |
 | `reference.fa.gz` | Every contig in its full length, with bases only at the shown places, and N elsewhere. So IGV needs no network, and every position is right. |
 | `calls.vcf.gz`, `genes.gff3` | The variants and the genes at the shown places |
-| `unsigned.json` | The [review record](../../types/gwflow-ont-samples/README.md#review-record) without what the reviewers add |
+| `unsigned.json` | The [review record](../../types/gwflow-ont-review-record/README.md#review-record) without what the reviewers add |
 | `facts.json` | What both documents say about the sample besides its variants. The record has its checksum. |
 
 **What the page shows.** A sample can have tens of thousands of candidates, and their points are not validated. So the page has groups, says how many candidates each of them has, and names the rule for finding the others in `candidates.tsv`.

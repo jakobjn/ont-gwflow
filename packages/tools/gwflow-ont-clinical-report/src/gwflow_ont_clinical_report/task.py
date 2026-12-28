@@ -8,6 +8,7 @@ from pathlib import Path
 
 from gwflow import Task, task_template
 from gwflow_ont_annotation_result import ANNOTATION_PROGRAM
+from gwflow_ont_review_record import DECISIONS_PROGRAM, REVIEW_VERSION
 
 from .inputs import Alignment, Genome, SignedReview
 from .parameters import ReportParameters, ReviewParameters
@@ -116,7 +117,7 @@ def review_bundle(
     target = task.target("bundle", inputs=[*read.values(), *more.values()], stage_as=_staged(read) | more, outputs=outputs, **shared)
     marks = parameters.acceptance and {"classes": [{name: entry[name] for name in ("title", "claimable")} for entry in parameters.acceptance.classes]}
     target << _command(_program("document", "wording", "facts", "evidence", "bundle"), {
-        "sample": sample, "runs": dict(runs), "results": sorted(read), "verdicts": [*verdicts], "parents": [parent for parent in PARENTS if parent in parents], **asdict(parameters), "acceptance": marks})
+        "review_version": REVIEW_VERSION, "sample": sample, "runs": dict(runs), "results": sorted(read), "verdicts": [*verdicts], "parents": [parent for parent in PARENTS if parent in parents], **asdict(parameters), "acceptance": marks})
     for name in outputs:
         task.retain(name.removesuffix(".json").removesuffix(".html").replace(".", "_"), source=target.output(name), path=name)
     return task
@@ -159,7 +160,7 @@ def clinical_report(
         walltime=resources.walltime,
         image=_image(image),
     )
-    target << _command(_program("document", "wording", "facts", "report"), {"results": sorted(read), "verdicts": [*verdicts], **asdict(parameters)})
+    target << _command(DECISIONS_PROGRAM + _program("document", "wording", "facts", "report"), {"results": sorted(read), "verdicts": [*verdicts], **asdict(parameters)})
     task.retain("report", source=target.output("report.html"), path="report.html")
     task.retain("versions", source=target.output("versions.json"), path="versions.json")
     return task

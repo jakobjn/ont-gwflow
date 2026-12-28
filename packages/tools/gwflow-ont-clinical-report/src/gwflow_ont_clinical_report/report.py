@@ -56,12 +56,6 @@ def main(request):
     write_versions()
 
 
-def open_decisions(record):
-    """How many entries that need a decision have none, or were left out without a reason."""
-    decided = {entry["id"] for entry in (*record["variants"], *record["findings"]) if entry["decision"] == "report" or entry["comment"].strip()}
-    return len({*record["page"]["must_decide"]} - decided)
-
-
 def check_results(record, unsigned, names):
     """The signatures count only for the results that the reviewers saw. Compare them with the current ones, and with the files at hand."""
     signed, current = record["results"], dict(unsigned["results"])

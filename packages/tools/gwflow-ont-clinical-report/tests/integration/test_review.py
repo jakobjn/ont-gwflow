@@ -7,7 +7,7 @@ import json
 import review_files
 from in_image import in_image
 from review_documents import Page, readable_by_others
-from gwflow_ont_samples import review_problems
+from gwflow_ont_clinical_report import review_problems
 
 MARK = "Not validated for clinical use"
 FIRST, CANDIDATES, SPECIAL, FAMILY, LIMITS = "Before you decide", "Candidates", "Special analyses", "Comparison with the parents", "What nobody looked at, and what can be missed"

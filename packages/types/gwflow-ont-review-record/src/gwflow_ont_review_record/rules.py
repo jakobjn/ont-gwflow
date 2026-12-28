@@ -1,32 +1,15 @@
 """The review record that two people sign before a sample gets a report."""
 
-import json
 import re
 import unicodedata
 from datetime import date
-from importlib.resources import files
 from itertools import combinations
 
-from .schema import schema_problems
-
-REVIEW_SCHEMA = json.loads(files(__package__).joinpath("review-record.schema.json").read_text())
-VERSION = REVIEW_SCHEMA["properties"]["schema_version"]["const"]
+from .decisions import open_decisions
 
 
-def review_problems(document):
-    """Return one line for each reason why a record cannot be used, whatever results it is for."""
-    if isinstance(document, dict) and not _is_current(document.get("schema_version")):
-        # Every other line would only list the fields that another version has.
-        return [f"it was written for version {document.get('schema_version')} of the review record, and this release needs version {VERSION}. "
-                "Copy review/unsigned.json again, and enter the decisions with the entries from the review page"]
-    return schema_problems(document, REVIEW_SCHEMA) or list(_contradictions(document))
-
-
-def _is_current(version):
-    return version == VERSION and type(version) is int
-
-
-def _contradictions(record):
+def broken_rules(record):
+    """Yield the problems with a signed record that passed the schema check."""
     signatures = list(enumerate(record["signatures"], start=1))
     for (first, one), (second, other) in combinations(signatures, 2):
         for what, same in (("staff ID", "".join(_words(one["staff_id"])) == "".join(_words(other["staff_id"]))),
@@ -38,7 +21,7 @@ def _contradictions(record):
             date.fromisoformat(signature["signed_on"])
         except ValueError:
             yield f"signature {number} has a date that does not exist: {signature['signed_on']}"
-    if number := _open_decisions(record):
+    if number := open_decisions(record):
         yield (f"{number} {'entry that needs a decision has' if number == 1 else 'entries that need a decision have'} none, or no reason. The review page lists them. "
                "Report each, or leave it out with the reason as its comment")
     for what, entries in ("variant", record["variants"]), ("finding", record["findings"]):
@@ -48,12 +31,6 @@ def _contradictions(record):
                 yield f"{what} {number} is in the record twice"
             if entry["decision"] == "report":
                 yield from _open_questions(f"{what} {number}", entry, record["page"])
-
-
-def _open_decisions(record):
-    """How many entries that need a decision have none, or were left out without a reason. The number names no finding, because other users can read the messages."""
-    decided = {entry["id"] for entry in (*record["variants"], *record["findings"]) if entry["decision"] == "report" or entry["comment"].strip()}
-    return len({*record["page"]["must_decide"]} - decided)
 
 
 def _open_questions(subject, entry, page):

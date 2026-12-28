@@ -6,8 +6,9 @@ import sys
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from gwflow_ont_clinical_report import Acceptance, Genome, PageLimits, ReportParameters, Resources, ReviewParameters, SignedReview, clinical_report, review_bundle
-from gwflow_ont_samples import review_problems
+from gwflow_ont_clinical_report import (
+    Acceptance, Genome, PageLimits, ReportParameters, Resources, ReviewParameters, SignedReview, clinical_report, review_bundle, review_problems,
+)
 from gwflow_ont_science_profile import provisional_values, science_parameters
 from gwflow_ont_targeted_modules import MODULES
 

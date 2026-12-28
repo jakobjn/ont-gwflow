@@ -229,7 +229,7 @@ def write_evidence(request, index, places, merged, parents):
 def write_record(request, facts, page):
     """The review record without what the reviewers add. `page`, `results`, and `quality` are compared again before a report is written."""
     signature = dict.fromkeys(["name", "staff_id", "signed_on", "comment"], "")
-    record = {"schema_version": 3, "sample": request["sample"], "runs": request["runs"], "release": request["release"], "results": json.loads(Path("checksums.json").read_text()),
+    record = {"schema_version": request["review_version"], "sample": request["sample"], "runs": request["runs"], "release": request["release"], "results": json.loads(Path("checksums.json").read_text()),
               "quality": facts["quality"], "page": page, "sample_id": "", "conclusion": [], "variants": [], "findings": [], "signatures": [signature, signature]}
     Path("unsigned.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

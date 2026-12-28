@@ -2,12 +2,14 @@
 
 import copy
 import json
+import re
 import subprocess
 import sys
 
 import pytest
 from conftest import ROOT
 from release_manifests import engine
+from workspace import packages
 
 ALL = "B1, B2, B3, B4, B5, B6"
 
@@ -244,3 +246,16 @@ def test_a_file_that_is_no_release_manifest_is_refused(tmp_path, text):
 def test_error_overlap_needs_the_settings_of_the_later_merge(compare, setting):
     change = put({"value": 1, "provisional": True}, "profiles", "science-profile", "values", setting)
     assert stages(compare(change)) == "B3, B4, B5, B6"
+
+
+def test_a_changed_review_record_repeats_only_acceptance(compare):
+    """The benchmark never reviews its genomes. Use the actual dependencies and stages for the package that owns the record."""
+    schema, = ROOT.glob("packages/types/*/src/*/review-record.schema.json")
+    owner = schema.parents[2].name
+    released = {}
+    for here in packages():
+        recipe = (here.path / "conda-recipe/meta.yaml").read_text()
+        stage = re.search(r"^  benchmark-stage: (\S+)", recipe, re.MULTILINE)
+        released[here.name] = package("old", here.requirements, stage[1] if stage else None)
+    lines = compare(put("new", "packages", owner, "code_sha256"), old=MANIFEST | {"packages": released, "images": {}})
+    assert stages(lines) == "B6"

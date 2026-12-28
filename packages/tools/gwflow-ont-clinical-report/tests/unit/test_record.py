@@ -3,7 +3,7 @@
 import copy
 import unittest
 
-from gwflow_ont_samples import review_problems
+from gwflow_ont_clinical_report import review_problems
 
 
 def variant(name="v1", **fields):
