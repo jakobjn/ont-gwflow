@@ -236,3 +236,9 @@ def test_a_file_that_is_no_release_manifest_is_refused(tmp_path, text):
                             text=True, capture_output=True)
     assert result.returncode != 0
     assert "bad.json is not a release manifest" in result.stderr and "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("setting", ["sv.consensus.max_distance", "backbone.merge.min_variant_gap", "backbone.tiers.deepvariant_error_mode"])
+def test_error_overlap_needs_the_settings_of_the_later_merge(compare, setting):
+    change = put({"value": 1, "provisional": True}, "profiles", "science-profile", "values", setting)
+    assert stages(compare(change)) == "B3, B4, B5, B6"

@@ -28,7 +28,9 @@ Packages live in `packages/<layer>/<name>/`. A layer uses only the layers below 
 | `pipelines` | Manifest loading, validation, and registration | None | `composites`, `tools`, `types` |
 | `composites` | One package for each Composite Task | None | `composites`, `tools`, `types` |
 | `tools` | One package for each tool or pipeline-specific computation | Yes | `types` |
-| `types` | Shared records, Instance keys, and manifest models. They never open files. | None | Nothing |
+| `types` | Shared records, Instance keys, and manifest models. They never open run files. They may read packaged schemas, profiles, and program text for Tasks. | None | Nothing |
+
+The benchmark's `cpu-hours` command sums Slurm accounting records outside the workflow. Only the operator can query the completed campaign, so no Task can do this during the run.
 
 The layout check reads every import and dependency. It refuses:
 
@@ -157,6 +159,7 @@ the directory that was left.
 | `gwflow-ci` | Always | Fails unless every job above passed. Only an empty selection excuses the package jobs. |
 
 - A changed file in a package selects that package and, through the declared dependencies, everything that uses it.
+  CI also selects packages whose tests import the affected code or use its images, including through shared test helpers.
   Any other path selects every package, except `AGENTS.md` and `README.md` at the root, which no check reads.
   A push to `main` also selects every package.
 - An image is built once for each fingerprint, which covers the files in `images/runtime/` and the build options.

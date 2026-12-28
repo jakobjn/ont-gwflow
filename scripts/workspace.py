@@ -63,17 +63,20 @@ class Package:
     def imports(self):
         """Yield the file, line, and package of every import from this repository."""
         for path in sorted(self.path.rglob("*.py")):
-            for node in ast.walk(ast.parse(path.read_text(), str(path))):
-                if isinstance(node, ast.Import):
-                    modules = [alias.name for alias in node.names]
-                elif isinstance(node, ast.ImportFrom) and not node.level:
-                    modules = [node.module]
-                else:
-                    continue
-                for module in modules:
-                    name = module.partition(".")[0].replace("_", "-")
-                    if name.startswith(PREFIX) and name != self.name:
-                        yield path, node.lineno, name
+            for line, module in imported_modules(path):
+                name = module.replace("_", "-")
+                if name.startswith(PREFIX) and name != self.name:
+                    yield path, line, name
+
+
+def imported_modules(path):
+    """Top-level modules imported by a Python source file, with their line numbers."""
+    for node in ast.walk(ast.parse(path.read_text(), str(path))):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name.partition(".")[0]
+        elif isinstance(node, ast.ImportFrom) and not node.level:
+            yield node.lineno, node.module.partition(".")[0]
 
 
 def packages(root=ROOT):

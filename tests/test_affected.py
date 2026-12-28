@@ -101,3 +101,19 @@ def test_an_unknown_base_is_an_error_and_not_an_empty_selection(history):
     assert result.returncode != 0
     assert "no-such-branch" in result.stderr and "Traceback" not in result.stderr
     assert result.stdout == ""
+
+
+def test_tests_can_depend_on_an_image_or_a_shared_helper(history):
+    helpers = history.path / "tests"
+    helpers.mkdir()
+    (helpers / "inputs.py").write_text("import shared\n")
+    (helpers / "shared.py").write_text("from gwflow_ont_counter.records import Sample\n")
+    tests = history.path / "packages/tools/gwflow-ont-mapper/tests"
+    tests.mkdir()
+    (tests / "test_inputs.py").write_text("from inputs import example\n")
+    stand_in = history.path / "packages/pipelines/gwflow-ont-production/tests/stand_in"
+    stand_in.mkdir(parents=True)
+    (stand_in / "stand_in.toml").write_text('image = "gwflow-ont-counter"\n')
+    history.commit()
+    assert affected(history, change(history, "packages/tools/gwflow-ont-counter/src/sample.py")) == {
+        "gwflow-ont-counter", "gwflow-ont-mapper", "gwflow-ont-production"}
