@@ -6,7 +6,7 @@ import sys
 
 import pytest
 from image import runtime_image as build_runtime_image
-from run_directory import RunDirectory, environment, supervised, temporary_directory
+from run_directory import RunDirectory, environment, example_failure_logs, supervised, temporary_directory
 from stand_in import image_and_environment
 from workspace import ROOT
 
@@ -53,8 +53,8 @@ class Example(pytest.Item):
         with temporary_directory() as work, supervised([sys.executable, self.path, "--workdir", work / "run", *options],
                                                        orphan_signal="INT", env=environment(**extra)) as script:
             if script.wait(timeout=1200):
-                workers = work / "run/workers.log"
-                raise AssertionError(f"{self.path} failed\n{workers.read_text() if workers.exists() else ''}")
+                logs = example_failure_logs(work / "run")
+                raise AssertionError(f"{self.path} failed\n{logs}")
 
     def repr_failure(self, excinfo):
         if excinfo.errisinstance((AssertionError, subprocess.SubprocessError)):

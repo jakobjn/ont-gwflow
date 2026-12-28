@@ -149,3 +149,26 @@ def test_directories_of_killed_sessions_are_removed_and_live_ones_kept(run_direc
         os.utime(path, (0, 0))
     run_directory(SOURCE, files={"run.json": manifest()})
     assert live.exists() and other.exists() and not left.exists()
+
+
+def test_a_failed_example_shows_the_end_of_the_named_log_before_cleanup(tmp_path):
+    """The example script has already stopped its workers, so only files are left."""
+    from run_directory import example_failure_logs
+
+    logs = tmp_path / ".gwf/logs/a/b"
+    logs.mkdir(parents=True)
+    (logs / "submission.stderr").write_text("See spectre.log in the work directory of this job.\ngwflow: Task S1/cnv target call command failed with exit 1\n")
+    (logs / "submission.stdout").write_text("The last progress message")
+    (logs / "success.stderr").write_text("Unrelated job")
+    staged = tmp_path / "work/S1+cnv/attempt/call/execution/staging"
+    staged.mkdir(parents=True)
+    (staged / "spectre.log").write_text("Start of a long log\n" + "line\n" * 10000 + "Cause of failure\n")
+    (staged / "other.log").write_text("Other file")
+    other = tmp_path / "work/S2+cnv/attempt/call/execution/staging"
+    other.mkdir(parents=True)
+    (other / "spectre.log").write_text("Other sample")
+
+    message = example_failure_logs(tmp_path)
+    assert all(text in message for text in ("command failed", "Cause of failure", "The last progress message"))
+    assert not any(text in message for text in ("Start of a long log", "Other file", "Other sample", "Unrelated job"))
+    assert len(message) < 12000

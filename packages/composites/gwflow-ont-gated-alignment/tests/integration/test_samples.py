@@ -113,3 +113,16 @@ def test_every_check_is_a_task_of_its_own_and_a_later_task_needs_the_whole_compo
     assert dependencies["align__S1.A3"] == children | {"index"}
     checks = {f"align__S1.A3/{child}" for child in ("read_qc", "contamination", "depth", "karyotype")}
     assert dependencies["align__S1.A3/verdict"] == checks and dependencies["align__S1.A3/gate"] == {"align__S1.A3/verdict"}
+
+
+def test_a_broken_metrics_file_stops_one_sample_before_the_gate(register):
+    run = register({"broken": MAN.reads(), "good": MAN.reads()}, all_references=False)
+    run.write("broken.json", {"schema_version": 99})
+    run.run()
+    with pytest.raises(AssertionError, match="The read metrics have schema version 99"):
+        run.wait("align__broken.A3")
+    run.wait("use__good")
+    assert run.status("align__broken.A3/read_qc")["align__broken.A3/read_qc"]["state"] == "failed"
+    assert not (run.results / "broken/A3/verdict/verdict.json").exists()
+    assert not (run.results / "broken/use").exists()
+    assert (run.results / "good/use/used.txt").is_file()

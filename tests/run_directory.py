@@ -143,8 +143,47 @@ class RunDirectory:
         """The error output of every failed job. Jobs that never started have none."""
         failed = [job["name"] for row in self.status(details=True).values() for job in row["jobs"]
                   if job["state"] == "failed"]
-        logs = {name: self.gwflow("logs", "--stderr", "--no-pager", name, check=False).stdout for name in failed}
-        return "".join(f"--- {name}\n{log}" for name, log in logs.items() if log.strip())
+        logs = []
+        for name in failed:
+            stderr = self.gwflow("logs", "--stderr", "--no-pager", name, check=False).stdout
+            if stderr.strip():
+                logs.append(f"--- {name}\n{stderr[-8192:]}\n{named_logs(self.path, stderr)}")
+        return "".join(logs)
+
+
+def tail(path):
+    """Bound the output even if a program printed something for each read."""
+    if not path.is_file() or path.is_symlink():
+        return ""
+    with path.open("rb") as stream:
+        stream.seek(max(0, path.stat().st_size - 8192))
+        return "\n".join(stream.read().decode(errors="replace").splitlines()[-40:])
+
+
+def named_logs(directory, stderr):
+    """Only for the invented samples in these tests. A failed target leaves its files in staging."""
+    names = set(re.findall(r"\b[\w.-]+\.log\b", stderr))
+    job = re.search(r"Task ([\w./-]+) target ([\w.-]+) ", stderr)
+    if not names or not job or job[1] in (".", "..") or job[2] in (".", ".."):
+        return ""
+    task, target = job.groups()
+    work = directory / "work" / task.replace("/", "+")
+    logs = []
+    # gwflow leaves a directory for each attempt, and within each target one for each execution.
+    for path in work.glob(f"*/{target}/*/staging/*.log"):
+        if path.name in names and path.resolve().is_relative_to(directory.resolve()) and (text := tail(path)):
+            logs.append(f"--- {path.relative_to(directory)}\n{text}\n")
+    return "".join(logs)
+
+
+def example_failure_logs(directory):
+    """The example has stopped the workers. Read the job files directly, skipping the aliases that point to them."""
+    logs = [tail(directory / "workers.log")]
+    for path in sorted((directory / ".gwf/logs").rglob("*.stderr")):
+        error = tail(path)
+        if re.search(r"gwflow:|failed|error", error, re.IGNORECASE):
+            logs.extend([f"--- {path.name}", tail(path.with_suffix(".stdout")), error, named_logs(directory, error)])
+    return "\n".join(filter(None, logs))
 
 
 def failure(command, result, logs=""):
