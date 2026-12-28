@@ -42,7 +42,7 @@ def backbone(
         raise ValueError(f"The alignment is of {alignment.key}, and the callsets are of {key}")
     references = [reference.fasta, reference.fai, reference.tandem_repeats, reference.par_regions]
     composite = CompositeTask(inputs=[*calls.files, alignment.bam, alignment.bai, karyotype, *filter(None, references),
-                                      graph.gbz, graph.distances, graph.minimizers, graph.zipcodes])
+                                      graph.gbz, graph.distances, graph.minimizers, graph.zipcodes, *graph.parts.values()])
     outputs = {}
 
     def add(alias, template, **inputs):

@@ -191,7 +191,7 @@ class Calls:
             deepvariant=self.callset(self.deepvariant), longcalld=self.callset(self.longcalld, "small_"), longcalld_sv=self.callset(self.longcalld, "sv_"),
             longcalld_mosaic=self.callset(self.longcalld, "mosaic_"), consensus=self.callset(self.sv, "consensus_"), raw_calls=self.sv["consensus_raw_calls"])
         # The second look asks a pangenome graph which variants are real. In the graph of production, HG002 itself would answer.
-        graph = PangenomeIndex(*(self.bundle.path(f"loo_vg_{name}") for name in ("graph", "distances", "minimizers", "zipcodes")))
+        graph = PangenomeIndex.from_bundle(self.bundle, self.calling_reference.contigs, prefix="loo_")
         return self.add("backbone", backbone, sample=self.genome.key, calls=BackboneCalls(callsets, self.cnv["cnvs"]), alignment=self.aligned,
                         karyotype=self.karyotype, graph=graph, contigs=self.calling_reference.contigs,
                         reference=MergeReference(self.fasta, self.fai, self.bundle.path("tandem_repeats_bed"), self.par_regions),

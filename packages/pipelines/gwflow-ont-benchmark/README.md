@@ -109,9 +109,9 @@ Whoever sees HG003 in several arms has nothing left to test the choice with. Lar
 
 | Campaign | Tasks | Jobs |
 | --- | --- | --- |
-| HG002 in one arm | 79 to 82 | 241 to 249 |
-| HG002 in three arms | 236 | 715 |
-| Another genome in three arms, without large variants | about 146 | about 445 |
+| HG002 in one arm | 79 to 82 | 240 to 248 |
+| HG002 in three arms | 236 | 712 |
+| Another genome in three arms, without large variants | about 146 | about 442 |
 | All six genomes in three arms | about 970 | about 2,900 |
 
 These are for a reference without chrX. The human one has a few more, for CNVpytor.
@@ -198,7 +198,7 @@ are chosen on HG002 cannot be tested on a genome that was kept back.
 - **To choose the values of `phase` in the science profile**, run the benchmark once for each choice: with `check` in `tiers`, and without the methylation. The phase of structural variants is not scored.
 - **To see what the limit of 100 kb hides**, compare the rows of the length `100000+` of `cutesv` and `cutesv_unlimited`, and the same for SVPG. `calls_fp` has the false calls.
 - **HG002 has few long variants**: one deletion above 100 kb and 71 from 10 to 100 kb in the confident regions. So the recall of the read depth is uncertain, and its false calls say more.
-- SVPG reads the graph `loo_minigraph_gfa`, and the second look reads `loo_vg_graph` with its indexes. Both were built without HG002. The graphs of production have HG002 in them, which would give both a part
+- SVPG reads the graph `loo_minigraph_gfa`, and the second look reads `loo_vg_graph` with its indexes and chromosome files (`loo_vg_graph_chr1` through `loo_vg_graph_chrY`). Both were built without HG002. The graphs of production have HG002 in them, which would give both a part
   of the truth. A bundle without one of these files is refused.
 - **Two kinds of results have no scores yet.** The bundle has a truth for the mosaic variants of HG002, and `loo_locityper_db`, a database of Locityper without the genomes of the benchmark. But nothing scores the mosaic variants of
   longcallD or the results of Locityper. So nobody knows how good these are, and no scorer has been chosen.

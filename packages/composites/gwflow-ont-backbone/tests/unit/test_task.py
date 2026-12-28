@@ -17,7 +17,8 @@ PARAMETERS = BackboneParameters(
 CALLSETS = Callsets(raw_calls="/sv/raw_calls.tsv", **{name: Callset("S1.A3", f"/calls/{name}.vcf.gz", f"/calls/{name}.vcf.gz.tbi")
                                                      for name in ("deepvariant", "longcalld", "longcalld_sv", "longcalld_mosaic", "consensus")})
 CALLS = BackboneCalls(CALLSETS, "/cnv/cnvs.json")
-GRAPH = PangenomeIndex("/bundle/graph.gbz", "/bundle/graph.dist", "/bundle/graph.min", "/bundle/graph.zipcodes")
+GRAPH = PangenomeIndex("/bundle/graph.gbz", "/bundle/graph.dist", "/bundle/graph.min", "/bundle/graph.zipcodes",
+                       {name: f"/bundle/{name}.gbz" for name in ("chr1", "chr2", "chrX")})
 CONTIGS = {"chr1": 1000, "chr2": 900, "chrX": 800, "chrM": 100}
 
 

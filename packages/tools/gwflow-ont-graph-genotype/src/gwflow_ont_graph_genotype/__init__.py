@@ -1,7 +1,7 @@
-from .inputs import GenotypeReference, OpenCalls, PangenomeIndex
+from .inputs import CHROMOSOMES, GenotypeReference, OpenCalls, PangenomeIndex
 from .parameters import GenotypeParameters, WindowParameters
-from .resources import GenotypeResources, WindowResources
-from .task import choose_windows, graph_genotypes
+from .resources import GenotypeResources, SplitResources, WindowResources
+from .task import choose_windows, graph_genotypes, split_graph
 
-__all__ = ["GenotypeParameters", "GenotypeReference", "GenotypeResources", "OpenCalls", "PangenomeIndex", "WindowParameters", "WindowResources", "choose_windows",
-           "graph_genotypes"]
+__all__ = ["CHROMOSOMES", "GenotypeParameters", "GenotypeReference", "GenotypeResources", "OpenCalls", "PangenomeIndex", "SplitResources",
+           "WindowParameters", "WindowResources", "choose_windows", "graph_genotypes", "split_graph"]

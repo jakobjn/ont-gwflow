@@ -1,7 +1,6 @@
 """Write the graph of each chromosome as a file of its own, which has the same nodes and haplotypes.
 
-If the graph does not have a chromosome, its file has the text NO_GRAPH. If the sample has no call to examine, the graph is not split, and all files
-are empty.
+A chromosome absent from the reference or graph gets a NO_GRAPH marker.
 """
 
 import glob
@@ -9,16 +8,18 @@ import os
 from pathlib import Path
 
 
-def main(chromosomes):
-    examine = any(window.status == EXAMINE for window in table("windows.tsv", Window))
+def main(chromosomes, cores):
+    contigs = {line.split("\t")[0] for line in Path("genome.fa.fai").read_text().splitlines()}
+    parts = split(contigs.intersection(chromosomes), cores)
     for chromosome in chromosomes:
-        Path(f"graph.{chromosome}.gbz").write_bytes(NO_GRAPH if examine else b"")
-    if examine:
-        for chromosome, part in split(chromosomes).items():
-            os.replace(part, f"graph.{chromosome}.gbz")
+        destination = Path(f"graph.{chromosome}.gbz")
+        if chromosome in parts:
+            os.replace(parts[chromosome], destination)
+        else:
+            destination.write_bytes(NO_GRAPH)
 
 
-def split(chromosomes):
+def split(chromosomes, cores):
     """The file of each chromosome that the graph has.
 
     `vg chunk` writes a file for each part of the graph that is not joined to the others. Its name has only one of the contigs in it, and that can be
@@ -27,7 +28,7 @@ def split(chromosomes):
     known = reference_contigs("graph.gbz") & {*chromosomes}
     if not known:
         raise Refused("The graph has none of the chromosomes of the reference")
-    subprocess.run(["vg", "chunk", "--threads", "1", "--xg-name", "graph.gbz", "--gbz", "--prefix", "part"], check=True)
+    subprocess.run(["vg", "chunk", "--threads", str(cores), "--xg-name", "graph.gbz", "--gbz", "--prefix", "part"], check=True)
     parts = {}
     for path in glob.glob("part_*.gbz"):
         contigs = reference_contigs(path) & known

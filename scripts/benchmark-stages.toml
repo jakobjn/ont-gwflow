@@ -54,6 +54,9 @@
 "pathstr_controls" = "B3"
 "methylation_controls" = "B3"
 "benchmark_*" = "B3"
+# Only the second look uses the split graph.
+"vg_graph_chr*" = "B4"
+"loo_vg_graph_chr*" = "B4"
 # The genes whose phased variants are counted.
 "genes_gff3" = "B4"
 # The gate for contamination, the modules for the mitochondrial genome, the repeats, and the methylation, and the databases that annotate a finished callset.

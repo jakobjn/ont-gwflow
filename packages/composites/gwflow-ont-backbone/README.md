@@ -18,7 +18,8 @@ parameters=BackboneParameters(...), resources=, images=)`
 - `sample` is the name in the verdict. `alignment` is the `AlignedSample` that the callers used, and must have the same key as the callsets.
 - `Callsets` has the callsets of DeepVariant and longcallD, and the consensus of the structural variants with its table. `cnvs` is the JSON document with the copy-number variants.
 - `Reference(fasta, fai, tandem_repeats, par_regions)`: the names in the reference bundle are `fasta`, `fai`, `tandem_repeats_bed`, and `par_regions`. `contigs` has the length of each contig.
-- `PangenomeIndex(gbz, distances, minimizers, zipcodes)`: the names in the reference bundle are `vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`. **A benchmark must use the graph that
+- `PangenomeIndex(gbz, distances, minimizers, zipcodes, parts)`: the names in the reference bundle are `vg_graph`, `vg_distances`, `vg_minimizers`, and `vg_zipcodes`. The mapping `parts` gives the file for each chromosome, such as `vg_graph_chr1`.
+  **A benchmark must use the graph that
   leaves its samples out** (`loo_*`). The graph of the HPRC has the assemblies of the usual benchmark samples, so it would confirm their variants by their own truth.
 - `BackboneParameters.from_profile(table)` reads the parameters from a science profile that has a table for `merge`, `tiers`, `windows`, and `graph`, as in the [example](example/profile.toml). `resolve` uses the values of
   `tiers`. `graph_error_mode = "none"` in that table switches the effect of the graph off, and the answers still stand in the callset.

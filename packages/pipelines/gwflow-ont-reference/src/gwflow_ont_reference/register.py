@@ -1,3 +1,4 @@
+from gwflow_ont_graph_genotype import SplitResources
 from gwflow_ont_locityper import Resources as PanelResources
 from gwflow_ont_minigraph import Resources as GraphResources
 from gwflow_ont_minimap2 import INDEX_FILES, IndexParameters, ReferenceFasta, minimap2_index
@@ -12,12 +13,13 @@ from .leave_one_out import PREFIXES, register_samples
 from .locityper import LOCI, VCF, register_locityper
 from .minigraph import GFA, register_minigraph
 from .svanna import DISEASE_GENES, register_similarity
-from .vg import GBZ, register_vg
+from .vg import GBZ, register_split, register_vg
 
-STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "minigraph": GraphResources, "vg": VgResources,
+STAGES = {"fetch": FetchResources, "minimap2": IndexResources, "minigraph": GraphResources, "vg": VgResources, "vg_split": SplitResources,
           "locityper": PanelResources, "svanna": SimilarityResources, "manifest": FetchResources}
 # What is made of the pangenome, which is optional: the source of each stage, and the function that registers its Tasks
-PANGENOME = {"minigraph": (GFA, register_minigraph), "vg": (GBZ, register_vg), "locityper": (VCF, register_locityper)}
+PANGENOME = {"minigraph": (GFA, register_minigraph), "vg": (GBZ, register_vg),
+             "vg_split": (GBZ, register_split), "locityper": (VCF, register_locityper)}
 
 
 def register_reference(gwf, definition, *, resources, images=None):
@@ -96,7 +98,7 @@ def register_reference(gwf, definition, *, resources, images=None):
 def pangenome_builds(definition):
     """The prefixes of the sources that each stage builds files from, for the stages that have any."""
     # Without these, the stage has nothing to do, and its source is only fetched.
-    ready = {"minigraph": definition.minigraph is not None, "vg": True, "locityper": LOCI in definition.sources}
+    ready = {"minigraph": definition.minigraph is not None, "vg": True, "vg_split": True, "locityper": LOCI in definition.sources}
     builds = {stage: [prefix for prefix in PREFIXES if prefix + source in definition.sources]
               for stage, (source, _) in PANGENOME.items() if ready[stage]}
     return {stage: prefixes for stage, prefixes in builds.items() if prefixes}

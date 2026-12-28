@@ -5,6 +5,7 @@ reads. It is no assembly.
 
 | Task | Retains |
 | --- | --- |
+| `split_graph(gbz=, fai=, resources=, image=)` | `graph.chr1.gbz` through `graph.chr22.gbz`, `graph.chrX.gbz`, `graph.chrY.gbz`, and `versions` |
 | `choose_windows(calls=OpenCalls(callset=, unresolved=), reference=GenotypeReference(...), parameters=WindowParameters(...), resources=, image=)` | `windows` (`windows.tsv`), `metrics`, and `versions` |
 | `graph_genotypes(windows=, callset=, alignment=AlignedSample(...), karyotype=, reference=GenotypeReference(...), graph=PangenomeIndex(...), parameters=GenotypeParameters(...), resources=, image=)` | `answers` (`answers.tsv`), `metrics`, and `versions` |
 
@@ -74,16 +75,21 @@ A shorter or longer run of one base is no difference here.
 
 ## The jobs
 
+The [reference pipeline](../../pipelines/gwflow-ont-reference#add-a-pangenome-graph) runs `split_graph` once for the bundle.
+The GRCh38 paths in each file from `vg chunk` identify its chromosome. `PangenomeIndex.parts` maps chromosome names to these files.
+All samples of that release share the parts. The example builds its own parts.
+
+After `choose_windows`, each sample has these jobs.
+
 | Job | What it does |
 | --- | --- |
 | `map` | Loads the graph once, and aligns all reads near the chosen calls, with their whole length |
-| `split` | Writes the graph of each chromosome to a file of its own. The paths of GRCh38 in each part of `vg chunk` say which chromosome it is. |
 | `genotype_CHROMOSOME` | Runs `vg pack` and `vg call` on one chromosome, and compares |
 | `gather` | Joins the tables |
 
 There is one `genotype` job for each of chr1 to chr22, chrX, and chrY that the FASTA index has. Each one always writes its table, also without a call to examine. So the plan never depends on the calls.
 
-`no_graph` never hides a failure. The `split` job marks a chromosome that the graph does not have, and stops the sample if there are calls to examine and
+`no_graph` never hides a failure. The `split` job marks each chromosome missing from the FASTA or the graph. It stops the reference build if
 
 - the graph has none of the chromosomes,
 - the graph has a chromosome in several parts, or two chromosomes in one part, or

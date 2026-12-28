@@ -126,6 +126,8 @@ def line(lines, section, text):
     ("Science profile", "added", "alignment_gate.max_copy_deviation", "B3, B4, B5, B6",
      put({"value": 0.2, "provisional": True}, "profiles", "science-profile", "values", "alignment_gate.max_copy_deviation")),
     ("Reference bundle", "added", "depth_regions", "B3, B4, B5, B6", put({"sha256": "new", "version": "1"}, "reference_bundle", "files", "depth_regions")),
+    ("Reference bundle", "added", "vg_graph_chr1", "B4, B5, B6", put({"sha256": "new", "version": "1"}, "reference_bundle", "files", "vg_graph_chr1")),
+    ("Reference bundle", "added", "loo_vg_graph_chrX", "B4, B5, B6", put({"sha256": "new", "version": "1"}, "reference_bundle", "files", "loo_vg_graph_chrX")),
     # The downsampling measures the depth with the length of the genome.
     ("Reference bundle", "changed", "fasta", ALL, put("new", "reference_bundle", "files", "fasta", "sha256")),
     # A value that was validated is the same value.

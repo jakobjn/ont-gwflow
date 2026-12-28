@@ -83,7 +83,7 @@ def pangenome(*samples):
 @pytest.fixture
 def release(run_directory, runtime_image, tmp_path):
     """The example with the real images and the synthetic genome. Each argument is a source with its content."""
-    packages = {"fetch": "reference-fetch", "minimap2": "minimap2", "minigraph": "minigraph", "vg": "vg-giraffe", "locityper": "locityper"}
+    packages = {"fetch": "reference-fetch", "minimap2": "minimap2", "minigraph": "minigraph", "vg": "vg-giraffe", "vg_split": "graph-genotype", "locityper": "locityper"}
     images = {stage: runtime_image(f"gwflow-ont-{package}") for stage, package in packages.items()}
 
     def tool(stage, *command, **options):
@@ -106,7 +106,7 @@ def release(run_directory, runtime_image, tmp_path):
         run = run_directory(EXAMPLE, cores=4, memory="4g", files={
             "reference.json": definition, **{f"downloads/{entries[name]['file']}": content for name, content in contents.items()}})
         with (run.path / "site.toml").open("a") as site:
-            for stage in ("minigraph", "vg", "locityper"):
+            for stage in ("minigraph", "vg", "vg_split", "locityper"):
                 site.write(f'[resources.{stage}]\ncores = 1\nmemory = "1g"\nwalltime = "00:10:00"\n')
             site.write("[images]\n" + "".join(f'{stage} = "{image}"\n' for stage, image in images.items()))
         return run
@@ -126,7 +126,8 @@ def test_a_release_has_the_same_files_with_and_without_the_benchmark_sample(rele
 
     left_out = {name.removeprefix("loo_") for name in files if name.startswith("loo_")} - {"samples"}
     assert left_out == {"minigraph_gfa", "minigraph_xg", "minigraph_segments", "minigraph_contigs", "vg_graph", "vg_haplotypes",
-                        "vg_samples", "vg_distances", "vg_minimizers", "vg_zipcodes", "pangenome_vcf", "locityper_db"}
+                        "vg_samples", "vg_distances", "vg_minimizers", "vg_zipcodes", "pangenome_vcf", "locityper_db",
+                        *(f"vg_graph_chr{number}" for number in [*range(1, 23), "X", "Y"])}
     for name in left_out:
         production, benchmark = files[name], files[f"loo_{name}"]
         assert production["path"] != benchmark["path"]
@@ -137,6 +138,10 @@ def test_a_release_has_the_same_files_with_and_without_the_benchmark_sample(rele
     def content(name):
         return (bundle.parent / files[name]["path"]).read_bytes()
 
+    for prefix in ("", "loo_"):
+        assert content(prefix + "vg_graph_chrX") == b"The graph does not have this chromosome\n"
+        assert len(content(prefix + "vg_graph_chr1")) > 100
+        assert files[prefix + "vg_graph_chr1"]["built_by"]["from"] == [prefix + "vg_graph", "fai"]
     assert json.loads(content("loo_samples")) == {"loo_vg_graph": ["B", "C", "GRCh38"], "loo_minigraph_gfa": ["B", "GRCh38"],
                                                   "loo_pangenome_vcf": ["B", "C"]}
     for name, samples in (("locityper_db", {"A", "B", "C", "GRCh38"}), ("loo_locityper_db", {"B", "C", "GRCh38"})):

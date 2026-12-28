@@ -34,7 +34,8 @@ def gwflow(*args):
 
 def status():
     rows = {row["name"]: row for row in json.loads(gwflow("status", "--json").stdout)["tasks"]}
-    assert rows.keys() == set(TASKS), rows
+    assert rows.keys() == {"vg_split__example", *TASKS}, rows
+    assert rows["vg_split__example"]["next_action"] == "reuse", rows
     return [rows[task] for task in TASKS]
 
 
@@ -63,6 +64,7 @@ def exercise(work):
     assert [row["next_action"] for row in status()] == ["run"] * 2, status()
     second = run(ANSWERS | dict.fromkeys(("v2", "v3", "v14"), ("above_cap", ".")))
     assert not set(first) & set(second)
+    assert (work / "results/reference/parts/graph.chr2.gbz").read_text().startswith("The graph does not have")
     return {"initial_attempts": first, "changed_attempts": second}
 
 

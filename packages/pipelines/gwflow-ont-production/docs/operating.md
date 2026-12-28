@@ -104,14 +104,14 @@ If a case has fewer reviews than aligned samples, it still runs, or a gate or a 
    gwflow run --dry-run
    ```
 
-   For a new sample with one run, the last line is `Would submit 177 jobs across 46 Tasks.` [Other cases](#size) have other numbers. If the number is lower, the reference bundle lacks files for some checks or modules.
+   For a new sample with one run, the last line is `Would submit 176 jobs across 46 Tasks.` [Other cases](#size) have other numbers. If the number is lower, the reference bundle lacks files for some checks or modules.
 5. Submit all jobs. The command ends when Slurm has them, and nothing has to stay open after that.
 
    ```bash
    gwflow run
    ```
 
-   The last line is `Submitted 177 jobs across 46 Tasks.` This took 8 seconds for one sample, and 60 seconds for a family of three. If the connection breaks before the last line, run it again. For any other end, see [A job failed](#a-job-failed).
+   The last line is `Submitted 176 jobs across 46 Tasks.` With the previous plan, submitting took 8 seconds for one sample and 60 seconds for a family of three. If the connection breaks before the last line, run it again. For any other end, see [A job failed](#a-job-failed).
 
 ## Look at the progress
 
@@ -218,7 +218,7 @@ Every failure without `QUALITY STOP` is a technical one. The Tasks that need the
    | Anything else | Give the name of the Task and its log to whoever maintains the pipeline. |
 
 4. **Wait until no job of the case is running.** If `squeue` still shows jobs that can never start, cancel them [as after a gate](#a-quality-gate-stopped-a-sample). `gwflow cancel` also stops the running jobs of the Tasks that you select, so look at its `--dry-run` first.
-5. **Run it again.** It repeats only what failed, and what was waiting for it. When we made a module fail in a test, that was 25 of 177 jobs.
+5. **Run it again.** It repeats only what failed, and what was waiting for it. In a test before graph splitting moved to the reference pipeline, a failed module required rerunning 25 of 177 jobs.
 
    ```bash
    gwflow run
@@ -406,12 +406,12 @@ These numbers are for GRCh38 with all files of the bundle, and for the science p
 
 | What | Tasks | Jobs |
 | --- | --- | --- |
-| One sample with one run | 46 | 177 |
+| One sample with one run | 46 | 176 |
 | Each further run of a sample | 1 | 4 |
 | The comparison of a family | 3 | 9 |
 | The report | 1 | 3 |
 
-So a family of three has 3 × 46 + 3 = 141 Tasks and 540 jobs before its reports. Two jobs of each Task belong to gwflow. They ask for one core and 1 GB.
+So a family of three has 3 × 46 + 3 = 141 Tasks and 537 jobs before its reports. Two jobs of each Task belong to gwflow. They ask for one core and 1 GB.
 
 These are the jobs of one sample that ask for at least 64 GB or 24 hours in the [example](../example/site.toml) of `site.toml`:
 
@@ -419,7 +419,6 @@ These are the jobs of one sample that ask for at least 64 GB or 24 hours in the 
 | --- | --- | --- | --- | --- |
 | `backbone/graph` | 1 | 16 | 200 GB | 8 h |
 | `phase` | 1 | 4 | 128 GB | 12 h |
-| `backbone/graph` | 1 | 1 | 100 GB | 4 h |
 | `calls/deepvariant` | 14 | 16 | 64 GB | 12 h |
 | `calls/longcalld` | 1 | 16 | 64 GB | 12 h |
 | `calls/sv/svpg` | 1 | 16 | 64 GB | 12 h |

@@ -25,7 +25,7 @@ If a job without internet access fails, do step 2 and run `gwflow run` again.
 | `fetch` | `files/KEY/` | source name and the start of its checksum |
 | `minimap2` | `indexes/KEY/` | `fasta` and a digest |
 | `minigraph` | `minigraph/KEY/` | name of the graph and a digest. Only for a definition with an [SV graph](#add-an-sv-graph) |
-| `vg`, `vg_map` | `vg/KEY/`, `vg_map/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
+| `vg`, `vg_map`, `vg_split` | `vg/KEY/`, `vg_map/KEY/`, `vg_split/KEY/` | name of the graph and a digest. Only for a definition with a [pangenome graph](#add-a-pangenome-graph) |
 | `locityper_kmers`, `locityper_db` | `locityper/KEY/` | `fasta` or name of the VCF, and a digest. Only for a definition with a [locus panel](#add-a-locus-panel) |
 | `svanna_similarity` | `svanna/KEY/` | `hpo_json` and a digest. Only for a definition with [the diseases of each gene](#add-the-table-of-related-symptoms) |
 | `windows` | `windows/KEY/` | `depth_regions` and a digest. Only for a definition with [windows for the depth](#the-windows-for-the-depth) |
@@ -140,10 +140,21 @@ to it. Add it as the source `vg_graph`. The pipeline then also makes these files
 | `vg_distances`, `vg_minimizers`, `vg_zipcodes` | Aligning long reads to the whole graph, for the second look |
 | `vg_haplotypes` | Making a smaller graph for each sample, for the vg arm |
 | `vg_samples` | The list of the samples in the graph |
+| `vg_graph_chr1` to `vg_graph_chr22`, `vg_graph_chrX`, `vg_graph_chrY` | Genotyping one chromosome at a time. Each absent chromosome has a marker. |
+
+Build a new bundle from an older definition before using it with this version of production or the benchmark. Each graph is split once per build.
+The parts of the leave-one-out graph have the prefix `loo_`. The two sets stay separate.
 
 [gwflow-ont-vg-giraffe](../../tools/gwflow-ont-vg-giraffe/README.md#the-graph) states what the graph must look like. `site.toml` needs
-`[resources.vg]`, and a development build also the image `vg`. This has been run with the real vg on a synthetic graph of 39,500 bases,
-but not on a human graph.
+`[resources.vg]` and `[resources.vg_split]`. For a development build, set `vg` in `[images]` to the image of `gwflow-ont-vg-giraffe`
+and `vg_split` to the image of `gwflow-ont-graph-genotype`. These limits for splitting are estimates. We have tested only synthetic graphs.
+
+```toml
+[resources.vg_split]
+cores = 1
+memory = "100g"
+walltime = "04:00:00"
+```
 
 ### Add a locus panel
 

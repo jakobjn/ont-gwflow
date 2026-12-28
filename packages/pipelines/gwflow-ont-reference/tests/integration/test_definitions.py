@@ -9,7 +9,7 @@ import pytest
 PACKAGE = Path(__file__).resolve().parents[2]
 DEFINITION = json.loads((PACKAGE / "definitions/GRCh38_GIABv3.json").read_text())
 UNCONFIRMED = json.loads((PACKAGE / "definitions/unconfirmed.json").read_text())["sources"]
-STAGES = ("minigraph", "vg", "locityper", "svanna")
+STAGES = ("minigraph", "vg", "vg_split", "locityper", "svanna")
 
 
 @pytest.fixture
@@ -34,7 +34,8 @@ def planned(run):
 
 def test_the_human_genome_is_built_for_production_and_for_the_benchmark(human):
     builds = {name for name in planned(human()) if not name.startswith("fetch__")}
-    assert builds == {"minimap2__fasta", "vg__vg_graph", "vg__loo_vg_graph", "vg_map__vg_graph", "vg_map__loo_vg_graph", "minigraph__minigraph_gfa",
+    assert builds == {"minimap2__fasta", "vg__vg_graph", "vg__loo_vg_graph", "vg_map__vg_graph", "vg_map__loo_vg_graph",
+                      "vg_split__vg_graph", "vg_split__loo_vg_graph", "minigraph__minigraph_gfa",
                       "minigraph__loo_minigraph_gfa", "samples__leave_one_out", "windows__depth_regions", "bundle__GRCh38_GIABv3_1"}
 
 

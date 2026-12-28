@@ -1,4 +1,3 @@
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -6,7 +5,7 @@ from pathlib import Path
 from gwflow_ont_samples import Callset
 
 SEX_CHROMOSOMES = "chrX", "chrY"
-CALLED = re.compile(r"chr([1-9]|1[0-9]|2[0-2]|X|Y)")
+CHROMOSOMES = (*(f"chr{number}" for number in range(1, 23)), *SEX_CHROMOSOMES)
 
 
 @dataclass(frozen=True)
@@ -35,12 +34,20 @@ class OpenCalls:
 
 @dataclass(frozen=True)
 class PangenomeIndex(_Files):
-    """A pangenome graph in GBZ format with GRCh38 paths, and its indexes for long reads, which `giraffe_index` of gwflow-ont-vg-giraffe makes."""
+    """A GBZ with GRCh38 paths, the indexes of `giraffe_index`, and the chromosome files of `split_graph`."""
 
     gbz: object
     distances: object
     minimizers: object
     zipcodes: object
+    parts: Mapping[str, object]
+
+    @classmethod
+    def from_bundle(cls, bundle, contigs, prefix=""):
+        """Read the indexes and the chromosome graphs of the same arm from one bundle."""
+        indexes = [bundle.path(f"{prefix}vg_{name}") for name in ("graph", "distances", "minimizers", "zipcodes")]
+        parts = {name: bundle.path(f"{prefix}vg_graph_{name}") for name in contigs if name in CHROMOSOMES}
+        return cls(*indexes, parts)
 
 
 @dataclass(frozen=True)
@@ -72,4 +79,4 @@ class GenotypeReference:
     @property
     def chromosomes(self):
         """The contigs that have a job, whatever the calls are."""
-        return [name for name in self.contigs if CALLED.fullmatch(name)]
+        return [name for name in self.contigs if name in CHROMOSOMES]

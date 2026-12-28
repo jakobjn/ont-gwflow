@@ -64,7 +64,7 @@ def exercise(work):
         return {name: row["attempt_id"] for name, row in rows.items()}
 
     first = run(BACKBONE)
-    assert first.keys() == {TASK, *(f"{TASK}/{child}" for child in TOOLS)}
+    assert first.keys() == {"vg_split__example", TASK, *(f"{TASK}/{child}" for child in TOOLS)}
     assert (results / "merge/calls.tsv.gz").is_file()
     # The graph lacks chr2, on which DeepVariant has a call.
     assert verdict(results) == ("flag", {"second_look_regions_above_cap": "pass", "second_look_calls_without_graph": "flag"})

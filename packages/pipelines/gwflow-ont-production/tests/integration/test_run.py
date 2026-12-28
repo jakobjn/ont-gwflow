@@ -56,10 +56,16 @@ def write_bundle(directory, runtime_image):
     in_image(runtime_image("gwflow-ont-minimap2"), directory, "minimap2 -x lr:hq -d genome.mmi genome.fa 2> /dev/null")
     (directory / "pangenome.gfa").write_text(GENOME.pangenome())
     in_image(runtime_image("gwflow-ont-graph-genotype"), directory, """{ vg gbwt --gbz-format --graph-name pangenome.gbz --gfa-input pangenome.gfa
-vg autoindex --threads 2 --workflow lr-giraffe --gbz pangenome.gbz --prefix pangenome; } 2> /dev/null""")
+vg autoindex --threads 2 --workflow lr-giraffe --gbz pangenome.gbz --prefix pangenome
+vg chunk --threads 1 --xg-name pangenome.gbz --gbz --prefix part
+for part in part_*.gbz; do
+    chromosome=$(vg paths --list --sample GRCh38 --xg "$part" | cut -d'#' -f3 | cut -d'[' -f1)
+    mv "$part" "graph.$chromosome.gbz"
+done; } 2> /dev/null""")
     paths = {name: path for name, (path, _) in files.items()} | {
         "minimap2_index": "genome.mmi", "vg_graph": "pangenome.gbz", "vg_distances": "pangenome.dist", "vg_minimizers": "pangenome.longread.withzip.min",
         "vg_zipcodes": "pangenome.longread.zipcodes", "genes_gff3": "genes.gff3.gz"}
+    paths.update({f"vg_graph_{name}": f"graph.{name}.gbz" for name, _ in GENOME.lengths})
     origin = {name: {"built_by": FIXTURE["files"][name]["built_by"]} if name == "minimap2_index" else
               {"source": FIXTURE["files"]["fasta"]["source"]} for name in paths}
     entries = {name: {"path": path, "size": (directory / path).stat().st_size, "sha256": sha256((directory / path).read_bytes())} | origin[name]
@@ -107,7 +113,7 @@ def prepare(keys, run_directory, runtime_image, stand_in, tmp_path):
     # The example is for full-size samples, and more than the local workers of a test have.
     site = (EXAMPLE / "site.toml").read_text()
     for pattern, small in ((r"^bundle = .*$", f'bundle = "{bundle}/bundle.json"'), (r"^(map_|methylation_|)cores = .*$", r"\1cores = 1"),
-                           (r"^(map_|split_|methylation_|small_|)memory = .*$", r'\1memory = "700m"')):
+                           (r"^(map_|methylation_|small_|)memory = .*$", r'\1memory = "700m"')):
         site = re.sub(pattern, small, site, flags=re.MULTILINE)
     deepvariant, needed = stand_in("gwflow-ont-deepvariant")
     site += f'\n[images]\ndeepvariant = "{deepvariant}"\n'

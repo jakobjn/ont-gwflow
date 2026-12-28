@@ -23,7 +23,8 @@ TINY = Path(__file__).resolve().parents[5] / "fixtures/reference/bundles/tiny_1/
 MODEL = "dna_r10.4.1_e8.2_400bps_sup@v5.0.0"
 MODIFIED = f"{MODEL}_5mC_5hmC@v2.0.1"
 RUN = synthetic.run_id(1)
-GRAPHS = "loo_minigraph_gfa", "loo_vg_graph", "loo_vg_distances", "loo_vg_minimizers", "loo_vg_zipcodes"  # The graphs without HG002, and the indexes of one
+GRAPHS = ("loo_minigraph_gfa", "loo_vg_graph", "loo_vg_distances", "loo_vg_minimizers", "loo_vg_zipcodes",
+          "loo_vg_graph_chr20")
 ARM_GRAPHS = "loo_vg_haplotypes", "loo_minigraph_xg", "loo_minigraph_segments", "loo_minigraph_contigs"  # Only the arms A1 and A2 read these.
 GENOME_BASES = 100_000  # The tiny reference has 100 kb of chr20 without N, and chrM, which does not count.
 
@@ -441,20 +442,21 @@ def alleles(variant):
 def write_bundle(directory, runtime_image):
     """A reference bundle of the invented genome, with the alleles of the person as the truth."""
     directory.mkdir()
+    graphs = (*GRAPHS, *(f"loo_vg_graph_{name}" for name, _ in GENOME.lengths if name != "chr20"))
     truth = ["##fileformat=VCFv4.2", '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
              *(f"##contig=<ID={name},length={length}>" for name, length in GENOME.lengths), "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tHG002",
              *(f"{v.chromosome}\t{v.start + 1}\t.\t{v.ref}\t{v.alt}\t.\tPASS\t.\tGT\t{'|'.join(map(str, alleles(v)))}"
                for v in GENOME.variants if any(alleles(v)))]
     for name, text in {"genome.fa": GENOME.fasta(), "genome.fa.fai": GENOME.fai(), "windows.bed": GENOME.windows(8000, 12000, 1000),
                        "par.bed": "chrX\t0\t1000\nchrY\t0\t1000\n", "confident.bed": GENOME.windows(6000, 14000, 8000), "part.bed": "chr1\t7000\t9000\n",
-                       "truth.vcf": "\n".join([*truth, ""]), **dict.fromkeys(GRAPHS, "Nothing that runs here reads the graphs.")}.items():
+                       "truth.vcf": "\n".join([*truth, ""]), **dict.fromkeys(graphs, "Nothing that runs here reads the graphs.")}.items():
         (directory / name).write_text(text)
     in_image(runtime_image("gwflow-ont-minimap2"), directory, "minimap2 -x lr:hq -d genome.mmi genome.fa 2> /dev/null")
     in_image(runtime_image("gwflow-ont-score-small"), directory, "bcftools view -O z --write-index=tbi -o truth.vcf.gz truth.vcf")
     tiny = json.loads(TINY.read_text())
     source = {"source": tiny["files"]["fasta"]["source"]}
     paths = {"fasta": "genome.fa", "fai": "genome.fa.fai", "depth_regions": "windows.bed", "par_regions": "par.bed",
-             "tandem_repeats_bed": "part.bed", "genes_gff3": "part.bed", **{name: name for name in GRAPHS},
+             "tandem_repeats_bed": "part.bed", "genes_gff3": "part.bed", **{name: name for name in graphs},
              "benchmark_HG002_small_vcf": "truth.vcf.gz", "benchmark_HG002_small_tbi": "truth.vcf.gz.tbi", "benchmark_HG002_small_bed": "confident.bed",
              "benchmark_stratum_part": "part.bed"}
     files = {name: listed(directory / path, **source) for name, path in paths.items()} | {

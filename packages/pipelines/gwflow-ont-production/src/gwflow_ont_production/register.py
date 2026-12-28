@@ -92,7 +92,7 @@ def register_production(workflow, manifest, *, bundle, resources, images=None, r
 
     merge_reference = MergeReference(fasta, fai, bundle.path("tandem_repeats_bed"), par_regions)
     # Every release must have the graph. A run without the second look would leave more calls to people, and nobody would know why.
-    graph = PangenomeIndex(*(bundle.path(name) for name in ("vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes")))
+    graph = PangenomeIndex.from_bundle(bundle, call_references.deepvariant.contigs)
     merge_parameters = BackboneParameters.from_profile(science_parameters("backbone"))
 
     phase_reference, phased_genes = PhaseReference(fasta, fai), GeneAnnotation(bundle.path("genes_gff3"), par_regions)

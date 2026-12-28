@@ -44,7 +44,7 @@ CALLERS = "deepvariant", "longcalld", "sv", "cnv", "counts", "verdict", "gate"
 SV_CHILDREN = "sniffles2", "cutesv", "svpg", "consensus"  # The Tasks of the stage `sv`
 # The files that production cannot do without, and that the bundle in fixtures/reference lacks: those of the callers of structural variants, the graph
 # for the second look at the calls that do not pass, and the genes whose phase is reported
-NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes", "genes_gff3"
+NEEDED_FILES = "tandem_repeats_bed", "minigraph_gfa", "vg_graph", "vg_distances", "vg_minimizers", "vg_zipcodes", "vg_graph_chr20", "genes_gff3"
 # The chromosomes of GRCh38 with their lengths
 GRCH38 = dict(zip([*(f"chr{number}" for number in range(1, 23)), "chrX", "chrY", "chrM"], (
     248956422, 242193529, 198295559, 190214555, 181538259, 170805979, 159345973, 145138636, 138394717, 133797422, 135086622, 133275309, 114364328, 107043718, 101991189,
@@ -98,6 +98,8 @@ def write_bundle(run, names=NEEDED_FILES):
     shutil.copytree(REFERENCE, run.path / "reference", dirs_exist_ok=True)
     path = run.path / BUNDLE.relative_to(REFERENCE.parent)
     bundle = json.loads(BUNDLE.read_text())
+    if "vg_graph_chr20" in names:
+        names = [*names, *(f"vg_graph_{name}" for name in GRCH38 if name not in ("chrM", "chr20"))]
     for name in names:
         content = READ_WHEN_PLANNING.get(name, b"x")
         run.write(path.with_name(name), content)

@@ -7,9 +7,9 @@ from pathlib import Path
 from gwflow import Task, task_template
 from gwflow_ont_samples import AlignedSample
 
-from .inputs import GenotypeReference, OpenCalls, PangenomeIndex
+from .inputs import CHROMOSOMES, GenotypeReference, OpenCalls, PangenomeIndex
 from .parameters import GenotypeParameters, WindowParameters
-from .resources import GenotypeResources, WindowResources
+from .resources import GenotypeResources, SplitResources, WindowResources
 
 # The commands that print the version of a tool
 VERSIONS = {
@@ -88,6 +88,23 @@ def choose_windows(
 
 
 @task_template
+def split_graph(*, gbz: object, fai: object, resources: SplitResources = SplitResources(), image: str | Path | None = None) -> Task:
+    """Retain the GRCh38 components of a graph once, with a marker for each absent chromosome."""
+    _expect((resources, SplitResources))
+    if not gbz or not fai:
+        raise ValueError("Provide the pangenome graph and the index of the reference")
+    staged = {"graph.gbz": gbz, "genome.fa.fai": fai}
+    outputs = {name: f"graph.{name}.gbz" for name in CHROMOSOMES} | {"versions": "versions.json"}
+    task = Task(inputs=[*staged.values()])
+    target = task.target("split", inputs=task.inputs, stage_as=staged, outputs=[*outputs.values()], **asdict(resources), image=_image(image))
+    program = _program("split", chromosomes=CHROMOSOMES, cores=resources.cores)
+    target << _command("\n".join([program, _versions("python", "vg")]))
+    for name, path in outputs.items():
+        task.retain(name, source=target.output(path), path=path)
+    return task
+
+
+@task_template
 def graph_genotypes(
     *,
     windows: object,
@@ -112,7 +129,9 @@ def graph_genotypes(
     calls = {"windows.tsv": windows, "calls.vcf.gz": callset, "genome.fa": reference.fasta, "genome.fa.fai": reference.fai}
     indexes = {"graph.gbz": graph.gbz, "graph.dist": graph.distances, "graph.longread.withzip.min": graph.minimizers, "graph.longread.zipcodes": graph.zipcodes}
     sample = {"karyotype.json": karyotype} | ({"par.bed": reference.par_regions} if reference.par_regions else {})
-    task = Task(inputs=[*calls.values(), alignment.bam, alignment.bai, *sample.values(), *indexes.values()])
+    if missing := [name for name in chromosomes if not graph.parts.get(name)]:
+        raise ValueError(f"The index lacks graph parts for {', '.join(missing)}")
+    task = Task(inputs=[*calls.values(), alignment.bam, alignment.bai, *sample.values(), *indexes.values(), *(graph.parts[name] for name in chromosomes)])
 
     def add(name, script, staged, outputs, *, cores=1, memory=resources.memory, walltime=resources.walltime):
         target = task.target(name, inputs=[*staged.values()], stage_as=staged, outputs=outputs, cores=cores, memory=memory, walltime=walltime, image=image)
@@ -123,16 +142,12 @@ def graph_genotypes(
         "map", _program("place", chromosomes=chromosomes, cores=resources.map_cores, max_window_reads=max_window_reads),
         calls | {"alignment.bam": alignment.bam, "alignment.bam.bai": alignment.bai} | indexes, [f"placed.{name}.gaf.gz" for name in chromosomes],
         cores=resources.map_cores, memory=resources.map_memory, walltime=resources.map_walltime)
-    split = add(
-        "split", _program("split", chromosomes=chromosomes),
-        {"windows.tsv": windows, "graph.gbz": graph.gbz}, [f"graph.{name}.gbz" for name in chromosomes],
-        memory=resources.split_memory, walltime=resources.split_walltime)
     # One job for each chromosome of the reference, and each of them always writes its table. So the plan never depends on the calls.
     answers = {}
     for name in chromosomes:
         target = add(
             f"genotype_{name}", _program("genotype", chromosome=name, cores=resources.cores, **options),
-            calls | sample | {"placed.gaf.gz": placed.output(f"placed.{name}.gaf.gz"), "graph.gbz": split.output(f"graph.{name}.gbz")},
+            calls | sample | {"placed.gaf.gz": placed.output(f"placed.{name}.gaf.gz"), "graph.gbz": graph.parts[name]},
             [f"answers.{name}.tsv"], cores=resources.cores)
         answers[f"answers.{name}.tsv"] = target.output(f"answers.{name}.tsv")
     outputs = {"answers": "answers.tsv", "metrics": "metrics.json", "versions": "versions.json"}
