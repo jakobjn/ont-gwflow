@@ -143,7 +143,7 @@ def changed_criteria(change):
     (changed_scores(truth="a newer truth"), "by happy have the truth invented, but those of HG002.A1.resolve_pass have a newer truth"),
     (changed_criteria(lambda scores: scores[0]["margins"].pop()), "The criteria have no entry for the rows repeats/SNP/all of resolve_pass/happy"),
     (changed_criteria(lambda scores: scores[0]["margins"][0]["strata"].append("MHC")), "The scores of resolve_pass/happy have no rows MHC/SNP/all, which the criteria name"),
-], ids=["other variants", "test genome", "another arm", "another profile", "another pipeline", "other reads", "another truth", "row without a margin", "margin without a row"])
+], ids=["other variants", "test genome", "another arm", "another profile", "another pipeline", "other campaign", "other reads", "another truth", "row without a margin", "margin without a row"])
 def test_scores_that_do_not_fit_stop_the_comparison(start, files, reason):
     run = start(files)
     run.run()

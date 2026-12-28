@@ -18,7 +18,9 @@ def record(contig, position, change="A>G", genotype="0/1", tier="PASS", name=Non
     if "SVTYPE" in info:
         kind, ref, alt = "structural", "N" if change == "A>G" else ref, f"<{info['SVTYPE']}>" if change == "A>G" else alt
     if zygosity is None:
-        zygosity = {("1",): "homozygous", ("0", "1"): "heterozygous"}.get(tuple(sorted({*call.replace("|", "/").split("/")} - {"."})), "unknown")
+        # After splitting 1/2, each record has an open allele (./1). The other copy has a different allele.
+        alleles = set(call.replace("|", "/").split("/"))
+        zygosity = "homozygous" if alleles == {"1"} else "heterozygous" if "1" in alleles else "unknown"
     fields = {"CALLERS": "deepvariant", "CLASS": kind, "EXPECTED_COPIES": copies, "ZYGOSITY": zygosity} | info
     if tier != "PASS":
         fields.setdefault("WHY_CHECK", "one_error_mode")

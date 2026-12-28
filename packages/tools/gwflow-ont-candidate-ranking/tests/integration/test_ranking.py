@@ -549,7 +549,7 @@ QUIET = {"non_coding_transcript_exon_variant": 2, "mature_miRNA_variant": 2, "5_
 
 def test_a_rare_change_of_an_rna_or_beside_the_coding_part_counts_only_in_a_gene_of_the_question(rank):
     """RNU4-2 makes an RNA and no protein, and is a common cause of a developmental disorder. A genome has too many such changes to show all of them."""
-    exon, changes = "non_coding_transcript_exon_variant", {}
+    exon = "non_coding_transcript_exon_variant"
     changes = {  # The gene, and what VEP says. G1 is linked to a term, G2 is in the panel, and G5 is neither.
         "rna_linked": ("G1", [exon]), "rna_in_panel": ("G2", ["mature_miRNA_variant"]), "rna_frequent": ("G2", [exon]), "rna_known": ("G2", [exon]), "rna_elsewhere": ("G5", [exon]),
         "rna_intron": ("G1", ["intron_variant", "non_coding_transcript_variant"]), "utr_in_panel": ("G4", ["5_prime_UTR_variant"]), "utr_elsewhere": ("G6", ["3_prime_UTR_variant"])}
@@ -569,8 +569,10 @@ def test_a_rare_change_of_an_rna_or_beside_the_coding_part_counts_only_in_a_gene
     result = found["S1"]
     assert result.why("rna_linked") == {"consequence": 2, "hpo_gene": 4} and result.why("rna_in_panel")["consequence"] == 2 and result.why("utr_in_panel") == {"consequence": 1, "panel_gene": 3}
     assert {*result.by_id} == {"rna_linked", "rna_in_panel", "rna_known", "utr_in_panel"} and "consequence" not in result.why("rna_known")
-    # A new one comes first, because the known causes in RNU4-2 are nearly always new.
-    assert found["S2"].why("rna_linked") == {"consequence": 2, "hpo_gene": 4, "new": 4} and found["S2"].by_id["rna_linked"]["rank"] == 1
+    # The family evidence adds four points. This ties the other RNA change, below the known pathogenic variant.
+    assert found["S2"].why("rna_linked") == {"consequence": 2, "hpo_gene": 4, "new": 4}
+    assert found["S2"].by_id["rna_linked"]["rank"] == found["S2"].by_id["rna_in_panel"]["rank"] == 2
+    assert found["S2"].by_id["rna_known"]["rank"] == 1
     assert {*found["S3"].by_id} == {"rna_known"}
     # Whoever finds nothing has to know what stays out.
     assert any("gene without a protein" in text and "annotated.vcf.gz" in text for text in result.ranking["limitations"])
