@@ -73,6 +73,8 @@ class AcceptanceTests(unittest.TestCase):
             ("above 0 and below 1", {"criteria": lambda document: first(document)["precision"].update(target=99)}),
             ("names the callset A1.resolve_pass, but a report is made of A3.resolve_pass", {"criteria": lambda document: first(document)["scores"].update(callset="A1.resolve_pass")}),
             ("names the callset A3.tiers_pass, but", {"criteria": lambda document: first(document)["scores"].update(callset="A3.tiers_pass")}),
+            ("snv cannot use INDEL", {"criteria": lambda document: first(document)["scores"].update(type="INDEL")}),
+            ("inversion cannot use SNP", {"criteria": lambda document: first(document).update(key="inversion")}),
             ("must name them", {"criteria": lambda document: first(document).update(scores=None)}),
             ("2027-02-30|day is out of range", {"criteria": lambda document: document.update(fixed_on="2027-02-30")}),
             ("is not the manifest of a release", {"release": lambda document: document.pop("reference_bundle")}),

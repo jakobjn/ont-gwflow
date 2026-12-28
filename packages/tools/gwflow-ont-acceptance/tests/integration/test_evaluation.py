@@ -182,3 +182,18 @@ def test_changed_files_with_the_same_run_id_do_not_support_a_claim(run_directory
     run.run()
     with pytest.raises(AssertionError, match="campaign checksum"):
         run.wait()
+
+
+def test_a_published_alignment_cannot_substitute_for_a_laboratory_run(judge):
+    files = {path: json.loads((EXAMPLE / path).read_text()) for path in HG003.values()}
+    campaign = files[HG003["campaign"]]
+    run, = campaign["genomes"][0]["runs"]
+    delivery, = run.pop("files")
+    del run["sample_id"], run["records"]
+    run.update(path=delivery["path"], checksum=f"sha256:{delivery['sha256']}")
+    files[HG003["file"]]["origin"]["campaign_sha256"] = hashlib.sha256(json.dumps(campaign, indent=2).encode()).hexdigest()
+    evaluation = judge([criterion("snv", 0.99, shown_by="scores", scores=SNPS)], scores=[HG003],
+                       criteria={"other_basecall_models": "count"}, files=files)
+    entry, = evaluation["classes"]
+    assert not entry["claimable"] and entry["scope"] is None
+    assert "published alignment" in entry["not_counted"][0]["reason"]

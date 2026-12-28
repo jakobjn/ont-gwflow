@@ -88,13 +88,15 @@ def scored(items, classes, request, campaigns):
     """Yield the key of each class that names scores, with these scores. Add the campaign of each document to `campaigns`."""
     for number, item in enumerate(items):
         document = read_scores(number, item["file"], request)
-        campaign = read_campaign(number, item, document)
+        campaign, delivered = read_campaign(number, item, document)
         if campaign not in campaigns:
             campaigns.append(campaign)
         name = f"{document['callset']} from {document['scorer']}"
         problem = None
         if document["purpose"] != "test":
             problem = f"{document['genome']} was used to choose the rules of the pipeline, so its scores cannot show that these rules are good."
+        elif not delivered:
+            problem = "This campaign includes a published alignment. Only runs sequenced by the laboratory can support a report."
         for key, row in rows(document, name, classes):
             yield key, Source("scores", name, sorted({run["basecall_model"] for run in campaign["runs"]}), 1, Counts(row["truth_tp"], row["truth_fn"]),
                               Counts(row["calls_tp"], row["calls_fp"]), problem, [f"{name}: {text}" for text in document["limitations"]], scope(document, row, campaign))
@@ -167,9 +169,11 @@ def read_campaign(number, item, document):
     origin = document["origin"]
     try:
         campaign = json.loads(content)
-        genomes = {genome["key"]: [{name: run.get(name) for name in ("run_id", "basecall_model", "modified_base_model")} for run in genome["runs"]] for genome in campaign["genomes"]}
-        stated = {name: campaign[name] for name in ("purpose", "depth", "seed")} | {"runs": genomes.get(document["genome"])}
-    except (ValueError, KeyError, TypeError):
+        genomes = {genome["key"]: genome["runs"] for genome in campaign["genomes"]}
+        runs = genomes.get(document["genome"], [])
+        stated = {name: campaign[name] for name in ("purpose", "depth", "seed")}
+        stated["runs"] = [{name: run.get(name) for name in ("run_id", "basecall_model", "modified_base_model")} for run in runs]
+    except (ValueError, KeyError, TypeError, AttributeError):
         sys.exit(f"{item['campaign']} is not a campaign that `gwflow-ont-benchmark validate` wrote.")
     found = {"purpose": document["purpose"]} | {name: origin[name] for name in ("depth", "seed", "runs")}
     if differing := [name for name in stated if stated[name] != found[name]]:
@@ -177,7 +181,9 @@ def read_campaign(number, item, document):
     checksum = hashlib.sha256(content).hexdigest()
     if origin.get("campaign_sha256") != checksum:
         sys.exit(f"{item['file']}: the campaign checksum differs from that of {item['campaign']}. Supply the original validated campaign.")
-    return {"sha256": checksum, "genome": document["genome"], **{name: origin[name] for name in ("depth", "seed", "runs", "pipeline")}}
+    summary = {"sha256": checksum, "genome": document["genome"], **{name: origin[name] for name in ("depth", "seed", "runs", "pipeline")}}
+    delivered = bool(runs) and all(run.get("files") and "path" not in run for run in runs)
+    return summary, delivered
 
 
 def rows(document, name, classes):

@@ -39,8 +39,8 @@ for indels, structural and copy-number variants, and repeat expansions. It also 
 | `sensitivity.target` | Which share of the known variants must be found at least? |
 | `precision.target` | Which share of the calls must be true at least? Or `"precision": null` for no target. |
 | `shown_by` | Which evidence decides: `scores` of a benchmark genome, or variants that another method `confirmed` in patients? |
-| `scores` | Which callset, scorer, stratum, type, and size stand for this class? Only the [final callset](../../pipelines/gwflow-ont-benchmark/README.md#what-is-scored) of the production arm, `A3.resolve_pass`, can support a claim. |
-| `other_basecall_models` | Does evidence count from reads of a basecall model that the release does not accept for patients? The public reads have v5.0.0 and the license CC BY-NC 4.0. |
+| `scores` | Which callset, scorer, stratum, type, and size stand for this class? Only the [final callset](../../pipelines/gwflow-ont-benchmark/README.md#what-is-scored) of the production arm, `A3.resolve_pass`, can support a claim. For a class that the report recognises, the row must match its type. For example, `snv` needs `SNP`. |
+| `other_basecall_models` | Does evidence count from reads of a basecall model that the release does not accept for patients? This choice does not make a published alignment count. |
 
 ## Keep the campaign with the scores
 
@@ -70,6 +70,7 @@ and no number.
 
 - **A genome that the rules were chosen on.** Scores with `"purpose": "fit"` cannot also show that the rules work. This is so for all large variants and copy-number variants of the benchmark: only HG002 has a
   truth for them, and the rules were chosen on it. So these classes need variants that another method confirmed in patients, however good the scores are.
+- **A published alignment, even in a mixed campaign.** It can help choose an arm. The accuracy quoted in a report requires reads that the laboratory sequenced.
 - **Confirmed variants that helped to choose a rule.** A person says so with `"purpose": "fit"`.
 - **The kind of evidence that the criteria do not name for the class.** The two kinds are never added, because three million variants of one genome would hide every variant that was missed in a patient.
 

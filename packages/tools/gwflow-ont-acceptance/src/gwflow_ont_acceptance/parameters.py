@@ -8,6 +8,14 @@ from pathlib import Path
 from gwflow_ont_samples import schema_problems
 from gwflow_ont_scores import FINAL_CALLSET
 
+# Keys that the report assigns to a finding. Other keys can describe a narrower class of the laboratory's own.
+SCORE_TYPES = {
+    "snv": {"SNP"}, "indel": {"INDEL"}, "deletion": {"DEL"}, "insertion": {"INS"}, "duplication": {"DUP"},
+    "copy_number": {"DEL", "DUP"}, "inversion": {"INV"}, "translocation": {"BND"},
+    # No row from either scorer measures these findings.
+    "repeat_expansion": set(), "mosaic": set(), "mitochondrial": set(), "karyotype": set(),
+}
+
 
 def read_document(path, schema):
     """A document that a person wrote. Every problem in it is reported at once."""
@@ -39,8 +47,11 @@ class Criteria:
         if names := repeated(self.keys):
             raise ValueError(f"The criteria have more than one class {', '.join(names)}")
         for entry in self.document["classes"]:
-            if entry["scores"] and entry["scores"]["callset"] != FINAL_CALLSET:
-                raise ValueError(f"The class {entry['key']} names the callset {entry['scores']['callset']}, but a report is made of {FINAL_CALLSET}")
+            key, scores = entry["key"], entry["scores"]
+            if scores and scores["callset"] != FINAL_CALLSET:
+                raise ValueError(f"The class {key} names the callset {scores['callset']}, but a report is made of {FINAL_CALLSET}")
+            if scores and key in SCORE_TYPES and scores["type"] not in SCORE_TYPES[key]:
+                raise ValueError(f"The class {key} cannot use {scores['type']} scores")
             for name in ("sensitivity", "precision"):
                 criterion = entry[name]
                 if criterion is None:
