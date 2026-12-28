@@ -51,7 +51,7 @@ def acceptance_evaluation(
     target = task.target("evaluation", inputs=task.inputs, stage_as=staged, outputs=[*OUTPUTS.values()],
                          cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
     request = {"release": dict(release.names), "manifest_sha256": release.manifest_sha256, "basecall_models": list(release.basecall_models),
-               "science_profile_sha256": release.science_profile_sha256,
+               "science_profile_sha256": release.science_profile_sha256, "benchmark_version": release.benchmark_version,
                "genomes": GENOMES, "criteria": dict(criteria.document), "evidence": dict(evidence.document)}
     # Sorted, because attaching an acceptance record can change the order of the names in the manifest, and that is no other release.
     program = files(__package__).joinpath("evaluate.py").read_text()

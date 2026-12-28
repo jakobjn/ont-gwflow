@@ -17,12 +17,13 @@ class Release:
     manifest_sha256: str
     basecall_models: Sequence[str]
     science_profile_sha256: str
+    benchmark_version: str | None
 
     @classmethod
     def load(cls, path):
         manifest = read_manifest(path)
         return cls(manifest["release"], content_sha256(manifest), [models["basecall"] for models in manifest["reference_bundle"]["basecall_models"]],
-                   manifest["profiles"]["science-profile"]["sha256"])
+                   manifest["profiles"]["science-profile"]["sha256"], manifest["packages"].get("gwflow-ont-benchmark", {}).get("version"))
 
 
 def read_manifest(path):

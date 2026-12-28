@@ -42,7 +42,7 @@ def validate_campaign(args):
     if args.jobs < 1:
         args.command.error("--jobs must be at least 1")
     try:
-        document = checked_campaign(args.manifest)
+        document, _ = checked_campaign(args.manifest)
         samtools = decoder(args.image, deliveries(document, args.manifest.absolute().parent))
         bundle = load_bundle(args.bundle)
     except CampaignError as error:

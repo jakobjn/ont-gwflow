@@ -505,6 +505,7 @@ def test_a_genome_that_the_laboratory_sequenced_reaches_its_scores(start, runtim
     run.wait(*selected, timeout=500)
     for caller in SMALL:
         scores = json.loads((run.results / f"HG002/A3/scores/{caller}/happy/scores.json").read_text())
+        assert scores["origin"]["campaign_sha256"] == hashlib.sha256((run.path / "campaign.json").read_bytes()).hexdigest()
         row, = (row for row in scores["rows"] if (row["stratum"], row["type"]) == ("all", "SNP"))
         assert [row[count] for count in ("truth_tp", "calls_tp", "truth_fn", "calls_fp")] == [len(CONFIDENT), len(CONFIDENT), 0, 0], caller
 

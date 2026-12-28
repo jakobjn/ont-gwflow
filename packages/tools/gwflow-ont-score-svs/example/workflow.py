@@ -21,7 +21,7 @@ shared = {
     "image": os.environ.get("WORKFLOW_SIF"),
 }
 # In a benchmark campaign, the science profile and the read groups say all of this.
-origin = Origin(depth=30, seed=1, runs=[SequencedRun("invented", "invented", "invented")], pipeline="invented", science_profile_sha256="0" * 64)
+origin = Origin(depth=30, seed=1, runs=[SequencedRun("invented", "invented", "invented")], pipeline="invented", science_profile_sha256="0" * 64, campaign_sha256="1" * 64)
 calls = VariantCalls("HG002.example", "calls.vcf.gz", origin, tuple(profile["calls"]["filters"]))
 gwf = Workflow()
 gwf.task(truvari_scores(calls=calls, benchmark=benchmark("truth"), parameters=TruvariParameters(**profile["truvari"]), **shared),

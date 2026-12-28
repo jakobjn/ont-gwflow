@@ -65,6 +65,7 @@ def test_the_page_says_what_each_claim_covers(run_directory, runtime_image):
 def test_the_lengths_of_a_row_are_a_part_of_the_claim(run_directory, runtime_image):
     """Only HG002 has a truth for large variants, so nothing counts for them today. These scores are of a genome that somebody kept back."""
     kept_back = {name: json.loads((EXAMPLE / name).read_text().replace("HG002", "HG003").replace('"fit"', '"test"')) for name in ("scores/HG002.truvari.json", "campaigns/HG002.json")}
+    kept_back[HG002["file"]]["origin"]["campaign_sha256"] = hashlib.sha256(json.dumps(kept_back[HG002["campaign"]], indent=2).encode()).hexdigest()
     sizes = {"short": "50-99", "all": "all"}
     classes = [criterion(key, 0.5, shown_by="scores", scores=DELETIONS | {"size": size}) for key, size in sizes.items()]
     found = judged(evaluate(run_directory, runtime_image, documents(classes, scores=[HG002]) | kept_back))
@@ -143,6 +144,7 @@ def test_the_laboratory_decides_whether_reads_of_another_model_count(judge, deci
     """The scores and their campaign state the model of the reads themselves."""
     accepted = "dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
     of_another_model = {name: json.loads((EXAMPLE / name).read_text().replace(accepted, OTHER_MODEL)) for name in HG003.values()}
+    of_another_model[HG003["file"]]["origin"]["campaign_sha256"] = hashlib.sha256(json.dumps(of_another_model[HG003["campaign"]], indent=2).encode()).hexdigest()
     classes = [criterion("snv", 0.99, shown_by="scores", scores=SNPS), criterion("cnv", 0.95)]
     evaluation = judge(classes, [confirmed("cnv", 59, basecall_model=OTHER_MODEL)], [HG003], criteria={"other_basecall_models": decision}, files=of_another_model)
     assert {entry["claimable"] for entry in evaluation["classes"]} == {claimable}
@@ -157,6 +159,8 @@ def test_the_laboratory_decides_whether_reads_of_another_model_count(judge, deci
     ([HG003], SNPS | {"stratum": "allx"}, {}, "has 0 rows for the class snv"),
     ([HG003], SNPS, {"genome": "HG002", "callset": "HG002.A3.resolve_pass"}, "HG002 is a genome to choose rules on, but its scores say that it is a test"),
     ([HG003], SNPS, {"genome": "HG009", "callset": "HG009.A3.resolve_pass"}, "HG009 is not a benchmark genome"),
+    ([HG003], SNPS, {"origin": ORIGIN | {"pipeline": "9.0.0"}}, "another version of the benchmark"),
+    ([HG003], SNPS, {"origin": ORIGIN | {"campaign_sha256": "0" * 64}}, "campaign checksum"),
     ([HG003], SNPS, {"origin": ORIGIN | {"science_profile_sha256": "6" * 64}}, "these scores were made with another science profile than that of the release"),
     ([HG003], SNPS, {"origin": ORIGIN | {"depth": 60.0}}, "is not from the campaign campaigns/HG003.json, because these differ for HG003: depth"),
     ([HG003], SNPS, {"origin": ORIGIN | {"runs": [ORIGIN["runs"][0] | {"run_id": "another"}]}}, "because these differ for HG003: runs"),
@@ -169,4 +173,12 @@ def test_evidence_that_cannot_be_judged_stops_the_job(run_directory, runtime_ima
     run = start(run_directory, runtime_image, files)
     run.run()
     with pytest.raises(AssertionError, match=message):
+        run.wait()
+
+
+def test_changed_files_with_the_same_run_id_do_not_support_a_claim(run_directory, runtime_image):
+    changed = (EXAMPLE / HG003["campaign"]).read_text().replace("/invented/HG003.bam", "/other/HG003.bam")
+    run = start(run_directory, runtime_image, {HG003["campaign"]: changed})
+    run.run()
+    with pytest.raises(AssertionError, match="campaign checksum"):
         run.wait()

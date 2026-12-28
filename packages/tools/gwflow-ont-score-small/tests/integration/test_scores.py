@@ -122,7 +122,7 @@ def test_the_documents_say_what_was_scored_and_what_was_left_out(scores):
             "genome": "HG001", "purpose": "fit", "callset": "HG001.example", "truth": "an invented truth", "scorer": scorer, "unit": unit, "min_sv_length": 50}
         # The truth has regions on three chromosomes. Without this and the reads, nobody could tell what a claim from these scores is about.
         assert document["truth_chromosomes"] == ["chr1", "chrX", "chrY"]
-        assert document["origin"] == {"depth": 30, "seed": 1, "pipeline": "invented", "science_profile_sha256": "0" * 64,
+        assert document["origin"] == {"depth": 30, "seed": 1, "pipeline": "invented", "science_profile_sha256": "0" * 64, "campaign_sha256": "1" * 64,
                                       "runs": [{"run_id": "invented", "basecall_model": "invented", "modified_base_model": "invented"}]}
         # Counted by hand in CASES.
         truth = {"records": 26, "not_pass": 0, "no_alternative": 0, "symbolic": 0, "large": 1, "scored": 25,

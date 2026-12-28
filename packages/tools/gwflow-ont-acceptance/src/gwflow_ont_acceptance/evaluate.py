@@ -154,6 +154,8 @@ def read_scores(number, file, request):
         sys.exit(f"{file}: {genome} is not a benchmark genome.")
     if document["purpose"] == "test" and genomes[genome] != "test":
         sys.exit(f"{file}: {genome} is a genome to choose rules on, but its scores say that it is a test.")
+    if not request["benchmark_version"] or document["origin"]["pipeline"] != request["benchmark_version"]:
+        sys.exit(f"{file}: these scores were made with another version of the benchmark than the release specifies.")
     if document["origin"]["science_profile_sha256"] != request["science_profile_sha256"]:
         sys.exit(f"{file}: these scores were made with another science profile than that of the release, so they say nothing about it.")
     return document
@@ -172,7 +174,10 @@ def read_campaign(number, item, document):
     found = {"purpose": document["purpose"]} | {name: origin[name] for name in ("depth", "seed", "runs")}
     if differing := [name for name in stated if stated[name] != found[name]]:
         sys.exit(f"{item['file']} is not from the campaign {item['campaign']}, because these differ for {document['genome']}: {', '.join(differing)}.")
-    return {"sha256": hashlib.sha256(content).hexdigest(), "genome": document["genome"], **{name: origin[name] for name in ("depth", "seed", "runs", "pipeline")}}
+    checksum = hashlib.sha256(content).hexdigest()
+    if origin.get("campaign_sha256") != checksum:
+        sys.exit(f"{item['file']}: the campaign checksum differs from that of {item['campaign']}. Supply the original validated campaign.")
+    return {"sha256": checksum, "genome": document["genome"], **{name: origin[name] for name in ("depth", "seed", "runs", "pipeline")}}
 
 
 def rows(document, name, classes):

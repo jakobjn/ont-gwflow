@@ -29,7 +29,7 @@ Up to `shards` jobs share the genome, and `gather` puts their calls one after th
 - **Only chr1 to chr22, chrX, and chrY are called.** DeepVariant assumes two copies of a contig, and chrM has hundreds in a cell, with variants in some of them. So it needs a
   caller of its own. DeepVariant's own default also leaves out the unplaced contigs and the decoys.
 - `gather` fails if a contig has no record in the gVCF file, or if the headers of the shards differ.
-- **A contig without reads is one block `0/0` in the gVCF file**, with a `GQ` of 1 and a `MIN_DP` of 0. So read the depth before you trust a reference genotype.
+- **A contig without reads is one block `0/0` in the gVCF file**, with a `GQ` of 1 and a `MIN_DP` of 0. Reads with mapping quality 0 do not count. A region where all reads map equally well elsewhere can also have `MIN_DP=0`. This alone cannot establish a deletion.
 - A job fails if the alignment is damaged or cut off (`samtools quickcheck`). DeepVariant itself fails only if it cannot read what the index
   lists. It succeeded with a cut alignment that was indexed afterwards, without the variants of chrY and with wrong genotypes on chrX.
 

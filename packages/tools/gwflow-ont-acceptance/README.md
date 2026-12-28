@@ -39,8 +39,19 @@ for indels, structural and copy-number variants, and repeat expansions. It also 
 | `sensitivity.target` | Which share of the known variants must be found at least? |
 | `precision.target` | Which share of the calls must be true at least? Or `"precision": null` for no target. |
 | `shown_by` | Which evidence decides: `scores` of a benchmark genome, or variants that another method `confirmed` in patients? |
-| `scores` | Which callset, scorer, stratum, type, and size stand for this class? The [final callset](../../pipelines/gwflow-ont-benchmark/README.md#what-is-scored) of the pipeline without a person is `A3.resolve_pass`. |
+| `scores` | Which callset, scorer, stratum, type, and size stand for this class? Only the [final callset](../../pipelines/gwflow-ont-benchmark/README.md#what-is-scored) of the production arm, `A3.resolve_pass`, can support a claim. |
 | `other_basecall_models` | Does evidence count from reads of a basecall model that the release does not accept for patients? The public reads have v5.0.0 and the license CC BY-NC 4.0. |
+
+## Keep the campaign with the scores
+
+For each scores file, give the path to the exact `campaign.json` written by benchmark validation.
+The evaluator checks its SHA-256, the genome, purpose, run IDs, models, target depth, and seed.
+It compares the benchmark package version and science profile checksum with the release.
+Keep the original file unchanged, including its formatting. A regenerated file can have another checksum.
+
+The acceptance record carries the campaigns and the scope of each score, including the truth version, chromosomes, stratum,
+variant type, length limits, and scorer limitations. The report states the regions that were scored.
+It does not check membership of an individual variant in those regions.
 
 ## How it decides
 
@@ -75,7 +86,7 @@ that is good enough.
   beside it.
 - **The number of variants must be fixed before the first result.** If a laboratory adds variants until the target is reached, the 95% no longer hold. The program cannot see this.
 - **The benchmark does not use the graphs of the release.** Those have HG002 in them, so it uses graphs without it. The rest of the pipeline is the same.
-- **The scores do not say which release made them, or which basecall model the reads have.** A person states both in the evidence, and nothing checks it. The same is true for the counts of the patients.
+- **The laboratory still identifies the complete release that made the evidence.** The checks above cannot prove which images were used or verify manually entered counts.
 
 ## What was tested
 

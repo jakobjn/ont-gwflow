@@ -138,6 +138,7 @@ def changed_criteria(change):
     (changed_scores(origin=MADE["ORIGIN"] | {"science_profile_sha256": "1" * 64}),
      "The scores of HG002.A1.resolve_pass by hap.py with vcfeval and those of HG001.A1.resolve_pass by hap.py with vcfeval cannot be compared, because these differ: science_profile_sha256."),
     (changed_scores(origin=MADE["ORIGIN"] | {"pipeline": "another", "depth": 60.0}), "because these differ: pipeline, depth."),
+    (changed_scores(origin=MADE["ORIGIN"] | {"campaign_sha256": "3" * 64}), "because these differ: campaign_sha256."),
     (changed_scores(origin=MADE["ORIGIN"] | {"seed": 2}), "HG002.A1.resolve_pass by hap.py with vcfeval cannot be compared, because these differ: seed."),
     (changed_scores(truth="a newer truth"), "by happy have the truth invented, but those of HG002.A1.resolve_pass have a newer truth"),
     (changed_criteria(lambda scores: scores[0]["margins"].pop()), "The criteria have no entry for the rows repeats/SNP/all of resolve_pass/happy"),

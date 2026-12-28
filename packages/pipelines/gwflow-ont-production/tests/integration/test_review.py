@@ -349,6 +349,8 @@ def test_an_accepted_release_loses_the_mark(installed):
     # An earlier record does not say on which regions, chromosomes, and lengths a class was measured, so the report could not say it either.
     ({"schema_version": 1}, "The acceptance record cannot be used: schema_version must be 2"),
     ({"classes": [{name: value for name, value in SNVS.items() if name != "scope"}]}, "The acceptance record cannot be used: classes[0]"),
+    ({"campaigns": [CAMPAIGN | {"genome": "HG002"}]}, "The acceptance record cannot be used: The scope of a class names a campaign that the acceptance does not have."),
+    ({"classes": [SNVS | {"scope": None, "sensitivity": SNVS["sensitivity"] | {"shown_by": "scores"}}]}, "The acceptance record cannot be used: A claim based on scores needs their scope."),
     ({"campaigns": []}, "The acceptance record cannot be used: The scope of a class names a campaign that the acceptance does not have."),
     ({"classes": [SNVS | {"claimable": False}]}, "The acceptance record claims no class of variants."),
 ])

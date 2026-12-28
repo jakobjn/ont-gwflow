@@ -16,7 +16,7 @@ shared = {
 }
 truth = TruthSet("HG001", "an invented truth", vcf="truth.vcf.gz", tbi="truth.vcf.gz.tbi", regions="regions.bed")
 # In a benchmark campaign, the science profile and the read groups say all of this.
-origin = Origin(depth=30, seed=1, runs=[SequencedRun("invented", "invented", "invented")], pipeline="invented", science_profile_sha256="0" * 64)
+origin = Origin(depth=30, seed=1, runs=[SequencedRun("invented", "invented", "invented")], pipeline="invented", science_profile_sha256="0" * 64, campaign_sha256="1" * 64)
 gwf = Workflow()
 
 

@@ -46,7 +46,7 @@ def register_benchmark(workflow, campaign, *, bundle, resources, images=None):
     tasks = Tasks(workflow, resources, images or {})
     for genome in campaign.genomes:
         reads, truths = campaign_reads(tasks, bundle, genome, campaign), Truths(tasks, bundle, genome.key)
-        origin = Origin(campaign.depth, campaign.seed, [SequencedRun(run.run_id, *run.models) for run in genome.runs], version("gwflow-ont-benchmark"), profile_sha256())
+        origin = Origin(campaign.depth, campaign.seed, [SequencedRun(run.run_id, *run.models) for run in genome.runs], version("gwflow-ont-benchmark"), profile_sha256(), campaign.sha256)
         for arm in campaign.arms:
             scores = Scores(tasks, truths, arm, origin)
             calls = Calls(tasks, bundle, genome, reads, arm)

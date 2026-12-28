@@ -6,7 +6,7 @@ from gwflow_ont_scores import Origin, SequencedRun, TruthSet
 
 REFERENCE = GenomeReference("/bundle/genome.fa", "/bundle/genome.fa.fai")
 IMAGE = "/local/example.sif"
-ORIGIN = Origin(30, 1, [SequencedRun("R1", "sup@v5.2.0", "5mC@v2")], "1.0.0", "0" * 64)
+ORIGIN = Origin(30, 1, [SequencedRun("R1", "sup@v5.2.0", "5mC@v2")], "1.0.0", "0" * 64, "1" * 64)
 
 
 def scored(genome="HG002", callset="HG002.A3.deepvariant", strata=("MHC", "segdups")):

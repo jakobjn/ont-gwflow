@@ -1,5 +1,6 @@
 """The campaign manifest: which genomes are scored, for what, and at which depth."""
 
+import hashlib
 import json
 import math
 import re
@@ -73,28 +74,30 @@ class Campaign:
     seed: int
     arms: tuple[str, ...]
     genomes: tuple[Genome, ...]
+    sha256: str
 
 
 def load_campaign(path):
     """Load the manifest that `validate` wrote. gwflow does this on every command, so it opens no reads."""
-    document = checked_campaign(path)
+    document, checksum = checked_campaign(path)
     genomes = tuple(Genome(genome["key"], tuple(map(SourceRun.from_json, genome["runs"]))) for genome in document["genomes"])
     if unread := [f"{genome.key}.{run.key}" for genome in genomes for run in genome.runs if not run.checked]:
         raise CampaignError([f"{', '.join(unread)}: not checked yet. Run `gwflow-ont-benchmark validate`"])
     if problems := [problem for genome in genomes for problem in model_problems(genome.key, {run.models for run in genome.runs})]:
         raise CampaignError(problems)
-    return Campaign(document["purpose"], document["depth"], document["seed"], tuple(campaign_arms(document)), genomes)
+    return Campaign(document["purpose"], document["depth"], document["seed"], tuple(campaign_arms(document)), genomes, checksum)
 
 
 def checked_campaign(path):
     """The document of a campaign, which has nothing in it that forbids it."""
     try:
-        document = json.loads(Path(path).read_text())
+        content = Path(path).read_bytes()
+        document = json.loads(content)
     except ValueError as error:
         raise CampaignError([f"{path} is not valid JSON: {error}"]) from error
     if problems := campaign_problems(document):
         raise CampaignError(problems)
-    return document
+    return document, hashlib.sha256(content).hexdigest()
 
 
 def campaign_arms(document):

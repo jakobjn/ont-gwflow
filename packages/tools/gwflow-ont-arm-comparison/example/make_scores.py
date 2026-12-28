@@ -13,7 +13,7 @@ RESULTS = {"found": "truth_tp", "missed": "truth_fn", "true": "calls_tp", "false
 HAPPY = {"found": "TP", "missed": "FN", "true": "TP", "false": "FP"}  # The words of hap.py
 SCORERS = {"happy": "hap.py with vcfeval", "truvari": "truvari"}
 ORIGIN = {"depth": 30.0, "seed": 1, "runs": [{"run_id": "invented", "basecall_model": "invented", "modified_base_model": "invented"}], "pipeline": "invented",
-          "science_profile_sha256": "0" * 64}
+          "science_profile_sha256": "0" * 64, "campaign_sha256": "1" * 64}
 COUNTS = "truth_tp", "truth_fn", "calls_tp", "calls_fp"
 
 

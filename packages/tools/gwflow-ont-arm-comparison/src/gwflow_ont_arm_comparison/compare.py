@@ -168,7 +168,7 @@ def check_origins(documents):
     """Stop if scores do not come from the same pipeline, science profile, and depth, or those of one genome not from the same reads. Then a difference would not be one between arms."""
     first_of = {}
     for document in documents:
-        for about, fields in ((None, ("pipeline", "science_profile_sha256", "depth")), (document["genome"], ("seed", "runs"))):
+        for about, fields in ((None, ("pipeline", "science_profile_sha256", "depth")), (document["genome"], ("seed", "runs", "campaign_sha256"))):
             first = first_of.setdefault(about, document)
             if differing := [field for field in fields if document["origin"][field] != first["origin"][field]]:
                 sys.exit(f"The scores of {document['callset']} by {document['scorer']} and those of {first['callset']} by {first['scorer']} cannot be compared, because these "

@@ -26,10 +26,11 @@ class Origin:
     runs: Sequence[SequencedRun]
     pipeline: str
     science_profile_sha256: str
+    campaign_sha256: str
 
     def __post_init__(self):
-        if not (self.depth and self.runs and self.pipeline and self.science_profile_sha256):
-            raise ValueError("Origin needs a depth, a run, and the versions of the pipeline and of the science profile")
+        if not (self.depth and self.runs and self.pipeline and self.science_profile_sha256 and self.campaign_sha256):
+            raise ValueError("Origin needs a depth, a run, a pipeline version, and checksums of the campaign and science profile")
 
     @property
     def document(self):

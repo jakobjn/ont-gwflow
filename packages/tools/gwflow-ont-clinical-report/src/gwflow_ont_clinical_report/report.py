@@ -422,7 +422,8 @@ class ReportPage:
         claim = f"The laboratory validated this kind: {title}."
         if not scope:
             return claim
-        depth = next(campaign["depth"] for campaign in self.request["acceptance"]["campaigns"] if campaign["sha256"] == scope["campaign_sha256"])
+        depth = next(campaign["depth"] for campaign in self.request["acceptance"]["campaigns"]
+                     if campaign["sha256"] == scope["campaign_sha256"] and campaign["genome"] == scope["genome"])
         return f"{claim} It was measured only {self.scope_as_text(scope)}, at a depth of {depth:g}. Nobody checked whether this variant is in such a region."
 
     def second_variant(self, item):

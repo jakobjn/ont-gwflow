@@ -4,7 +4,7 @@ from gwflow_ont_score_svs import (
     Benchmark, DepthCalls, GenomeReference, OverlapParameters, Resources, TruvariParameters, VariantCalls, overlap_scores, truvari_scores)
 from gwflow_ont_scores import Origin, SequencedRun, TruthSet
 
-ORIGIN = Origin(30, 1, [SequencedRun("R1", "sup@v5.2.0", "5mC@v2")], "1.0.0", "0" * 64)
+ORIGIN = Origin(30, 1, [SequencedRun("R1", "sup@v5.2.0", "5mC@v2")], "1.0.0", "0" * 64, "1" * 64)
 CALLS = VariantCalls("HG002.A3.sniffles2", "/calls/a.vcf.gz", ORIGIN)
 DEPTH = DepthCalls("HG002.A3.qdnaseq", "/calls/cnvs.json", ORIGIN, caller="qdnaseq")
 

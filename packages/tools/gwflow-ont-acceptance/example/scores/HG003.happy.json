@@ -13,7 +13,8 @@
       }
     ],
     "pipeline": "1.0.0",
-    "science_profile_sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    "science_profile_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "campaign_sha256": "97b9dc1e9d033cde793cedba3bc9a0203ab618ec34eaa4028719a3c52cb6baca"
   },
   "callset": "HG003.A3.resolve_pass",
   "truth": "v4.2.1",

@@ -27,8 +27,14 @@ class Acceptance:
     def __post_init__(self):
         if not any(entry["claimable"] for entry in self.classes):
             raise ValueError("An acceptance needs a class of variants that can be claimed")
-        if {entry["scope"]["campaign_sha256"] for entry in self.classes if entry["scope"]} - {campaign["sha256"] for campaign in self.campaigns}:
-            raise ValueError("The scope of a class names a campaign that the acceptance does not have")
+        campaigns = {(campaign["sha256"], campaign["genome"]) for campaign in self.campaigns}
+        for entry in self.classes:
+            scope = entry["scope"]
+            if scope:
+                if (scope["campaign_sha256"], scope["genome"]) not in campaigns:
+                    raise ValueError("The scope of a class names a campaign that the acceptance does not have")
+            elif entry["claimable"] and any(measure and measure["shown_by"] == "scores" for measure in (entry["sensitivity"], entry["precision"])):
+                raise ValueError("A claim based on scores needs their scope")
 
 
 @dataclass(frozen=True)

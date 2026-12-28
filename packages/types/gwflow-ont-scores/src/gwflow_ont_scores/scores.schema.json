@@ -18,7 +18,7 @@
       "description": "The reads and the pipeline that the calls come from.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["depth", "seed", "runs", "pipeline", "science_profile_sha256"],
+      "required": ["depth", "seed", "runs", "pipeline", "science_profile_sha256", "campaign_sha256"],
       "properties": {
         "depth": {"description": "The depth to which the reads of all runs together were downsampled.", "type": "number"},
         "seed": {"type": "integer", "minimum": 0},
@@ -37,6 +37,7 @@
           }
         },
         "pipeline": {"description": "The version of the benchmark, which has the same Tasks as production.", "type": "string", "minLength": 1},
+        "campaign_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "science_profile_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       }
     },
