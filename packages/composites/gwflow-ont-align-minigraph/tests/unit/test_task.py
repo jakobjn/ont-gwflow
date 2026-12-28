@@ -6,7 +6,7 @@ from gwflow_ont_samples import SampleReads
 
 ONE = {"cores": 2, "memory": "8g", "walltime": "01:00:00"}
 GRAPH = SvGraph("/graph/hprc.gfa.gz", GraphIndex("/graph/a.xg", "/graph/a.tsv", "/graph/b.tsv"), "/bundle/genome.fa.fai")
-RESULTS = {"gaf", "metrics"}
+RESULTS = {"gaf", "metrics", "versions"}
 
 
 def build(projection=True, preset="lr", graph=GRAPH, resources={"align": ONE, "project": ONE}, **options):
@@ -31,7 +31,7 @@ class ArmTests(unittest.TestCase):
                 build_invalid()
 
     def test_the_projection_adds_the_alignment_on_grch38(self):
-        self.assertEqual(set(build().retained), RESULTS | {"bam", "bai", "projection_metrics"})
+        self.assertEqual(set(build().retained), RESULTS | {"bam", "bai", "projection_metrics", "projection_versions"})
 
     def test_without_the_projection_the_arm_needs_only_the_graph(self):
         for graph in (GRAPH, SvGraph(GRAPH.gfa)):

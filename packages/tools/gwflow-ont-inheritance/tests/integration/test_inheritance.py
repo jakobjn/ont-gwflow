@@ -397,7 +397,7 @@ def test_one_parent_a_question_of_the_laboratory_and_no_parent(compare):
     assert unsure == sure | {"limitations": [*sure["limitations"], "The pipeline could not check whether these samples belong together."]}
 
     nobody = run.results / "nobody"
-    assert [path.name for path in nobody.iterdir()] == ["family.json"] and found["nobody"].family["state"] == "not_compared"
+    assert {path.name for path in nobody.iterdir()} == {"family.json", "versions.json"} and found["nobody"].family["state"] == "not_compared"
     assert [parent["reason"]["cause"] for parent in found["nobody"].family["parents"]] == ["closed", "not_listed"]
 
     # No name of a file, no state of a job, and no message says which family it was.

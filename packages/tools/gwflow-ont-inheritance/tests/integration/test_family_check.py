@@ -37,6 +37,8 @@ def test_a_parent_fits_and_a_stranger_does_not(check):
     child, mother = family.calls(family.child, 30), family.calls(family.mother, 30)
     run, found = check({"F1": {"child": child, "mother": mother, "father": family.calls(family.father, 30, "XY")},
                         "F2": {"child": child, "mother": mother, "father": family.calls(family.stranger, 30, "XY")}})
+    versions = json.loads((run.results / "F1/versions.json").read_text())
+    assert versions["python"] and "1.25" in versions["bgzip"]
     assert {name: document["outcome"] for name, document in found.items()} == {"F1": "fits", "F2": "does_not_fit"}
     assert found["F1"]["samples"] == {"child": "S_child", "mother": "S_mother", "father": "S_father"}
     pairs = {(name, pair["parent"]): pair for name, document in found.items() for pair in document["pairs"]}

@@ -6,6 +6,7 @@ variant that passes in one of the two, if the other one passes too, or is like t
 The errors are counted in parts of the same length. Errors of the callers are few everywhere, also at a low depth. But a close relative has whole stretches without a common copy, and a stranger the whole genome.
 """
 
+import platform
 from statistics import median
 
 ON_EVERY_COPY = "homozygous", "hemizygous", "homozygous_or_hemizygous"
@@ -34,6 +35,8 @@ def main(options):
         outcome = "does_not_fit"
     elif "not_checked" in outcomes:
         outcome = "not_checked"
+    bgzip = subprocess.check_output(["bgzip", "--version"], text=True).splitlines()[0]
+    write_document("versions.json", {"python": platform.python_version(), "bgzip": bgzip})
     write_document("check.json", {
         "schema_version": 1, "family": options["family"], "outcome": outcome, "text": TEXTS[outcome],
         "samples": dict.fromkeys(("child", *PARENTS)) | options["samples"], "pairs": [pair.document() for pair in pairs.values()], "sex_chromosomes": sexes,

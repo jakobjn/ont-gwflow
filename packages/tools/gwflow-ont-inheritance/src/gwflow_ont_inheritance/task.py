@@ -14,7 +14,7 @@ from .parameters import CheckParameters, ComparisonParameters
 from .resources import CheckResources, Resources
 
 PARENTS = "mother", "father"
-OUTPUTS = {"origins": "origins.vcf.gz", "origins_tbi": "origins.vcf.gz.tbi", "new_variants": "new_variants.tsv", "joint_calls": "joint_calls.tsv", "versions": "versions.json"}
+OUTPUTS = {"origins": "origins.vcf.gz", "origins_tbi": "origins.vcf.gz.tbi", "new_variants": "new_variants.tsv", "joint_calls": "joint_calls.tsv"}
 
 
 def _image(path):
@@ -77,8 +77,9 @@ def family_check(
     for role, person in people.items():
         staged |= {f"{role}/calls.vcf.gz": person.vcf, f"{role}/callable.bed.gz": person.callable, f"{role}/findings.json": person.findings}
     task = Task(inputs=[*staged.values()])
-    target = task.target("relate", inputs=task.inputs, stage_as=staged, outputs=["check.json"], cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
+    target = task.target("relate", inputs=task.inputs, stage_as=staged, outputs=["check.json", "versions.json"], cores=1, memory=resources.memory, walltime=resources.walltime, image=_image(image))
     target << _command(["relate"], {"family": family, "samples": {role: _sample(person) for role, person in people.items()}, **asdict(parameters)})
+    task.retain("versions", source=target.output("versions.json"), path="versions.json")
     task.retain("check", source=target.output("check.json"), path="check.json")
     return task
 
@@ -98,7 +99,7 @@ def inheritance(
     resources: Resources = Resources(),
     image: str | Path | None = None,
 ) -> Task:
-    """Retain the files of a FamilyResult. `mother` and `father` are the parents who can be compared, and without any, the Task only retains family.json, which says why.
+    """Retain the files of a FamilyResult. `mother` and `father` are the parents who can be compared, and without any, the Task retains family.json with the reason and versions.json.
 
     `parents` is a file with the consent of each compared parent, and why another one is not compared. The README shows it. It is a file because other users can read the command of a job.
     `check` is check.json of `family_check`, and `joint` the joint structural variants of the sample and all compared parents, in this order.
@@ -127,7 +128,7 @@ def inheritance(
             staged |= {f"{role}/{name}": file for name, file in {
                 "findings.json": calls.findings, "calls.vcf.gz": calls.vcf, "calls.vcf.gz.tbi": calls.tbi, "callable.bed.gz": calls.callable, "callable.bed.gz.tbi": calls.callable_tbi,
                 "unanswered.bed.gz": calls.unanswered, "unanswered.bed.gz.tbi": calls.unanswered_tbi, "alignment.bam": alignment.bam, "alignment.bam.bai": alignment.bai}.items()}
-    outputs = {"family": "family.json"} | (OUTPUTS if compared else {})
+    outputs = {"family": "family.json", "versions": "versions.json"} | (OUTPUTS if compared else {})
     cores = resources.cores if compared else 1
     options = {
         "family": family, "sample": _sample(child.calls), "compared": [*compared], "joint": joint is not None, "cores": cores, **asdict(parameters), "modules": [*parameters.modules],

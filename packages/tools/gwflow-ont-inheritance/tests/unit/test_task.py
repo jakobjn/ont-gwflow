@@ -52,7 +52,7 @@ class CheckTests(unittest.TestCase):
         changes = {name: value * 2 if isinstance(value, int) else value * 0.9 for name, value in CHECK.items()}
         self.assertEqual(len({commands(check()), *(commands(check(**{name: value})) for name, value in changes.items())}), len(changes) + 1)
         self.assertEqual(commands(check()), commands(check(resources=CheckResources(memory="2g"))))
-        self.assertEqual({*check().retained}, {"check"})
+        self.assertEqual({*check().retained}, {"check", "versions"})
 
 
 class InheritanceTests(unittest.TestCase):
@@ -75,7 +75,7 @@ class InheritanceTests(unittest.TestCase):
         alone = compare(father=None, joint=None).targets["compare"].stage_as
         self.assertTrue(alone and not any("father" in name or "joint" in name for name in alone))
         nobody = compare(None, None, outcome=None)
-        self.assertEqual((nobody.targets["compare"].stage_as, {*nobody.retained}), ({"child/findings.json": "/S1/findings", "parents.json": "/S1/parents.json"}, {"family"}))
+        self.assertEqual((nobody.targets["compare"].stage_as, {*nobody.retained}), ({"child/findings.json": "/S1/findings", "parents.json": "/S1/parents.json"}, {"family", "versions"}))
 
     def test_every_parameter_changes_the_command_and_memory_does_not(self):
         changes = {name: value * 2 if isinstance(value, int) else ["parakit"] if name == "modules" else value * 0.9 for name, value in COMPARISON.items()}

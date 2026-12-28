@@ -15,7 +15,8 @@ child, and the graph needs neither its index nor `fai`. Switching the pilot on o
 | --- | --- | --- |
 | `gaf`, `metrics`: the graph alignment, and how the reads align | yes | yes |
 | `bam`, `bai`: the files of an `AlignedSample` | yes | no |
-| `projection_metrics` | yes | no |
+| `versions` of the aligner | yes | yes |
+| `projection_metrics`, `projection_versions` | yes | no |
 
 `gaf` names the segments of the graph, and has the options that the documentation of SVPG gives for minigraph (`-cx lr --vc`). So a caller
 of SVs on the graph can use it, also without the projection. This package calls no variants.

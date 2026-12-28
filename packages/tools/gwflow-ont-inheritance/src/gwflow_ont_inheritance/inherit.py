@@ -28,7 +28,7 @@ def main(options):
         write_origins(options, lengths, len(found))
         write_table("new_variants.tsv", options["new_columns"], (row for row, _ in rows))
         write_table("joint_calls.tsv", options["joint_columns"], (joint_row(row, options) for _, _, joint in found if not options["withheld"] for row in joint))
-        write_document("versions.json", {"htslib": pysam.version.__htslib_version__, "pysam": pysam.__version__, "edlib": version("edlib")})
+    write_document("versions.json", {"htslib": pysam.version.__htslib_version__, "pysam": pysam.__version__, "edlib": version("edlib")})
     if not options["compared"]:
         state = "not_compared"
     else:

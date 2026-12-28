@@ -42,6 +42,7 @@ def align_minigraph(
     )
     arm.retain("gaf", source=aligned.outputs["gaf"])
     arm.retain("metrics", source=aligned.outputs["metrics"])
+    arm.retain("versions", source=aligned.outputs["versions"])
     if projection:
         projected = arm.task(
             gaf_projection(reads=reads, gaf=aligned.outputs["gaf"], index=graph.index, fai=graph.fai,
@@ -51,4 +52,5 @@ def align_minigraph(
         arm.retain("bam", source=projected.outputs["bam"])
         arm.retain("bai", source=projected.outputs["bai"])
         arm.retain("projection_metrics", source=projected.outputs["metrics"])
+        arm.retain("projection_versions", source=projected.outputs["versions"])
     return arm

@@ -6,11 +6,11 @@ Compares the variants of a sample with those of its parents, and checks whether 
 
 | Task | Retains | Reader |
 | --- | --- | --- |
-| `family_check(family=, child=, mother=, father=, parameters=CheckParameters(...), resources=, image=)` | `check`: `check.json`, with the Mendelian errors of each chromosome | Only the laboratory |
+| `family_check(family=, child=, mother=, father=, parameters=CheckParameters(...), resources=, image=)` | `check`: `check.json`, with the Mendelian errors of each chromosome, and `versions` | Only the laboratory |
 | `inheritance(family=, child=Person(...), mother=, father=, parents=, check=, joint=, reference=, parameters=ComparisonParameters(...), resources=, image=)` | The files of `FamilyResult` under the names of its fields, and `versions` | The reviewers of the sample |
 
 - `child`, `mother`, and `father` of `family_check` are integrated callsets. `inheritance` also needs the alignment of each person, with the haplotype of each read (the tags `HP` and `PS`).
-- `mother` and `father` are the parents who can be compared, each as a `Person(calls, alignment)`. Without any of them, the Task only writes `family.json`.
+- `mother` and `father` are the parents who can be compared, each as a `Person(calls, alignment)`. Without any of them, the Task writes `family.json` and `versions.json`.
 - **`parents` is a file, because other users can read the command of a job.** It has the consent to secondary findings of each parent who is compared, and why another one is not. Let other users not read it either.
 
   ```json
