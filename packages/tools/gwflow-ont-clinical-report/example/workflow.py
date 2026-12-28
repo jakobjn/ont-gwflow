@@ -13,6 +13,10 @@ here = Path(__file__).resolve().parent
 profile = tomllib.loads((here / "profile.toml").read_text())
 settings = {"resources": Resources(**profile["resources"]), "image": os.environ.get("WORKFLOW_SIF")}
 release = Release(**profile["release"])
+# TOML has no null. The SNP scores in the example have no lower or upper limit on length.
+for entry in profile.get("acceptance", {}).get("classes", []):
+    if entry.get("scope"):
+        entry["scope"] = {"shortest": None, "longest": None} | entry["scope"]
 acceptance = Acceptance(**profile["acceptance"]) if "acceptance" in profile else None
 run = Run("R1", "e4994c62-93f9-439a-bc8f-d20c95a137a5", "MinKNOW 25.09.16", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0", "dna_r10.4.1_e8.2_400bps_sup@v5.2.0_5mCG_5hmCG@v2", ())
 # Every result has the name of its stage and output. The reviewers sign for all of them.

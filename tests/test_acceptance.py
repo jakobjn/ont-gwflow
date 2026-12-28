@@ -1,5 +1,6 @@
 """From the evidence for a release to a report without its mark. Several packages take part, so the test is here."""
 
+import csv
 import json
 from dataclasses import asdict
 from itertools import takewhile
@@ -51,6 +52,12 @@ def written_report(run_directory, runtime_image):
         run.run()
         run.wait()
         record = json.loads((run.results / "S1/review/unsigned.json").read_text())
+        # The example has a pathogenic ClinVar entry. A report that leaves it out needs a reason.
+        assert record["page"]["must_decide"] == ["small_1"]
+        with (run.results / "S1/review/candidates.tsv").open(newline="") as table:
+            row = next(row for row in csv.DictReader(table, delimiter="\t", quoting=csv.QUOTE_NONE) if row["id"] == "small_1")
+        record["variants"] = [json.loads(row["entry_for_the_record"]) | {
+            "decision": "leave_out", "comment": "It does not explain the symptoms.", "about_question": None, "name_parents": None}]
         signatures = [{"name": f"Person {number}", "staff_id": f"P{number}", "signed_on": "2027-03-02", "comment": ""} for number in (1, 2)]
         run.write("signed.json", record | {"sample_id": "LAB-1", "conclusion": ["Nothing explains the symptoms."], "signatures": signatures})
         run.run()
